@@ -335,6 +335,8 @@ export interface SendPromptToAgentParams {
   activeTurnBehavior?: ActiveTurnBehavior;
   /** Override whether an active turn that cannot steer may be interrupted/replaced. */
   replaceRunning?: boolean;
+  /** COMPAT(promptSteer): maps onto activeTurnBehavior when the new field is omitted. */
+  steer?: boolean;
   runOptions?: AgentRunOptions;
   /** Optional mode to set on the agent before the run starts. */
   sessionMode?: string;
@@ -562,7 +564,7 @@ export async function sendPreparedPromptToAgent(
     idleOnly: params.idleOnly,
     admit: params.admit,
     onDispatch: params.onDispatch,
-    activeTurnBehavior: params.activeTurnBehavior,
+    activeTurnBehavior: params.activeTurnBehavior ?? (params.steer === true ? "steer" : undefined),
     clearPendingPermissions: params.clearPendingPermissions,
     runOptions: params.runOptions,
     uploadedImages: params.uploadedImages,

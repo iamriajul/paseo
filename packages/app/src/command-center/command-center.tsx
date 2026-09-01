@@ -1,3 +1,4 @@
+import { ArchiveProjectFilter, type ArchiveProject } from "./archive-project-filter";
 import {
   displayKeysFor,
   getDisplayPlatform,
@@ -432,6 +433,8 @@ function useWorkspacesArriving(open: boolean, hosts: readonly { serverId: string
 }
 
 interface CommandCenterState {
+  archiveProject: ArchiveProject | null;
+  setArchiveProject(value: ArchiveProject | null): void;
   open: boolean;
   /** Active drill-down sub-list, or null when viewing the root tabs. */
   activeSublist: CommandCenterSublist | null;
@@ -884,15 +887,22 @@ function useCommandCenterState(
   const listsWorkspaces = !activeSublist && (tab === "all" || tab === "workspaces");
   const isFileSublist = activeSublist?.kind === "workspace-files";
   const isArchivedTab = !activeSublist && tab === "archived";
+  const [archiveProject, setArchiveProject] = useState<ArchiveProject | null>(null);
+  useEffect(() => {
+    if (!open || !isArchivedTab) setArchiveProject(null);
+  }, [open, isArchivedTab]);
   const { search: archive, loadMore: loadMoreArchived } = useCommandCenterArchiveSearch({
     open,
     interaction,
     workspace: activeWorkspace,
+    archiveProject,
     showBackground,
   });
   // Archived agents cut to the latest few page no further: the list end pages workspaces.
   const pagesArchivedAgents =
-    !isArchivedTab || listsEveryArchivedAgent({ query: deferredQuery, archivedAgentsExpanded });
+    !isArchivedTab ||
+    archiveProject !== null ||
+    listsEveryArchivedAgent({ query: deferredQuery, archivedAgentsExpanded });
   const loadMore = useCallback(
     () => loadMoreArchived({ archivedAgents: pagesArchivedAgents }),
     [loadMoreArchived, pagesArchivedAgents],
@@ -1068,6 +1078,8 @@ function useCommandCenterState(
     tab,
     selectTab,
     query,
+    archiveProject,
+    setArchiveProject,
     setQuery: interaction.setQuery,
     rows: projection.rows,
     offsets: projection.offsets,
@@ -2058,16 +2070,24 @@ function CommandCenterView({
           </Button>
         </View>
       ) : (
-        <CommandCenterTabPills
-          options={tabOptions}
-          value={state.tab}
-          onValueChange={state.selectTab}
-          touchLine={showFullscreen}
-        />
+        <>
+          {" "}
+          <CommandCenterTabPills
+            options={tabOptions}
+            value={state.tab}
+            onValueChange={state.selectTab}
+            touchLine={showFullscreen}
+          />
+          {state.tab === "archived" && (
+            <ArchiveProjectFilter value={state.archiveProject} onChange={state.setArchiveProject} />
+          )}
+        </>
       ),
     [
       showFullscreen,
       state.activeSublist,
+      state.archiveProject,
+      state.setArchiveProject,
       state.exitSublist,
       state.selectTab,
       state.tab,

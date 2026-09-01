@@ -1,3 +1,4 @@
+import type { ArchiveProject } from "./archive-project-filter";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   createArchivedAgentSource,
@@ -40,6 +41,7 @@ interface View {
 
 /** Read when Command Center opens. Neither changes while it is open. */
 interface OpenContext {
+  archiveProject?: ArchiveProject | null;
   workspace: WorkspaceRef | null;
   showBackground: boolean;
 }
@@ -74,7 +76,12 @@ function scopeFor(view: View, context: OpenContext): CommandCenterSearchScope | 
   const typed = view.query.trim() !== "";
   if (view.tab === "archived") {
     // Someone searching for a workspace wants it whether or not it ran in the background.
-    return { includeBackground: typed || context.showBackground, agentsOf: context.workspace };
+    return {
+      includeBackground: typed || context.showBackground,
+      agentsOf: context.workspace,
+      acrossWorkspaces: typed || Boolean(context.archiveProject),
+      project: context.archiveProject,
+    };
   }
   if ((view.tab === "all" || view.tab === "workspaces") && typed) {
     return { includeBackground: true, agentsOf: null };
@@ -160,7 +167,10 @@ function createCommandCenterSearch() {
       const workspaceSource = createArchivedWorkspaceSource();
       workspaceSourceId = workspaceSource.id;
       session = createSearchSession<CommandCenterSearchScope, ArchiveHit>({
-        sources: [createArchivedAgentSource(), workspaceSource],
+        sources:
+          openContext.archiveProject && view.tab === "archived"
+            ? [createArchivedAgentSource()]
+            : [createArchivedAgentSource(), workspaceSource],
       });
       session.subscribe(refresh);
       show(view);
@@ -200,6 +210,7 @@ function readView(interaction: CommandCenterInteraction): View {
 export function useCommandCenterArchiveSearch(input: {
   open: boolean;
   interaction: CommandCenterInteraction;
+  archiveProject?: ArchiveProject | null;
   workspace: WorkspaceRef | null;
   showBackground: boolean;
 }): { search: CommandCenterArchiveSearch; loadMore(input: LoadMore): void } {
@@ -207,8 +218,8 @@ export function useCommandCenterArchiveSearch(input: {
   const context = useRef<OpenContext>({ workspace: null, showBackground: false });
   const { open, interaction, workspace, showBackground } = input;
   useLayoutEffect(() => {
-    context.current = { workspace, showBackground };
-  }, [showBackground, workspace]);
+    context.current = { workspace, showBackground, archiveProject: input.archiveProject };
+  }, [showBackground, workspace, input.archiveProject]);
   useLayoutEffect(() => {
     if (!open) return;
     model.open(context.current, readView(interaction));
@@ -220,7 +231,7 @@ export function useCommandCenterArchiveSearch(input: {
       stopTab();
       model.close();
     };
-  }, [interaction, model, open]);
+  }, [interaction, model, open, input.archiveProject]);
   const search = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
   return { search, loadMore: model.loadMore };
 }

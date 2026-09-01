@@ -24,6 +24,8 @@ const PAGE_SIZE = 50;
 export interface ArchivedAgentScope {
   /** The workspace whose archived agents are wanted. Null asks for none. */
   agentsOf: WorkspaceRef | null;
+  acrossWorkspaces?: boolean;
+  project?: { serverId: string; projectId: string } | null;
 }
 
 /** A host that holds archived agents, and the synced head of each of its workspaces. */
@@ -129,6 +131,57 @@ export function createArchivedAgentSource(
     id: "archived-agents",
 
     search(query, scope) {
+      if (scope.acrossWorkspaces) {
+        const hosts = (
+          injected ??
+          Object.keys(useSessionStore.getState().sessions).flatMap((id) => hostOf(id) ?? [])
+        ).filter(
+          (host) => host.canList && (!scope.project || host.serverId === scope.project.serverId),
+        );
+        const cursors = new Map<string, string | null>();
+        async function* pages() {
+          const pending = hosts.filter((host) => cursors.get(host.serverId) !== null);
+          for (const host of pending) {
+            const cursor = cursors.get(host.serverId);
+            const payload = await host.client.fetchAgentHistory({
+              filter: {
+                archivedOnly: true,
+                excludeSubagents: true,
+                includeBackground: true,
+                ...(scope.project ? { projectKeys: [scope.project.projectId] } : {}),
+              },
+              ...(query.trim() ? { search: query.trim() } : {}),
+              sort: [{ key: "archived_at", direction: "desc" }],
+              page: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) },
+            });
+            cursors.set(
+              host.serverId,
+              payload.pageInfo.hasMore ? payload.pageInfo.nextCursor : null,
+            );
+            yield hitsOf(
+              payload.entries.flatMap(({ agent }) =>
+                agent.workspaceId && agent.archivedAt
+                  ? [
+                      {
+                        kind: "archived-agent" as const,
+                        serverId: host.serverId,
+                        workspaceId: agent.workspaceId,
+                        id: agent.id,
+                        title: agent.title ?? null,
+                        provider: agent.provider,
+                        archivedAt: new Date(agent.archivedAt),
+                      },
+                    ]
+                  : [],
+              ),
+            );
+          }
+        }
+        async function* older() {
+          while (hosts.some((host) => cursors.get(host.serverId) !== null)) yield* pages();
+        }
+        return { now: [], later: pages(), older: { [Symbol.asyncIterator]: older } };
+      }
       const workspace = scope.agentsOf;
       if (!workspace) return { now: [] };
       const host = hostOf(workspace.serverId);
@@ -204,6 +257,11 @@ export function createArchivedAgentSource(
 
     stillMatches(query, scope, hit) {
       const agent = hit.value;
+      if (scope.acrossWorkspaces)
+        return (
+          (!scope.project || scope.project.serverId === agent.serverId) &&
+          matchTitle(query.trim(), agent) !== null
+        );
       const workspace = scope.agentsOf;
       if (workspace?.serverId !== agent.serverId || workspace.workspaceId !== agent.workspaceId) {
         return false;

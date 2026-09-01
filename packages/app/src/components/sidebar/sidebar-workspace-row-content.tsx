@@ -8,6 +8,9 @@ import Folder from "lucide-react-native/icons/folder";
 import FolderGit2 from "lucide-react-native/icons/folder-git-2";
 import Monitor from "lucide-react-native/icons/monitor";
 import { archivedMarkStyles, archivedRowRecedes } from "@/components/archived-mark";
+import Terminal from "lucide-react-native/icons/terminal";
+import Animated from "lucide-react-native/icons/animated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { bySizing } from "@/components/ui/control-geometry";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { ProjectStatusIndicator } from "@/components/sidebar/project-leading-visual";
@@ -46,6 +49,12 @@ import {
 import { shouldRenderSyncedStatusLoader } from "@/utils/status-loader";
 import { StatusRing } from "@/components/status-ring";
 import { StatusWaitingRing } from "@/components/status-ring/waiting";
+import {
+  StatusRingFrame,
+  rotatorStyles,
+  styles as statusRingStyles,
+} from "@/components/status-ring/frame";
+import { useStatusRingRotation } from "@/components/status-ring/clock";
 import { resolveSidebarWorkspacePrimaryLabel } from "@/components/sidebar/sidebar-workspace-title";
 import { DensityIcon } from "@/components/ui/density-icon";
 import { SCRIM_WIDTH, TrailingActionScrim } from "@/components/ui/trailing-action-scrim";
@@ -54,6 +63,10 @@ import {
   SidebarWorkspaceArchiveButton,
 } from "@/components/sidebar/sidebar-workspace-menu";
 import { useWorkspaceLabelDefinitions } from "@/workspace-labels";
+import { useWorkspaceTodoSummary } from "@/todos/workspace-todo-store";
+import { useWorkspaceHasRunningBackgroundTasks } from "@/hooks/use-workspace-background-tasks";
+import { useWorkspaceHeartbeatRows } from "@/hooks/use-workspace-heartbeat";
+import { buildHeartbeatPillPresentation } from "@/heartbeats/track-presentation";
 
 const needsInputColorMapping = (theme: Theme) => ({
   color: theme.colors.surface0,
@@ -69,6 +82,10 @@ const foregroundMutedColorMapping = (theme: Theme) => ({
 const ThemedCheck = withUnistyles(Check);
 const ThemedCircleAlert = withUnistyles(CircleAlert);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
+const ThemedMonitor = withUnistyles(Monitor);
+const ThemedFolder = withUnistyles(Folder);
+const ThemedFolderGit2 = withUnistyles(FolderGit2);
+const ThemedTerminal = withUnistyles(Terminal);
 
 export function SidebarWorkspaceRowFrame({
   workspace,
@@ -160,6 +177,7 @@ export type SidebarWorkspaceRowSubject = Pick<
 export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowContent({
   workspace,
   hostBadge,
+  projectSubtitle = null,
   leadingProjectName = null,
   leadingProjectIconDataUri = null,
   serviceSummary = null,
@@ -179,6 +197,8 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
 }: {
   workspace: SidebarWorkspaceRowSubject;
   hostBadge?: HostBadgeModel | null;
+  /** Status grouping: show project name under the title instead of host. */
+  projectSubtitle?: string | null;
   /** Hoisted rows use their project icon as the leading visual because no project row contains them. */
   leadingProjectName?: string | null;
   leadingProjectIconDataUri?: string | null;
@@ -217,6 +237,32 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
     backdrop,
     isArchiving: showArchiveIndicator,
   });
+  const todoSummary = useWorkspaceTodoSummary(workspace.serverId, workspace.workspaceId);
+  const hasRunningBackgroundTasks = useWorkspaceHasRunningBackgroundTasks({
+    serverId: workspace.serverId,
+    workspaceId: workspace.workspaceId,
+  });
+  const heartbeatRows = useWorkspaceHeartbeatRows({
+    serverId: workspace.serverId,
+    workspaceId: workspace.workspaceId,
+  });
+  const { t } = useTranslation();
+  const heartbeatText = useMemo(() => {
+    if (heartbeatRows.length === 0) return null;
+    const pill = buildHeartbeatPillPresentation(t, heartbeatRows);
+    return pill.segments[0]?.text ?? null;
+  }, [heartbeatRows, t]);
+
+  const effectiveProjectStatusBucket = useMemo(() => {
+    if (isLoading) return workspace.statusBucket;
+    if (shouldRenderSyncedStatusLoader({ bucket: workspace.statusBucket })) {
+      return workspace.statusBucket;
+    }
+    if (hasRunningBackgroundTasks) {
+      return "running" as const;
+    }
+    return workspace.statusBucket;
+  }, [hasRunningBackgroundTasks, isLoading, workspace.statusBucket]);
 
   let leadingVisual: ReactNode;
   if (isSelectionMode) {
@@ -229,7 +275,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
         iconDataUri={leadingProjectIconDataUri}
         displayName={leadingProjectName}
         projectViewKey={workspace.projectViewKey}
-        statusBucket={workspace.statusBucket}
+        statusBucket={effectiveProjectStatusBucket}
         backdrop={backdrop}
         loading={isLoading}
         archived={isArchived}
@@ -243,6 +289,8 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
         workspaceKind={workspace.workspaceKind}
         loading={isLoading}
         reserveIdleSpace={reserveIdleStatusIndicatorSpace}
+        hasRunningBackgroundTasks={hasRunningBackgroundTasks}
+        backdrop={backdrop}
       />
     );
   }
@@ -277,9 +325,12 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
               currentBranch={workspace.currentBranch}
               projectName={leadingProjectName}
               hostBadge={hostBadge ?? null}
+              projectSubtitle={projectSubtitle}
               prHint={workspace.prHint}
               serviceSummary={serviceSummary}
+              todoSummary={todoSummary}
               labels={labels}
+              heartbeatText={heartbeatText}
               workspace={workspace}
             />
           </View>
@@ -383,16 +434,38 @@ function WorkspaceSelectionCheckbox({
   );
 }
 
+function BackgroundTaskRunningRing({ backdrop }: { backdrop: SidebarSurfaceBackdrop | null }) {
+  const rotation = useStatusRingRotation();
+  const rotatorStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.value}deg` }],
+  }));
+  const centerNode = useMemo(
+    () => <ThemedTerminal size={10} uniProps={foregroundMutedColorMapping} />,
+    [],
+  );
+  return (
+    <StatusRingFrame backdrop={backdrop} center={centerNode}>
+      <Animated.View style={[rotatorStyles.rotator, rotatorStyle]}>
+        <View style={statusRingStyles.arc} />
+      </Animated.View>
+    </StatusRingFrame>
+  );
+}
+
 function WorkspaceStatusIndicator({
   bucket,
   workspaceKind,
   loading = false,
   reserveIdleSpace = true,
+  hasRunningBackgroundTasks = false,
+  backdrop = null,
 }: {
   bucket: SidebarWorkspaceEntry["statusBucket"];
   workspaceKind: SidebarWorkspaceEntry["workspaceKind"];
   loading?: boolean;
   reserveIdleSpace?: boolean;
+  hasRunningBackgroundTasks?: boolean;
+  backdrop?: SidebarSurfaceBackdrop | null;
 }) {
   // Busy is the only status that moves, and it is the ring rather than a dot for the same
   // reason it is a dot elsewhere: every status in the sidebar sits in this one slot, so busy
@@ -401,15 +474,30 @@ function WorkspaceStatusIndicator({
   if (loading) {
     return (
       <View style={styles.workspaceStatusDot} testID="workspace-status-indicator-loading">
-        <StatusRing />
+        <StatusRing backdrop={backdrop} />
       </View>
     );
   }
 
-  if (shouldRenderSyncedStatusLoader({ bucket })) {
+  const isAgentRunning = shouldRenderSyncedStatusLoader({ bucket });
+  const isBackgroundOnlyRunning = hasRunningBackgroundTasks && !isAgentRunning;
+
+  if (isAgentRunning) {
     return (
       <View style={styles.workspaceStatusDot} testID="workspace-status-indicator-running">
-        <StatusRing />
+        <StatusRing backdrop={backdrop} />
+      </View>
+    );
+  }
+
+  if (isBackgroundOnlyRunning) {
+    return (
+      <View
+        style={styles.workspaceStatusDot}
+        testID="workspace-status-indicator-background-running"
+        accessibilityLabel="background tasks running"
+      >
+        <BackgroundTaskRunningRing backdrop={backdrop} />
       </View>
     );
   }

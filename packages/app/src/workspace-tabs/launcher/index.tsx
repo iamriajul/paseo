@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import Globe from "lucide-react-native/icons/globe";
 import SquarePen from "lucide-react-native/icons/square-pen";
 import SquareTerminal from "lucide-react-native/icons/square-terminal";
+import AppWindow from "lucide-react-native/icons/app-window";
 import invariant from "tiny-invariant";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
@@ -45,6 +46,7 @@ export interface NewTabLauncher {
   showChanges: boolean;
   showPullRequest: boolean;
   showBrowser: boolean;
+  showCodeServer: boolean;
   terminalDisabled: boolean;
   launch: (selection: NewTabSelection, destination: WorkspaceTabLaunchDestination) => void;
 }
@@ -85,9 +87,11 @@ const BUILT_IN_SELECTIONS = {
   agent: { kind: "agent" },
   terminal: { kind: "terminal" },
   changes: { kind: "target", target: { kind: "changes_tree" } },
+  todo: { kind: "target", target: { kind: "todo" } },
   diff: { kind: "target", target: { kind: "working_diff" } },
   files: { kind: "target", target: { kind: "files" } },
   browser: { kind: "browser" },
+  codeServer: { kind: "codeServer" },
   pullRequest: { kind: "target", target: { kind: "pull_request" } },
 } satisfies Record<BuiltInLaunchItemId, NewTabSelection>;
 
@@ -125,6 +129,7 @@ export function useWorkspaceTabLaunchCatalog(input: {
 
   return useMemo(() => {
     const changesPresentation = getLaunchPresentation("changes_tree");
+    const todoPresentation = getLaunchPresentation("todo");
     const diffPresentation = getLaunchPresentation("working_diff");
     const filesPresentation = getLaunchPresentation("files");
     const pullRequestPresentation = getLaunchPresentation("pull_request");
@@ -156,6 +161,14 @@ export function useWorkspaceTabLaunchCatalog(input: {
         hidden: !launcher.showChanges,
         launch: launchSelection(BUILT_IN_SELECTIONS.changes),
       },
+      todo: {
+        id: "todo",
+        label: todoPresentation.label(t),
+        Icon: todoPresentation.icon,
+        disabled: false,
+        panelKind: "todo",
+        launch: launchSelection(BUILT_IN_SELECTIONS.todo),
+      },
       diff: {
         id: "diff",
         label: diffPresentation.label(t),
@@ -185,6 +198,15 @@ export function useWorkspaceTabLaunchCatalog(input: {
         panelKind: "browser",
         hidden: !launcher.showBrowser,
         launch: launchSelection(BUILT_IN_SELECTIONS.browser),
+      },
+      codeServer: {
+        id: "code-server",
+        label: t("workspace.tabs.actions.newCodeServer"),
+        Icon: AppWindow,
+        disabled: false,
+        panelKind: "codeServer",
+        hidden: !launcher.showCodeServer,
+        launch: launchSelection(BUILT_IN_SELECTIONS.codeServer),
       },
       pullRequest: {
         id: "pull-request",

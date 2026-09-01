@@ -417,6 +417,8 @@ export interface DaemonServerInfo {
   permissions?: ServerInfoStatusPayload["permissions"];
   capabilities?: ServerCapabilities;
   features?: ServerInfoStatusPayload["features"];
+  urlOpeners?: ServerInfoStatusPayload["urlOpeners"];
+  browserPreview?: ServerInfoStatusPayload["browserPreview"];
 }
 
 export function toDaemonServerInfo(serverInfo: ServerInfoStatusPayload): DaemonServerInfo {
@@ -1038,6 +1040,20 @@ function areServerInfoAuthFieldsEqual(
   );
 }
 
+function areServerInfoUrlOpenersEqual(
+  current: ServerInfoStatusPayload["urlOpeners"] | undefined,
+  next: ServerInfoStatusPayload["urlOpeners"] | undefined,
+): boolean {
+  return JSON.stringify(current ?? null) === JSON.stringify(next ?? null);
+}
+
+function areServerInfoBrowserPreviewEqual(
+  current: ServerInfoStatusPayload["browserPreview"] | undefined,
+  next: ServerInfoStatusPayload["browserPreview"] | undefined,
+): boolean {
+  return JSON.stringify(current ?? null) === JSON.stringify(next ?? null);
+}
+
 function isSessionServerInfoUnchanged(input: {
   currentServerInfo: SessionState["serverInfo"] | undefined;
   nextHostname: string | null;
@@ -1050,6 +1066,8 @@ function isSessionServerInfoUnchanged(input: {
   nextPermissions: ServerInfoStatusPayload["permissions"] | undefined;
   nextCapabilities: ServerCapabilities | undefined;
   nextFeatures: ServerInfoStatusPayload["features"] | undefined;
+  nextUrlOpeners: ServerInfoStatusPayload["urlOpeners"] | undefined;
+  nextBrowserPreview: ServerInfoStatusPayload["browserPreview"] | undefined;
   nextServerId: string;
 }): boolean {
   const { currentServerInfo } = input;
@@ -1067,7 +1085,9 @@ function isSessionServerInfoUnchanged(input: {
     currentServerInfo.desktopManaged === input.nextDesktopManaged &&
     areServerInfoAuthFieldsEqual(currentServerInfo, input) &&
     areServerCapabilitiesEqual(currentServerInfo.capabilities, input.nextCapabilities) &&
-    areServerInfoFeaturesEqual(currentServerInfo.features, input.nextFeatures)
+    areServerInfoFeaturesEqual(currentServerInfo.features, input.nextFeatures) &&
+    areServerInfoUrlOpenersEqual(currentServerInfo.urlOpeners, input.nextUrlOpeners) &&
+    areServerInfoBrowserPreviewEqual(currentServerInfo.browserPreview, input.nextBrowserPreview)
   );
 }
 
@@ -1211,6 +1231,8 @@ export const useSessionStore = create<SessionStore>()(
           const nextPermissions = info.permissions;
           const nextCapabilities = info.capabilities;
           const nextFeatures = info.features;
+          const nextUrlOpeners = info.urlOpeners;
+          const nextBrowserPreview = info.browserPreview;
 
           if (
             isSessionServerInfoUnchanged({
@@ -1225,6 +1247,8 @@ export const useSessionStore = create<SessionStore>()(
               nextPermissions,
               nextCapabilities,
               nextFeatures,
+              nextUrlOpeners,
+              nextBrowserPreview,
               nextServerId: info.serverId,
             })
           ) {
@@ -1257,6 +1281,8 @@ export const useSessionStore = create<SessionStore>()(
                   ...(nextPermissions ? { permissions: nextPermissions } : {}),
                   ...(nextCapabilities ? { capabilities: nextCapabilities } : {}),
                   ...(nextFeatures ? { features: nextFeatures } : {}),
+                  ...(nextUrlOpeners ? { urlOpeners: nextUrlOpeners } : {}),
+                  ...(nextBrowserPreview ? { browserPreview: nextBrowserPreview } : {}),
                 },
               },
             },

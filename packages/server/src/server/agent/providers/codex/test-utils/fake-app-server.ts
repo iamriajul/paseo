@@ -222,6 +222,12 @@ export function createFakeCodexAppServer(
       }
       return PENDING_RESPONSE;
     },
+    "turn/steer": (params) => {
+      const steer = toJsonObject(params);
+      return {
+        turnId: typeof steer.expectedTurnId === "string" ? steer.expectedTurnId : "steered-turn",
+      };
+    },
     "thread/fork": (params) => ({
       thread: {
         id: "forked-thread",

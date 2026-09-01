@@ -13,6 +13,7 @@ import { isElectronRuntime } from "@/desktop/host";
 import {
   APP_SETTINGS_KEY,
   APP_SETTINGS_QUERY_KEY,
+  ATTENTION_SOUND_PRESETS,
   DEFAULT_APP_SETTINGS,
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_CODE_FONT_SIZE,
@@ -41,6 +42,7 @@ import {
   type AppSettingsUpdate,
   type ChatDisplay,
   type ContentWidthPreset,
+  type AttentionSoundPreset,
   type OpenInSidePanePreferences,
   type PullRequestOpenLocation,
   type DesktopSettingsBridge,
@@ -62,6 +64,7 @@ export {
 export {
   APP_SETTINGS_KEY,
   DEFAULT_APP_SETTINGS,
+  ATTENTION_SOUND_PRESETS,
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_CODE_FONT_SIZE,
   DEFAULT_CONTENT_FONT_SIZE,
@@ -88,6 +91,7 @@ export type {
   ChatDisplay,
   ContentWidthPreset,
   AppLanguage,
+  AttentionSoundPreset,
   OpenInSidePanePreferences,
   PullRequestOpenLocation,
   DesktopSettingsBridge,

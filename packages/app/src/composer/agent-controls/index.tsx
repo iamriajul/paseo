@@ -202,6 +202,7 @@ interface AgentControlsProps {
   serverId: string;
   onDropdownClose?: () => void;
   isCompactLayout?: boolean;
+  disabled?: boolean;
 }
 
 function AgentControlCommandCenterRegistration({
@@ -1174,12 +1175,14 @@ function resolveControlledAgentControlsProps(input: {
   };
 }
 
+// oxlint-disable-next-line complexity -- live agent controls orchestration (modes/models/thinking/features)
 export const AgentControls = memo(function AgentControls({
   showToolbar,
   agentId,
   serverId,
   onDropdownClose,
   isCompactLayout,
+  disabled = false,
 }: AgentControlsProps) {
   const { preferences, updatePreferences } = useFormPreferences();
   const agent = useSessionStore(
@@ -1696,7 +1699,7 @@ export const AgentControls = memo(function AgentControls({
             onRetryModelProvider={handleRetryModelProvider}
             isRetryingModelProvider={snapshotIsRefreshing}
             onDropdownClose={onDropdownClose}
-            disabled={!client}
+            disabled={disabled || !client}
             modeControl={modeControl}
             modelSelectorServerId={serverId}
             isCompactLayout={isCompactLayout}

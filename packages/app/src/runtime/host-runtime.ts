@@ -655,6 +655,22 @@ export async function buildRoutedProbeClientConfig(params: {
   };
 }
 
+function connectionUsesThisMachine(connection: HostConnection): boolean {
+  if (connection.type === "directSocket" || connection.type === "directPipe") {
+    return true;
+  }
+  if (connection.type !== "directTcp") {
+    return false;
+  }
+  const endpoint = connection.endpoint.trim().toLowerCase();
+  return (
+    endpoint.startsWith("127.") ||
+    endpoint.startsWith("localhost") ||
+    endpoint.startsWith("[::1]") ||
+    endpoint.startsWith("::1")
+  );
+}
+
 function createDefaultDeps(
   resolveOrigin: (serverId: string) => DaemonClient | null = () => null,
 ): HostRuntimeControllerDeps {
@@ -788,7 +804,7 @@ function createDefaultDeps(
       });
     },
     getClientId: () => getOrCreateClientId(),
-    mountClientHandlers: ({ client, host }) => {
+    mountClientHandlers: ({ client, host, connection }) => {
       const unmountPushRouter = mountServerDataPushRouter({
         client,
         queryClient,
@@ -805,7 +821,10 @@ function createDefaultDeps(
       const unmountBrowserAutomation = mountBrowserAutomationDaemonClientHandler(
         client,
         browserHostRegistration,
-        { serverId: host.serverId },
+        {
+          serverId: host.serverId,
+          ...(connectionUsesThisMachine(connection) ? { directLoopback: true } : {}),
+        },
       );
       return () => {
         unmountBrowserAutomation();

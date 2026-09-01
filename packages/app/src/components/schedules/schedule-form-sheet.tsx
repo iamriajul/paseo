@@ -66,6 +66,8 @@ export interface ScheduleFormSheetProps {
   onClose: () => void;
   mode: "create" | "edit";
   schedule?: ScheduleSummary;
+  /** Create a heartbeat against an existing agent (composer + menu). */
+  agentTarget?: { agentId: string; label?: string };
 }
 
 function parseMaxRuns(raw: string): number | null {
@@ -111,6 +113,9 @@ function openKey(props: ScheduleFormSheetProps): string {
   if (props.mode === "edit") {
     return `edit:${props.serverId ?? ""}:${props.schedule?.id ?? ""}`;
   }
+  if (props.agentTarget) {
+    return `create-agent:${props.serverId ?? ""}:${props.agentTarget.agentId}`;
+  }
   return `create:${props.serverId ?? ""}`;
 }
 
@@ -130,6 +135,7 @@ function buildSnapshot(input: {
   mode: "create" | "edit";
   serverId: string | undefined;
   schedule: ScheduleSummary | undefined;
+  agentTarget: { agentId: string; label?: string } | undefined;
   hosts: readonly ScheduleFormHost[];
   projectTargets: ReturnType<typeof buildScheduleProjectTargets>;
   preferences: FormPreferences;
@@ -141,6 +147,7 @@ function buildSnapshot(input: {
   return {
     mode: input.mode,
     schedule,
+    agentTarget: input.agentTarget ? { agentId: input.agentTarget.agentId } : undefined,
     hosts: input.hosts,
     defaults: {
       serverId: resolveCreateServerId({
@@ -240,6 +247,7 @@ function OpenScheduleFormSheet({
   onDismiss,
   mode,
   schedule,
+  agentTarget,
 }: ScheduleFormSheetProps & { onDismiss: () => void }): ReactElement {
   const { t } = useTranslation();
   const controlSize: ControlSize = "md";
@@ -259,12 +267,13 @@ function OpenScheduleFormSheet({
         mode,
         serverId,
         schedule,
+        agentTarget,
         hosts,
         projectTargets,
         preferences,
         timezone,
       }),
-    [hosts, mode, preferences, projectTargets, schedule, serverId, timezone],
+    [agentTarget, hosts, mode, preferences, projectTargets, schedule, serverId, timezone],
   );
   const model = useScheduleFormModel(snapshot);
   const state = useSyncExternalStore(model.subscribe, model.getState, model.getState);
@@ -280,18 +289,23 @@ function OpenScheduleFormSheet({
     state.cadence.type === "cron" ? validateCron(state.cadence.expression) : null;
   const canSubmit = state.canSubmit && cadenceError === null && !isSubmitting;
   const agentTargetLabel = useMemo(() => {
-    if (!schedule || schedule.target.type !== "agent") {
+    const targetAgentId =
+      agentTarget?.agentId ?? (schedule?.target.type === "agent" ? schedule.target.agentId : null);
+    if (!targetAgentId) {
       return null;
     }
-    const { agentId } = schedule.target;
+    if (agentTarget?.label?.trim()) {
+      return agentTarget.label.trim();
+    }
     const agent = agents.find(
-      (entry) => entry.serverId === (state.selectedServerId ?? serverId) && entry.id === agentId,
+      (entry) =>
+        entry.serverId === (state.selectedServerId ?? serverId) && entry.id === targetAgentId,
     );
     if (!agent) {
       return t("schedules.agentUnavailable");
     }
     return agent.title?.trim() || t("schedules.untitledAgent");
-  }, [agents, schedule, serverId, state.selectedServerId, t]);
+  }, [agentTarget, agents, schedule, serverId, state.selectedServerId, t]);
 
   const persistPreferences = useCallback(async () => {
     const provider = state.selectedProvider;
@@ -318,15 +332,37 @@ function OpenScheduleFormSheet({
   ]);
 
   const submitAgentTarget = useCallback(async (): Promise<boolean> => {
-    if (!schedule || !state.submitCadence) {
+    const prompt = state.prompt.trim();
+    if (!state.submitCadence || prompt.length === 0) {
       return false;
     }
-    await updateSchedule({
-      id: schedule.id,
-      cadence: state.submitCadence,
+    if (mode === "edit" && schedule) {
+      await updateSchedule({
+        id: schedule.id,
+        prompt,
+        cadence: state.submitCadence,
+      });
+      return true;
+    }
+    const agentId = agentTarget?.agentId;
+    if (!agentId) {
+      return false;
+    }
+    await createSchedule({
+      prompt,
+      cadence: requireCronCadence(state.submitCadence),
+      target: { type: "agent", agentId },
     });
     return true;
-  }, [schedule, state.submitCadence, updateSchedule]);
+  }, [
+    agentTarget?.agentId,
+    createSchedule,
+    mode,
+    schedule,
+    state.prompt,
+    state.submitCadence,
+    updateSchedule,
+  ]);
 
   const submitNewAgent = useCallback(async (): Promise<boolean> => {
     const provider = state.selectedProvider;
@@ -403,14 +439,28 @@ function OpenScheduleFormSheet({
     void handleSubmit();
   }, [handleSubmit]);
 
+  const isAgentTargetForm = state.targetKind === "agent";
   const header = useMemo<SheetHeader>(() => {
-    if (mode !== "edit") {
-      return { title: t("schedules.new") };
+    if (mode === "edit") {
+      return {
+        title:
+          schedule?.target.type === "agent" || isAgentTargetForm
+            ? t("schedules.editHeartbeat")
+            : t("schedules.edit"),
+      };
     }
-    return {
-      title: schedule?.target.type === "agent" ? t("schedules.editHeartbeat") : t("schedules.edit"),
-    };
-  }, [mode, schedule?.target.type, t]);
+    return { title: isAgentTargetForm ? "New heartbeat" : t("schedules.new") };
+  }, [t, isAgentTargetForm, mode, schedule?.target.type]);
+
+  const submitLabel = useMemo(() => {
+    if (mode === "edit") {
+      return t("schedules.save");
+    }
+    if (isAgentTargetForm) {
+      return "Create heartbeat";
+    }
+    return t("schedules.create");
+  }, [t, isAgentTargetForm, mode]);
 
   const footer = useMemo(
     () => (
@@ -431,11 +481,11 @@ function OpenScheduleFormSheet({
           loading={isSubmitting}
           testID="schedule-form-submit"
         >
-          {mode === "edit" ? t("schedules.save") : t("schedules.create")}
+          {submitLabel}
         </Button>
       </View>
     ),
-    [canSubmit, handleSubmitPress, isSubmitting, mode, onClose, t],
+    [canSubmit, handleSubmitPress, isSubmitting, onClose, submitLabel, t],
   );
 
   return (
@@ -484,6 +534,20 @@ function ScheduleFormFields({
     return (
       <>
         <ScheduleAgentTargetField label={agentTargetLabel} size={controlSize} />
+        <Field label="Prompt">
+          <FormTextInput
+            size={controlSize}
+            testID="schedule-prompt-input"
+            accessibilityLabel="Prompt"
+            initialValue={state.prompt}
+            onChangeText={model.setPrompt}
+            placeholder="What should this agent do on each heartbeat?"
+            style={styles.multilineInput}
+            multiline
+            numberOfLines={4}
+            textAlignVertical="top"
+          />
+        </Field>
         <CadenceEditor
           value={state.cadence}
           onChange={model.setCadence}

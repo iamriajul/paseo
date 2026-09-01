@@ -29,6 +29,7 @@ export const PROTECTED_ROOT_SCREENS = [
   "new",
   "open-project",
   "sessions",
+  "backlog",
   "schedules",
 ] as const;
 

@@ -134,6 +134,10 @@ const patchedPackages = [
   // Android lengths: retain until upstream ignores invalid lengths such as `-inf` instead of throwing.
   // Android paths: retain until upstream stops at malformed path data instead of throwing.
   {
+    nodeModulesPath: "node_modules/react-native-webview",
+    patchPrefix: "react-native-webview+",
+  },
+  {
     nodeModulesPath: "packages/app/node_modules/react-native-svg",
     patchPrefix: "react-native-svg+",
     cwd: "packages/app",

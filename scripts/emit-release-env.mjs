@@ -1,4 +1,4 @@
-import { getNightlyBuildInfo, getReleaseInfoFromSourceTag } from "./release-version-utils.mjs";
+import { computeAndroidVersionCode, getNightlyBuildInfo, getReleaseInfoFromSourceTag } from "./release-version-utils.mjs";
 
 function usageAndExit(code = 1) {
   process.stderr.write(
@@ -42,6 +42,7 @@ const { sourceTag, nightlyVersion } = parseArgs(process.argv.slice(2));
 const info = nightlyVersion
   ? getNightlyBuildInfo(nightlyVersion)
   : getReleaseInfoFromSourceTag(sourceTag);
+const androidVersionCode = nightlyVersion ? "" : String(computeAndroidVersionCode(info.version));
 
 const entries = [
   ["SOURCE_TAG", info.sourceTag],
@@ -54,6 +55,8 @@ const entries = [
   ["RELEASE_TYPE", info.releaseType],
   ["RELEASE_CHANNEL", info.releaseChannel],
   ["DESKTOP_VERSION", info.version],
+  ["ANDROID_VERSION_CODE", androidVersionCode],
+  ["PASEO_ANDROID_VERSION_CODE", androidVersionCode],
   ["IS_SMOKE_TAG", info.isSmokeTag ? "true" : "false"],
 ];
 

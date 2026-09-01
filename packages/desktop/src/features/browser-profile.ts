@@ -133,10 +133,16 @@ function isLegacyDirectory(name: string): boolean {
   );
 }
 
-export function getPaseoBrowserProfileSession<S extends BrowserProfileSession>(sessions: {
-  fromPartition(partition: string): S;
-}): S {
-  return sessions.fromPartition(PASEO_BROWSER_PROFILE_PARTITION);
+export function getPaseoBrowserProfileSession<S extends BrowserProfileSession>(
+  sessions: {
+    fromPartition(partition: string): S;
+  },
+  browserId?: string,
+): S {
+  const partition = browserId
+    ? `${PASEO_BROWSER_PROFILE_PARTITION}-${browserId}`
+    : PASEO_BROWSER_PROFILE_PARTITION;
+  return sessions.fromPartition(partition);
 }
 
 export function readLegacyPaseoBrowserIds(input: unknown): string[] {

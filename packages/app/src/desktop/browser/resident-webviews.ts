@@ -108,6 +108,19 @@ function trimNonEmpty(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function assignBlankWebviewUrl(webview: HTMLElement, url: string): void {
+  const nextUrl = trimNonEmpty(url);
+  if (!nextUrl) {
+    return;
+  }
+  const element = webview as BrowserWebviewElement;
+  const current = trimNonEmpty(element.getAttribute("src") ?? element.src) ?? "";
+  if (current === nextUrl || (current.length > 0 && current !== "about:blank")) {
+    return;
+  }
+  element.src = nextUrl;
+}
+
 function readDocument(): Document | null {
   return typeof document === "undefined" ? null : document;
 }
@@ -334,7 +347,10 @@ export function prepareBrowserWebview(
   },
 ): void {
   const browser = getBrowserBridge(input.profileHost);
-  const targetPartition = input.partition ?? browser.profilePartition ?? "persist:paseo-browser";
+  // The fork keeps one persistent partition per Browser when no explicit partition is given
+  // so its Electron proxy can route localhost to the correct remote host without affecting other tabs.
+  const targetPartition =
+    input.partition ?? `${browser.profilePartition ?? "persist:paseo-browser"}-${input.browserId}`;
   webview.setAttribute(BROWSER_ID_ATTRIBUTE, input.browserId);
   webview.setAttribute("partition", targetPartition);
   webview.setAttribute("allowpopups", "true");
@@ -375,11 +391,13 @@ export function ensureResidentBrowserWebview(input: {
   }
 
   const browser = getBrowserBridge(input.profileHost);
-  const desiredPartition = input.partition ?? browser.profilePartition ?? "persist:paseo-browser";
+  const desiredPartition =
+    input.partition ?? `${browser.profilePartition ?? "persist:paseo-browser"}-${browserId}`;
 
   const resident = residentWebviewsByBrowserId.get(browserId) ?? null;
   if (resident?.isConnected) {
     if (getResidentBrowserWebviewPartition(resident) === desiredPartition) {
+      assignBlankWebviewUrl(resident, input.url);
       releaseResidentBrowserWebview(browserId, resident);
       return resident;
     }
@@ -389,6 +407,7 @@ export function ensureResidentBrowserWebview(input: {
   const existing = findBrowserWebview(browserId, ownerDocument);
   if (existing) {
     if (getResidentBrowserWebviewPartition(existing) === desiredPartition) {
+      assignBlankWebviewUrl(existing, input.url);
       if (existing.parentElement?.id === RESIDENT_BROWSER_HOST_ID) {
         releaseResidentBrowserWebview(browserId, existing);
       }

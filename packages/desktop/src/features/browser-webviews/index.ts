@@ -1,5 +1,8 @@
 import { webContents as allWebContents, type WebContents } from "electron";
-import { parseBrowserPartition } from "../browser-partition.js";
+import {
+  PASEO_BROWSER_PROFILE_PARTITION,
+  parseBrowserPartition,
+} from "../browser-partition.js";
 import {
   BROWSER_NEW_TAB_REQUEST_EVENT,
   buildBrowserPopupWebPreferences,
@@ -7,7 +10,7 @@ import {
   isAllowedBrowserWebviewUrl,
   PendingBrowserWindowOpenRequests,
 } from "./window-open.js";
-import { PaseoBrowserWebviewRegistry } from "./registry.js";
+import { PaseoBrowserWebviewRegistry, type BrowserWorkspaceRegistration } from "./registry.js";
 
 export {
   BROWSER_NEW_TAB_REQUEST_EVENT,
@@ -15,6 +18,7 @@ export {
   decideBrowserWindowOpenRequest,
   PendingBrowserWindowOpenRequests,
 };
+export type { BrowserWorkspaceRegistration };
 
 const browserRegistry = new PaseoBrowserWebviewRegistry();
 
@@ -52,11 +56,13 @@ export function isPaseoBrowserWebviewAttach(input: {
     return false;
   }
   const parsed = parseBrowserPartition(input.partition);
-  if (!parsed || !input.partition) {
-    return false;
+  if (parsed && input.partition) {
+    // A host-routed partition attaches only once main bound its session to the host proxy.
+    return parsed.route === "local" || (input.isAllowedHostPartition?.(input.partition) ?? false);
   }
-  // A host-routed partition attaches only once main bound its session to the host proxy.
-  return parsed.route === "local" || (input.isAllowedHostPartition?.(input.partition) ?? false);
+  // Fork Browser tabs use one persistent partition per browserId so the loopback
+  // proxy can route localhost to the correct workspace host.
+  return input.partition?.startsWith(`${PASEO_BROWSER_PROFILE_PARTITION}-`) === true;
 }
 
 export function listRegisteredPaseoBrowserIds(): string[] {
@@ -82,10 +88,12 @@ export function registerAttachedPaseoBrowser(input: RegisterAttachedBrowserInput
     return false;
   }
   const parsed = parseBrowserPartition(input.partition);
-  if (!parsed || guest.session !== input.sessionFromPartition(input.partition)) {
+  const isForkPerBrowserPartition =
+    !parsed && input.partition.startsWith(`${PASEO_BROWSER_PROFILE_PARTITION}-`);
+  if ((!parsed && !isForkPerBrowserPartition) || guest.session !== input.sessionFromPartition(input.partition)) {
     return false;
   }
-  if (parsed.route === "host" && !(input.isAllowedHostSession?.(guest.session) ?? false)) {
+  if (parsed?.route === "host" && !(input.isAllowedHostSession?.(guest.session) ?? false)) {
     return false;
   }
 
@@ -124,6 +132,14 @@ export function unregisterPaseoBrowserHost(hostWebContentsId: number): void {
 
 export function getPaseoBrowserWorkspaceId(browserId: string): string | null {
   return browserRegistry.getWorkspaceId(browserId);
+}
+
+export function getPaseoBrowserServerId(browserId: string): string | null {
+  return browserRegistry.getServerId(browserId);
+}
+
+export function registerPaseoBrowserWorkspace(input: BrowserWorkspaceRegistration): void {
+  browserRegistry.registerWorkspace(input);
 }
 
 export function listRegisteredPaseoBrowserIdsForWorkspace(workspaceId: string): string[] {

@@ -67,6 +67,7 @@ import { HostAgentToolsRow } from "./agent-tools-row";
 import { RestartRecoveryRow } from "./restart-recovery-card";
 import { IdleRuntimeCleanupRow } from "./idle-runtime-cleanup-card";
 import { restartDaemonFromSettings, updateDaemonFromSettings } from "./daemon-lifecycle";
+import { MetadataCustomEndpointCard } from "./metadata-custom-endpoint-card";
 
 const ThemedRestart = withUnistyles(RotateCw);
 const ThemedUpdate = withUnistyles(ArrowUpToLine);
@@ -105,7 +106,18 @@ const moveDownIcon = <ThemedArrowDown size={ICON_SIZE.sm} uniProps={mutedColorMa
 const editProfileIcon = <ThemedProfilePencil size={ICON_SIZE.sm} uniProps={mutedColorMapping} />;
 const removeProfileIcon = <ThemedTrash2 size={ICON_SIZE.sm} uniProps={destructiveColorMapping} />;
 const addProfileIcon = <ThemedPlus size={ICON_SIZE.sm} uniProps={mutedColorMapping} />;
+const providerUsageResetCreditBalanceId = "rate_limit_reset_credits";
 
+function resetCreditCountForConfirmation(usage: ProviderUsage): number {
+  const resetCredits = usage.resetCredits ?? [];
+  if (resetCredits.length > 0) {
+    return resetCredits.length;
+  }
+  return (
+    usage.balances?.find((balance) => balance.id === providerUsageResetCreditBalanceId)
+      ?.remaining ?? 0
+  );
+}
 function formatActiveConnectionBadge(
   display: HostConnectionDisplay | null,
   theme: ReturnType<typeof useUnistyles>["theme"],
@@ -302,6 +314,7 @@ export function HostToolsPage({ serverId }: { serverId: string }) {
               <HostAgentToolsRow serverId={serverId} />
             </SettingsCard>
           </SettingsSection>
+          <MetadataCustomEndpointCard serverId={serverId} />
         </>
       ) : (
         <View style={[settingsStyles.card, styles.emptyCard]}>
@@ -394,6 +407,7 @@ export function HostProvidersPage({ serverId }: { serverId: string }) {
 
 export function HostUsagePage({ serverId }: { serverId: string }) {
   const host = useHostProfile(serverId);
+
 
   if (!host) {
     return <HostNotFound />;

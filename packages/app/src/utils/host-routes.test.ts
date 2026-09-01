@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildBacklogRoute,
   buildHostAgentDetailRoute,
   buildHostRootRoute,
   buildHostWorkspaceOpenRoute,
@@ -245,6 +246,22 @@ describe("global routes", () => {
     expect(buildNewWorkspaceRoute({ serverId: "local", noProject: false })).toBe(
       "/new?serverId=local",
     );
+  it("buildBacklogRoute returns the all-host Backlog route", () => {
+    expect(buildBacklogRoute()).toBe("/backlog");
+  });
+
+  it("buildBacklogRoute accepts project backlog context", () => {
+    expect(
+      buildBacklogRoute({
+        serverId: "local",
+        projectId: "project-1",
+        displayName: "Project",
+      }),
+    ).toBe("/backlog?serverId=local&projectId=project-1&name=Project");
+  });
+
+  it("buildBacklogRoute can open the add-task form", () => {
+    expect(buildBacklogRoute({ create: true })).toBe("/backlog?create=1");
   });
 });
 

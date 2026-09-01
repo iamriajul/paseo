@@ -11,13 +11,15 @@ import {
   TerminalStreamOpcode,
   type TerminalStreamFrame,
 } from "./terminal.js";
+import { decodeTcpTunnelFrame, TcpTunnelOpcode, type TcpTunnelFrame } from "./tcp-tunnel.js";
 
 export type BinaryFrame =
   | { kind: "diff"; frame: DiffFrame }
   | { kind: "host_route"; frame: HostRouteFrame }
   | { kind: "terminal"; frame: TerminalStreamFrame }
   | { kind: "file_transfer"; frame: FileTransferFrame }
-  | { kind: "plugin"; frame: PluginFrame };
+  | { kind: "plugin"; frame: PluginFrame }
+  | { kind: "tcp_tunnel"; frame: TcpTunnelFrame };
 
 export function decodeBinaryFrame(bytes: Uint8Array): BinaryFrame | null {
   if (Object.values(DiffOpcode).some((opcode) => opcode === bytes[0])) {
@@ -54,6 +56,13 @@ function decodeExistingBinaryFrame(bytes: Uint8Array): BinaryFrame | null {
     case PluginFrameOpcode.Input: {
       const frame = decodePluginFrame(bytes);
       return frame ? { kind: "plugin", frame } : null;
+    }
+    case TcpTunnelOpcode.Open:
+    case TcpTunnelOpcode.OpenResult:
+    case TcpTunnelOpcode.Data:
+    case TcpTunnelOpcode.Close: {
+      const frame = decodeTcpTunnelFrame(bytes);
+      return frame ? { kind: "tcp_tunnel", frame } : null;
     }
     default:
       return null;

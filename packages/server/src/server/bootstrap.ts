@@ -25,6 +25,7 @@ import type { PluginRegistries } from "@getpaseo/protocol/plugin-registry";
 import { describeHookWorkspace } from "./plugins/lifecycle/index.js";
 import express from "express";
 import { createServer as createHTTPServer, type IncomingMessage, type ServerResponse } from "http";
+import type { Socket } from "node:net";
 import { constants } from "fs";
 import { mkdir, open, rm, stat } from "fs/promises";
 import {
@@ -132,6 +133,8 @@ import { attachAgentStoragePersistence } from "./persistence-hooks.js";
 import { createAgentMcpServer, createPaseoMcpServer } from "./agent/mcp-server.js";
 import { mcpServerSchema, PaseoMcpServer } from "./mcp-server/index.js";
 import { OWNER_PERMISSIONS } from "./authorization/index.js";
+import { TaskStore } from "./tasks/task-store.js";
+import { UiStateStore } from "./ui-state/store.js";
 import {
   createPaseoToolCatalog,
   createPaseoAgentToolManifest,
@@ -140,6 +143,7 @@ import {
 import type { PaseoToolRuntimeContext } from "./agent/tools/types.js";
 import { createAgentProviderRuntime } from "./agent/provider-runtime.js";
 import { PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS } from "./agent/provider-refresh-schedule.js";
+import { createAdditionalModelLimitsPersistence } from "./agent/additional-model-limits-persister.js";
 import { bootstrapWorkspaceRegistries } from "./workspace-registry-bootstrap.js";
 import { WorkspaceReconciliationService } from "./workspace-reconciliation-service.js";
 import {
@@ -206,6 +210,8 @@ import type {
   ProviderOverride,
 } from "./agent/provider-launch-config.js";
 import { type PersistedConfig } from "./persisted-config.js";
+import { createBrowserPreviewSubsystem } from "./browser-preview/index.js";
+import { parseBrowserPreviewTemplate } from "./browser-preview/url-template.js";
 import { releaseWorkspaceServicePortPlan } from "./workspace-service-port-registry.js";
 import { FileObserver } from "./file-explorer/observer.js";
 import { ProjectConfigStore } from "../utils/paseo-config-file.js";
@@ -435,6 +441,7 @@ export interface PaseoDaemonConfig {
   relayUseTls?: boolean;
   relayPublicUseTls?: boolean;
   deprecatedConfigWarnings?: string[];
+  browserPreviewUrlTemplate: string | null;
   webUi?: {
     enabled: boolean;
     distDir: string | null;
@@ -460,6 +467,12 @@ export interface PaseoDaemonConfig {
       thinkingOptionId?: string;
     }>;
     instructions?: string;
+    customEndpoint?: {
+      enabled?: boolean;
+      baseUrl?: string;
+      apiKey?: string;
+      model?: string;
+    };
   };
   providerOverrides?: Record<string, ProviderOverride>;
   log?: PersistedConfig["log"];
@@ -578,6 +591,18 @@ function isListenOverridden(config: PaseoDaemonConfig): boolean {
   return config.configReload?.overrideControlledPaths.includes("daemon.listen") === true;
 }
 
+function resolveInitialMetadataCustomEndpoint(
+  config: PaseoDaemonConfig["metadataGeneration"],
+): NonNullable<MutableDaemonConfig["metadataGeneration"]["customEndpoint"]> {
+  const customEndpoint = config?.customEndpoint;
+  return {
+    enabled: customEndpoint?.enabled ?? false,
+    baseUrl: customEndpoint?.baseUrl ?? "",
+    apiKey: customEndpoint?.apiKey ?? "",
+    model: customEndpoint?.model ?? "",
+  };
+}
+
 function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): MutableDaemonConfig {
   const providers = config.providerOverrides ?? {};
   const tools = resolveDaemonToolsFromConfigOptions({
@@ -610,7 +635,10 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
     // COMPAT(legacyToolsConfig): added in v0.18.2, keep legacy field synced for older clients.
     browserTools: { enabled: tools.groups.browser },
     providers,
-    metadataGeneration: createInitialMetadataGenerationConfig(config),
+    metadataGeneration: {
+      ...createInitialMetadataGenerationConfig(config),
+      customEndpoint: resolveInitialMetadataCustomEndpoint(config.metadataGeneration),
+    },
     autoArchiveAfterMerge: config.autoArchiveAfterMerge ?? false,
     enableTerminalAgentHooks: config.enableTerminalAgentHooks ?? false,
     idleRuntimeCleanup: config.idleRuntimeCleanup !== false,
@@ -633,6 +661,7 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
   return initialConfig;
 }
 
+// eslint-disable-next-line complexity
 export async function createPaseoDaemon(
   config: PaseoDaemonConfig,
   rootLogger: Logger,
@@ -837,6 +866,12 @@ async function assemblePaseoDaemon({
   );
   applyTerminalAgentHookSetting({ store: daemonConfigStore, logger });
 
+  const browserPreview = createBrowserPreviewSubsystem({
+    template: config.browserPreviewUrlTemplate
+      ? parseBrowserPreviewTemplate(config.browserPreviewUrlTemplate)
+      : null,
+    logger,
+  });
   const scriptRuntimeStore = new WorkspaceScriptRuntimeStore();
   const workspaceFileObserver = new FileObserver();
   const projectConfigStore = new ProjectConfigStore({
@@ -880,6 +915,10 @@ async function assemblePaseoDaemon({
       void emitScriptStatus(parsed.workspaceId);
     }
   });
+
+  // Browser preview resolves loopback ports for the web build. Handled requests
+  // never reach the host allowlist below.
+  app.use(browserPreview.middleware());
 
   // Host allowlist / DNS rebinding protection (vite-like semantics).
   // Validate the accepted connection so extra TCP listeners also enforce the allowlist.
@@ -1070,6 +1109,13 @@ async function assemblePaseoDaemon({
   });
   daemonConfigStore.attachListeners(listeners);
 
+  const previewUpgradeHandler = browserPreview.upgradeHandler();
+  httpServer.on("upgrade", (req: IncomingMessage, socket: Socket, head: Buffer) => {
+    if (previewUpgradeHandler(req, socket, head)) return;
+    if (wsServer?.handleUpgrade(req, socket, head)) return;
+    socket.destroy();
+  });
+
   const agentStorage = new AgentStorage(config.agentStoragePath, logger);
   const projectRegistry = new FileBackedProjectRegistry(
     path.join(config.paseoHome, "projects", "projects.json"),
@@ -1145,6 +1191,7 @@ async function assemblePaseoDaemon({
       isDev: config.isDev === true,
       extraClients: config.agentClients,
       backgroundRefresh: { intervalMs: PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS },
+      ...createAdditionalModelLimitsPersistence(daemonConfigStore),
     },
   });
   const providerSnapshotManager = agentProviderRuntime.snapshotManager;
@@ -1829,6 +1876,8 @@ async function assemblePaseoDaemon({
     daemonConfigStore,
     idleRuntimeCleanup,
   );
+  const taskStore = new TaskStore(config.paseoHome);
+  const uiStateStore = new UiStateStore(config.paseoHome);
 
   const createAgentToolHostDependencies = (
     runtime: PaseoToolRuntimeContext,
@@ -1918,6 +1967,7 @@ async function assemblePaseoDaemon({
     ensureWorkspaceForCreate: createAgentCommandDependencies.ensureWorkspaceForCreate,
     createPaseoWorktree: createAgentCommandDependencies.createPaseoWorktree,
     toolsConfig: getCurrentToolsConfig(),
+    taskStore,
     browserToolsEnabled: browserToolsPolicy.isEnabled(),
     browserToolsBroker,
     paseoToolPolicy:
@@ -2313,6 +2363,7 @@ async function assemblePaseoDaemon({
                   return appBaseUrl;
                 },
                 desktopManaged: config.desktopManaged === true,
+                browserPreviewUrlTemplate: config.browserPreviewUrlTemplate,
                 getRelayConfig: () => ({
                   ...(relayRuntime?.getConfig() ?? {
                     enabled: daemonConfigStore.get().relay?.enabled ?? relayEnabled,
@@ -2326,7 +2377,9 @@ async function assemblePaseoDaemon({
                 }),
               },
               browserToolsBroker,
+              taskStore,
               hubRelationships,
+              uiStateStore,
               workspaceSetupRuntime,
               pluginRuntime,
               orchestrationSkills,

@@ -49,6 +49,7 @@ import { CreationService } from "./creation/index.js";
 import { MessageReceipts } from "./message-receipts/index.js";
 import { WebSocket, WebSocketServer } from "ws";
 import type { IncomingMessage, Server as HTTPServer } from "http";
+import type { Socket } from "node:net";
 import { join } from "path";
 import { getCachedHostMachineKind } from "./host-machine-kind.js";
 import { getHostName } from "./host-name.js";
@@ -197,10 +198,32 @@ import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
 
 import type { SecurityMode } from "@getpaseo/relay/e2ee";
 import type { BrowserToolsBroker } from "./browser-tools/broker.js";
+import { TaskStore } from "./tasks/task-store.js";
+import { UiStateStore } from "./ui-state/store.js";
+import { buildCodeServerUrlOpeners } from "./code-server-detection.js";
+
+const VSCODE_PROXY_PORT_TOKEN = "{{port}}";
+
+function normalizeVscodeProxyUri(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed?.includes(VSCODE_PROXY_PORT_TOKEN)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed.replaceAll(VSCODE_PROXY_PORT_TOKEN, "5173"));
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
 import type { DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
 import { DirectorySyncService } from "./directory-sync/index.js";
 import { OWNER_PERMISSIONS, type DaemonPermission } from "./authorization/index.js";
 import type { WorkspaceLabelService } from "./workspace-labels/index.js";
+import { WorkspaceTodoStore } from "./workspace-todos/store.js";
 import {
   APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS,
   ApplicationSocketLease,
@@ -736,6 +759,13 @@ function closeReasonForHelloRejection(reason: string): string {
   }
 }
 
+function requireDaemonVersion(daemonVersion: string | undefined): string {
+  if (typeof daemonVersion !== "string" || daemonVersion.trim().length === 0) {
+    throw new MissingDaemonVersionError();
+  }
+  return daemonVersion.trim();
+}
+
 interface RequiredWebSocketServices {
   scheduleService: ScheduleService;
   checkoutDiffManager: CheckoutDiffManager;
@@ -869,11 +899,14 @@ export class VoiceAssistantWebSocketServer {
   private unsubscribeSpeechReadiness: (() => void) | null = null;
   private unsubscribeDaemonConfigChange: (() => void) | null = null;
   private unsubscribePasswordChange: (() => void) | null = null;
+  private readonly taskStore: TaskStore;
+  private readonly uiStateStore: UiStateStore;
   private unsubscribeTerminalActivity: (() => void) | null = null;
   private unsubscribeWorkspaceMutations: (() => void) | null = null;
   private readonly browserToolsBroker: BrowserToolsBroker | null;
   private readonly hubRelationships: HubRelationshipManagement | null;
   private connectionLifecycle: "starting" | "accepting" | "stopping" = "accepting";
+  private readonly workspaceTodoStore: WorkspaceTodoStore;
   private readonly advertiseDaemonStatusRpc: boolean;
   private readonly advertiseRelayConfig: boolean;
   private readonly directorySync = new DirectorySyncService();
@@ -901,7 +934,11 @@ export class VoiceAssistantWebSocketServer {
   }
 
   constructor(
-    server: HTTPServer,
+    // Unused since createWebSocketServer switched to noServer: true (bootstrap.ts
+    // now routes 'upgrade' events explicitly). Kept as the first positional
+    // parameter rather than removed: this constructor has ~30 positional
+    // arguments across many call sites, and every one after it would shift.
+    _server: HTTPServer,
     logger: pino.Logger,
     serverId: string,
     agentManager: AgentManager,
@@ -940,7 +977,9 @@ export class VoiceAssistantWebSocketServer {
     providerSnapshotManager?: ProviderSnapshotManager,
     daemonRuntimeConfig?: DaemonRuntimeConfig,
     browserToolsBroker?: BrowserToolsBroker | null,
+    taskStore?: TaskStore,
     hubRelationships?: HubRelationshipManagement | null,
+    uiStateStore?: UiStateStore,
     workspaceSetupRuntime: WorkspaceSetupRuntime = new WorkspaceSetupRuntime(),
     pluginRuntime?: SessionOptions["pluginRuntime"],
     orchestrationSkills?: SessionOptions["orchestrationSkills"],
@@ -964,10 +1003,7 @@ export class VoiceAssistantWebSocketServer {
     this.monotonicNow = wsConfig.monotonicNow ?? (() => performance.now());
     this.suspendGapDetector = resolveSuspendGapDetector(wsConfig, this.monotonicNow);
     this.serverId = serverId;
-    if (typeof daemonVersion !== "string" || daemonVersion.trim().length === 0) {
-      throw new MissingDaemonVersionError();
-    }
-    this.daemonVersion = daemonVersion.trim();
+    this.daemonVersion = requireDaemonVersion(daemonVersion);
     this.daemonRuntimeConfig = daemonRuntimeConfig;
     this.browserToolsBroker = browserToolsBroker ?? null;
     this.hubRelationships = hubRelationships ?? null;
@@ -1110,6 +1146,8 @@ export class VoiceAssistantWebSocketServer {
       checkoutDiffManager,
     });
     this.scheduleService = requiredServices.scheduleService;
+    this.taskStore = taskStore ?? new TaskStore(paseoHome);
+    this.uiStateStore = uiStateStore ?? new UiStateStore(paseoHome);
     this.checkoutDiffManager = requiredServices.checkoutDiffManager;
     this.github = github ?? createGitHubService();
     this.workspaceGitService = workspaceGitService ?? createFallbackWorkspaceGitService();
@@ -1137,6 +1175,7 @@ export class VoiceAssistantWebSocketServer {
     this.daemonConfigStore = daemonConfigStore;
     this.unsubscribePasswordChange = this.bindPasswordReloadListener();
     this.mcpBaseUrl = mcpBaseUrl;
+    this.workspaceTodoStore = new WorkspaceTodoStore(paseoHome);
     this.assignOptionalServices({
       speech,
       terminalManager,
@@ -1159,18 +1198,7 @@ export class VoiceAssistantWebSocketServer {
       this.speech?.onReadinessChange((snapshot) => {
         this.publishSpeechReadiness(snapshot);
       }) ?? null;
-    const unsubscribeProviderConfig = attachMutableProviderConfigOwner({
-      store: this.daemonConfigStore,
-      providerSnapshotManager: this.providerSnapshotManager,
-      updateProviderRegistry: (state) => this.agentManager.updateProviderRegistry(state),
-    });
-    const unsubscribeChange = this.daemonConfigStore.onChange((config) => {
-      this.broadcastDaemonConfigChanged(config);
-    });
-    this.unsubscribeDaemonConfigChange = () => {
-      unsubscribeProviderConfig();
-      unsubscribeChange();
-    };
+    this.unsubscribeDaemonConfigChange = this.bindDaemonConfigListeners();
 
     const push = initPushNotifications(
       this.logger,
@@ -1187,11 +1215,26 @@ export class VoiceAssistantWebSocketServer {
       });
     });
 
-    this.wss = this.createWebSocketServer(server, wsConfig, auth);
+    this.wss = this.createWebSocketServer(wsConfig, auth);
     this.startRuntimeMetricsInterval();
     this.startApplicationSocketLeaseInterval();
 
     this.logger.info("WebSocket server initialized on /ws");
+  }
+
+  private bindDaemonConfigListeners(): () => void {
+    const unsubscribeProviderConfig = attachMutableProviderConfigOwner({
+      store: this.daemonConfigStore,
+      providerSnapshotManager: this.providerSnapshotManager,
+      updateProviderRegistry: (state) => this.agentManager.updateProviderRegistry(state),
+    });
+    const unsubscribeChange = this.daemonConfigStore.onChange((config) => {
+      this.broadcastDaemonConfigChanged(config);
+    });
+    return () => {
+      unsubscribeProviderConfig();
+      unsubscribeChange();
+    };
   }
 
   private assignOptionalServices(params: {
@@ -1245,12 +1288,18 @@ export class VoiceAssistantWebSocketServer {
   }
 
   private createWebSocketServer(
-    server: HTTPServer,
     wsConfig: WebSocketServerConfig,
     _auth: DaemonAuthConfig | undefined,
   ): WebSocketServer {
+    // noServer: bootstrap.ts routes 'upgrade' events to handleUpgrade() below
+    // explicitly, in priority order alongside the browser-preview and
+    // service-proxy upgrade handlers. Attaching via `server` here would make
+    // `ws` install its own 'upgrade' listener that synchronously aborts any
+    // request whose path isn't "/ws" — including ones another listener has
+    // already started an async claim on, destroying the socket out from
+    // under it. See browser-preview/index.ts's upgradeHandler.
     const wss = new WebSocketServer({
-      server,
+      noServer: true,
       path: "/ws",
       maxPayload: MAX_WEBSOCKET_MESSAGE_BYTES,
       handleProtocols: (protocols) =>
@@ -1269,6 +1318,20 @@ export class VoiceAssistantWebSocketServer {
       void this.attachAuthenticatedSocket(socket, request);
     });
     return wss;
+  }
+
+  // Entry point for bootstrap.ts's explicit upgrade router. shouldHandle()
+  // is the same path check `ws` would otherwise run internally; checking it
+  // first lets the caller try other candidates when this returns false,
+  // instead of the socket being destroyed as a side effect of asking.
+  handleUpgrade(req: IncomingMessage, socket: Socket, head: Buffer): boolean {
+    if (!this.wss.shouldHandle(req)) {
+      return false;
+    }
+    this.wss.handleUpgrade(req, socket, head, (ws) => {
+      this.wss.emit("connection", ws, req);
+    });
+    return true;
   }
 
   private startRuntimeMetricsInterval(): void {
@@ -2170,6 +2233,16 @@ export class VoiceAssistantWebSocketServer {
       workspaceLabelService: this.workspaceLabelService ?? undefined,
       directorySync: this.directorySync,
       scheduleService: this.scheduleService,
+      taskStore: this.taskStore,
+      uiStateStore: this.uiStateStore,
+      broadcastUiState: (message, exceptClientId) => {
+        for (const session of this.listSessions()) {
+          if (session.clientId === exceptClientId) {
+            continue;
+          }
+          session.emitOutbound(message);
+        }
+      },
       checkoutDiffManager: this.checkoutDiffManager,
       github: this.github,
       workspaceGitService: this.workspaceGitService,
@@ -2232,6 +2305,15 @@ export class VoiceAssistantWebSocketServer {
       observeConnectedClients: options.observeConnectedClients,
       getPasswordStatus: options.getPasswordStatus,
       setDaemonPassword: options.setDaemonPassword,
+      workspaceTodoStore: this.workspaceTodoStore,
+      broadcastWorkspaceTodos: (message, exceptClientId) => {
+        for (const session of this.listSessions()) {
+          if (session.clientId === exceptClientId) {
+            continue;
+          }
+          session.emitOutbound(message);
+        }
+      },
     });
   }
 
@@ -2602,6 +2684,15 @@ export class VoiceAssistantWebSocketServer {
     const machineKind = getCachedHostMachineKind();
     const session = connection.session;
     const passwordStatus = this.passwordStore.getStatus();
+    const vscodeProxyUri = normalizeVscodeProxyUri(process.env.VSCODE_PROXY_URI);
+    const codeServer = buildCodeServerUrlOpeners({ env: process.env });
+    const urlOpeners =
+      vscodeProxyUri || codeServer
+        ? {
+            ...(vscodeProxyUri ? { vscodeProxyUri } : {}),
+            ...(codeServer ? { codeServer } : {}),
+          }
+        : null;
     return {
       status: "server_info",
       protocolVersion: WS_PROTOCOL_VERSION,
@@ -2617,6 +2708,11 @@ export class VoiceAssistantWebSocketServer {
       passwordManagedByEnv: passwordStatus.managedByEnv,
       localCredentialAuth: connection.authMethod === "local_credential",
       ...(this.serverCapabilities ? { capabilities: this.serverCapabilities } : {}),
+      ...(urlOpeners ? { urlOpeners } : {}),
+      // COMPAT(browserPreview): added in v0.4.x, remove gate once daemon floor ships it.
+      ...(this.daemonRuntimeConfig?.browserPreviewUrlTemplate
+        ? { browserPreview: { urlTemplate: this.daemonRuntimeConfig.browserPreviewUrlTemplate } }
+        : {}),
       features: {
         connectedHosts: true,
         hostMultiplexing: true,
@@ -2791,6 +2887,10 @@ export class VoiceAssistantWebSocketServer {
         fileByteWrites: true,
         // COMPAT(providerUsageList): added in v0.1.98, drop the gate when daemon floor >= v0.1.98.
         providerUsageList: true,
+        // COMPAT(providerUsageResetQuota): added in v0.1.105, drop the gate when daemon floor >= v0.1.105.
+        providerUsageResetQuota: true,
+        // COMPAT(providerUsageForceRefresh): added in v0.1.105, drop the gate when daemon floor >= v0.1.105.
+        providerUsageForceRefresh: true,
         // COMPAT(agentDetach): added in v0.1.98, remove gate after 2026-12-19 once daemon floor >= v0.1.98.
         agentDetach: true,
         // COMPAT(agentThinkingUpdate): added in v0.2.4, remove gate after 2027-01-28.
@@ -2803,6 +2903,16 @@ export class VoiceAssistantWebSocketServer {
         terminalsSurviveRestart: true,
         // COMPAT(agentForkContext): added in v0.1.102, remove gate after 2026-12-28.
         agentForkContext: true,
+        // COMPAT(taskBacklog): added in v0.1.104-beta.4, drop gate once daemon floor >= v0.1.104-beta.4.
+        taskBacklog: true,
+        // COMPAT(taskBacklogListAll): added in v0.1.104-beta.5, drop gate once daemon floor >= v0.1.104-beta.5.
+        taskBacklogListAll: true,
+        // COMPAT(uiState): added in v0.2.916, drop gate after 2027-02-01.
+        uiState: true,
+        // COMPAT(agentNativeFork): added in v0.2.916, drop gate after 2027-02-01.
+        agentNativeFork: true,
+        // COMPAT(tcpTunnel): added in v0.1.105, remove gate after 2027-01-07 once daemon floor >= v0.1.105.
+        tcpTunnel: true,
         // COMPAT(agentForkContextCursor): added in v0.1.108, remove gate after 2027-01-14.
         agentForkContextCursor: true,
         // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
@@ -2816,6 +2926,10 @@ export class VoiceAssistantWebSocketServer {
         wholeTurnTimeline: true,
         // COMPAT(providerSubagentNesting): added in v0.7, remove gate after 2027-03-04.
         providerSubagentNesting: true,
+        // COMPAT(backgroundTasks): added in v0.2.x, remove gate after 2027-02-01.
+        backgroundTasks: true,
+        // COMPAT(providerHeartbeats): added in v0.2.x, remove gate after 2027-02-02.
+        providerHeartbeats: true,
         // COMPAT(workspacePinning): added in v0.1.107, remove gate after 2027-01-12.
         workspacePinning: true,
         // COMPAT(workspaceMarkUnread): added in v0.5.0, remove after 2027-08-20.
@@ -2830,6 +2944,10 @@ export class VoiceAssistantWebSocketServer {
         projectCreateDirectory: true,
         // COMPAT(commitsList): added in v0.1.110, remove gate after 2027-01-16.
         commitsList: true,
+        // COMPAT(metadataCustomEndpoint): added 2026-07-28, remove after 2027-01-28.
+        metadataCustomEndpoint: true,
+        // COMPAT(modelsDevLookup): added in v0.2.921, remove after 2027-02-05 once daemon floor >= v0.2.921.
+        modelsDevLookup: true,
         // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
         commitBaseClassification: true,
         // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.

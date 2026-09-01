@@ -102,6 +102,10 @@ export class PaseoBrowserWebviewRegistry {
     this.deleteActiveBrowserReferences(browserId);
   }
 
+  public getServerId(browserId: string): string | null {
+    return this.getScope(browserId)?.serverId ?? null;
+  }
+
   public unregisterBrowserFromHost(hostWebContentsId: number, browserId: string): void {
     const webContentsId = this.getWebContentsIdForBrowserInHostWindow(hostWebContentsId, browserId);
     if (webContentsId !== null) {

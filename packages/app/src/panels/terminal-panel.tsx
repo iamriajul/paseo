@@ -83,7 +83,7 @@ function useTerminalPanelDescriptor(
 }
 
 function TerminalPanel() {
-  const { workspace, target, openFileInWorkspace } = usePaneContext();
+  const { workspace, target, openFileInWorkspace, openUrlInBrowserTab } = usePaneContext();
   const { serverId, workspaceId } = workspace;
   const { isWorkspaceFocused, isPaneFocused } = usePaneFocus();
   const active = useRetainedPanelActive() && isWorkspaceFocused;
@@ -160,6 +160,7 @@ function TerminalPanel() {
       onOpenFileExplorer={handleOpenFileExplorer}
       onOpenPath={handleOpenPath}
       onOpenBrowserUrl={handleOpenBrowserUrl}
+      onOpenUrlInBrowserTab={openUrlInBrowserTab}
     />
   );
 }

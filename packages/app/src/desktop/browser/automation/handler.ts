@@ -52,6 +52,7 @@ interface BrowserAutomationClient {
 export interface BrowserAutomationHandlerOptions {
   client: BrowserAutomationClient;
   serverId?: string;
+  directLoopback?: boolean;
   getHost?: () => DesktopHostBridge | null;
   ensureResidentBrowserWebview?: typeof ensureResidentBrowserWebviewDefault;
   readHostBrowserRouting?: typeof readHostBrowserRoutingDefault;
@@ -72,6 +73,7 @@ export function mountBrowserAutomationHandler(
       getHost,
       request,
       serverId: options.serverId,
+      directLoopback: options.directLoopback,
       ensureResidentBrowserWebview:
         options.ensureResidentBrowserWebview ?? ensureResidentBrowserWebviewDefault,
       readHostBrowserRouting: options.readHostBrowserRouting ?? readHostBrowserRoutingDefault,
@@ -105,7 +107,7 @@ export function getDesktopBrowserHostRegistration(): BrowserHostRegistration | n
 export function mountBrowserAutomationDaemonClientHandler(
   client: DaemonClient,
   registration: BrowserHostRegistration,
-  options?: { serverId?: string },
+  options?: { serverId?: string; directLoopback?: boolean },
 ): () => void {
   const observation = client.registerBrowserHost(registration);
   const unmount = mountBrowserAutomationHandler({
@@ -121,6 +123,7 @@ export function mountBrowserAutomationDaemonClientHandler(
         client.sendBrowserAutomationExecuteResponse(response),
     },
     ...(options?.serverId ? { serverId: options.serverId } : {}),
+    ...(options?.directLoopback ? { directLoopback: true } : {}),
   });
   return () => {
     unmount();
@@ -135,6 +138,7 @@ async function handleBrowserAutomationRequest(params: {
   getHost: () => DesktopHostBridge | null;
   request: BrowserAutomationExecuteRequest;
   serverId?: string;
+  directLoopback?: boolean;
   ensureResidentBrowserWebview: typeof ensureResidentBrowserWebviewDefault;
   readHostBrowserRouting: typeof readHostBrowserRoutingDefault;
   prepareHostBrowserPartition: typeof prepareHostBrowserPartitionDefault;
@@ -146,6 +150,7 @@ async function handleBrowserAutomationRequest(params: {
     getHost,
     request,
     serverId,
+    directLoopback,
     ensureResidentBrowserWebview,
     readHostBrowserRouting,
     prepareHostBrowserPartition,
@@ -162,6 +167,7 @@ async function handleBrowserAutomationRequest(params: {
         payload: await openBrowserTabForRequest({
           request,
           serverId,
+          directLoopback,
           browserHost,
           ensureResidentBrowserWebview,
           readHostBrowserRouting,
@@ -428,6 +434,7 @@ function findWorkspaceBrowserTab(input: {
 async function openBrowserTabForRequest(params: {
   request: BrowserAutomationExecuteRequest;
   serverId?: string;
+  directLoopback?: boolean;
   browserHost: DesktopHostBridge["browser"] | undefined;
   ensureResidentBrowserWebview: typeof ensureResidentBrowserWebviewDefault;
   readHostBrowserRouting: typeof readHostBrowserRoutingDefault;
@@ -438,6 +445,7 @@ async function openBrowserTabForRequest(params: {
   const {
     request,
     serverId,
+    directLoopback,
     browserHost,
     ensureResidentBrowserWebview,
     readHostBrowserRouting,
@@ -495,6 +503,12 @@ async function openBrowserTabForRequest(params: {
     intent: "background",
   });
 
+  await browserHost?.registerWorkspaceBrowser?.({
+    browserId,
+    serverId,
+    workspaceId,
+    ...(directLoopback ? { directLoopback: true } : {}),
+  });
   if (browserHost?.executeAutomationCommand) {
     let registered = false;
     try {

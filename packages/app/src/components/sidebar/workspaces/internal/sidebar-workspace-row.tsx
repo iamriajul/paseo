@@ -1,3 +1,4 @@
+import { useAppSettings } from "@/hooks/use-settings";
 import { useWorkspaceRowPress } from "../../../../../modules/paseo-press-feedback";
 import { memo, useCallback, useMemo, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
@@ -281,6 +282,7 @@ function SidebarWorkspaceRowInner({
   isDragging,
   dragHandleProps,
 }: SidebarWorkspaceRowInnerProps) {
+  const { settings: { sidebarStatusSubtitle } } = useAppSettings();
   const selected = useIsSidebarRowSelected(workspace.workspaceKey);
   const shortcutNumber = useSidebarRowShortcut(workspace.workspaceKey);
   const showShortcutBadge = shortcutNumber !== null;
@@ -420,6 +422,7 @@ function SidebarWorkspaceRowInner({
               testID={`sidebar-workspace-row-${workspace.workspaceKey}`}
             >
               <SidebarWorkspaceRowContent
+                projectSubtitle={sidebarStatusSubtitle === "project" ? leadingProjectName : null}
                 workspace={workspace}
                 hostBadge={hostBadge}
                 leadingProjectName={leadingProjectName}

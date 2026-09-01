@@ -1,3 +1,7 @@
+import ListTodo from "lucide-react-native/icons/list-todo";
+import Plus from "lucide-react-native/icons/plus";
+import { useCreateBacklogTaskStore } from "@/stores/create-backlog-task-store";
+import { useHostFeatureMap } from "@/runtime/host-features";
 import { memo, useCallback, useMemo, useState, type Ref } from "react";
 import { router, type Href } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -50,7 +54,7 @@ import { useRemoveProject } from "@/projects/use-remove-project";
 import { densityIconBox, densityIconProps } from "@/styles/density";
 import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
 import type { Theme } from "@/styles/theme";
-import { buildNewWorkspaceRoute, buildProjectSettingsRoute } from "@/utils/host-routes";
+import { buildBacklogRoute, buildNewWorkspaceRoute, buildProjectSettingsRoute } from "@/utils/host-routes";
 import { resolveProjectCreateHost } from "@/utils/sidebar-project-row-model";
 import { getStatusDotColor } from "@/utils/status-dot-color";
 import { OpenInFileManagerMenuItem } from "@/workspace/open-in-file-manager/menu-item";
@@ -58,6 +62,10 @@ import { useSidebarModelStores } from "./model-provider";
 import { resolveNoProjectCreateServerId } from "./projection";
 import type { CreateTarget, Fold, Header, Mark, ProjectHeaderMenu } from "./types";
 
+const ThemedListTodo = withUnistyles(ListTodo);
+const ThemedPlus = withUnistyles(Plus);
+const listTodoLeadingIcon = <ThemedListTodo size={14} uniProps={foregroundMutedColorMapping} />;
+const plusLeadingIcon = <ThemedPlus size={14} uniProps={foregroundMutedColorMapping} />;
 const ThemedExternalLink = withUnistyles(ExternalLink);
 const ThemedTrash2 = withUnistyles(Trash2);
 const ThemedSettings = withUnistyles(Settings);
@@ -377,6 +385,8 @@ function GroupHeaderWithMenu({
         testID={`sidebar-project-context-menu-${menu.viewKey}`}
       >
         <ProjectMenuItems
+          menu={menu}
+          onBeforeCreateNavigate={onBeforeCreateNavigate}
           projectViewKey={menu.viewKey}
           settingsTarget={settingsTarget}
           projectPath={projectPath}
@@ -623,12 +633,16 @@ function StatusBucketIcon({ bucket }: { bucket: StatusBucket }) {
 }
 
 function ProjectMenuItems({
+  menu,
+  onBeforeCreateNavigate,
   projectViewKey,
   settingsTarget,
   projectPath,
   onRemoveProject,
   removeProjectStatus,
 }: {
+  menu: ProjectHeaderMenu;
+  onBeforeCreateNavigate?: () => void;
   projectViewKey: string;
   settingsTarget: { serverId: string; projectId: string } | null;
   projectPath: string;
@@ -654,8 +668,44 @@ function ProjectMenuItems({
       });
   }, [projectPath, t, toast]);
 
+  const displayName = menu.projectName;
+  const flags = useHostFeatureMap(menu.hosts.map(host => host.serverId), "taskBacklog");
+  const backlogTarget = menu.hosts.find(host => flags.get(host.serverId));
+  const openCreateBacklogTask = useCreateBacklogTaskStore(state => state.openCreateBacklogTask);
+  const handleOpenBacklog = () => {
+    if (!backlogTarget) return;
+    onBeforeCreateNavigate?.();
+    router.navigate(buildBacklogRoute({serverId: backlogTarget.serverId, projectId: backlogTarget.projectId, displayName}) as Href);
+  };
+  const handleCreateBacklogTask = useCallback(() => {
+    if (!backlogTarget) return;
+    openCreateBacklogTask({
+      preferredServerId: backlogTarget.serverId,
+      preferredProjectId: projectViewKey,
+      preferredProjectName: displayName,
+    });
+  }, [backlogTarget, displayName, openCreateBacklogTask, projectViewKey]);
+
   return (
     <>
+      {backlogTarget ? (
+        <>
+          <ContextMenuItem
+            testID={`sidebar-project-menu-open-backlog-${projectViewKey}`}
+            leading={listTodoLeadingIcon}
+            onSelect={onOpenBacklog}
+          >
+            {t("sidebar.project.actions.openBacklog")}
+          </ContextMenuItem>
+          <ContextMenuItem
+            testID={`sidebar-project-menu-new-backlog-item-${projectViewKey}`}
+            leading={plusLeadingIcon}
+            onSelect={handleCreateBacklogTask}
+          >
+            {t("sidebar.project.actions.newBacklogItem")}
+          </ContextMenuItem>
+        </>
+      ) : null}
       {settingsTarget ? (
         <ContextMenuItem
           testID={`sidebar-project-menu-open-settings-${projectViewKey}`}

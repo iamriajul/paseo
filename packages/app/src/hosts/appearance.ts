@@ -109,6 +109,8 @@ export interface HostBadgeModel {
   color: HostColor;
   icon: HostIcon;
   showLabel: boolean;
+  /** Server glyph next to the label. Off when the user hides identity icons. */
+  showIcon: boolean;
 }
 
 export type HostAppearanceSource = Pick<HostProfile, "serverId" | "label" | "appearance">;
@@ -124,11 +126,14 @@ export function selectHostBadges(input: {
   localHostResolutionPending?: boolean;
   detectedMachineKindByServerId?: ReadonlyMap<string, string | null>;
   enabled: boolean;
+  /** When false, omit the server glyph (label-only host identity). Default true. */
+  showIcon?: boolean;
 }): ReadonlyMap<string, HostBadgeModel> {
   const badges = new Map<string, HostBadgeModel>();
   if (!input.enabled) {
     return badges;
   }
+  const showIcon = input.showIcon !== false;
   for (const host of input.hosts) {
     const display = resolveHostBadgeDisplay({
       appearance: host.appearance,
@@ -147,6 +152,7 @@ export function selectHostBadges(input: {
         detectedMachineKind: input.detectedMachineKindByServerId?.get(host.serverId) ?? null,
       }),
       showLabel: display === "name",
+      showIcon,
     });
   }
   return badges;

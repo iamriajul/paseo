@@ -25,6 +25,7 @@ import type { StatusBucket } from "@/hooks/sidebar-status-view-model";
 import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
 import { SidebarFilterEmptyState } from "@/components/sidebar/empty-states";
 import type { HostBadgeModel } from "@/hosts/appearance";
+import { useAppSettings } from "@/hooks/use-settings";
 import { isWeb as platformIsWeb, isNative as platformIsNative } from "@/constants/platform";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { showsSidebarServiceStatus } from "@/constants/presentation";
@@ -796,8 +797,7 @@ function StatusWorkspaceRowWithMenu({
 
   const archiveShortcutKeys = useShortcutKeys("paseo/workspace.archive");
   const { hasClearableAttention, canMarkUnread, clearAttention, markUnread } =
-    useWorkspaceReadState({
-      serverId: workspace.serverId,
+    useWorkspaceReadState({      serverId: workspace.serverId,
       workspaceId: workspace.workspaceId,
       statusBucket: workspace.statusBucket,
     });
@@ -939,6 +939,10 @@ function StatusWorkspaceRowInnerContent({
   const isBulkSelected = useIsWorkspaceBulkSelected(workspace.workspaceKey);
   const trailing = useSidebarWorkspaceTrailing();
   const {
+    settings: { sidebarStatusSubtitle },
+  } = useAppSettings();
+  const projectSubtitle = sidebarStatusSubtitle === "project" ? projectName : null;
+  const {
     role: _dragRole,
     tabIndex: _dragTabIndex,
     "aria-roledescription": _dragRoleDescription,
@@ -1066,6 +1070,7 @@ function StatusWorkspaceRowInnerContent({
               <SidebarWorkspaceRowContent
                 workspace={workspace}
                 hostBadge={hostBadge}
+                projectSubtitle={projectSubtitle}
                 leadingProjectName={projectName}
                 leadingProjectIconDataUri={projectIconDataUri}
                 serviceSummary={serviceSummary}

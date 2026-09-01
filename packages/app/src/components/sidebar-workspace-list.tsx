@@ -51,9 +51,11 @@ import ExternalLink from "lucide-react-native/icons/external-link";
 import Settings from "lucide-react-native/icons/settings";
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash";
+import ListTodo from "lucide-react-native/icons/list-todo";
 import { DraggableList, type DraggableRenderItemInfo } from "./draggable-list";
 import type { DraggableListDragHandleProps } from "./draggable-list.types";
 import { useHosts, useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
+import { useCreateBacklogTaskStore } from "@/stores/create-backlog-task-store";
 import type { PinnedSidebarGroups } from "@/hooks/use-sidebar-pins";
 import {
   useSidebarWorkspacePinController,
@@ -65,7 +67,7 @@ import { useIsCompactFormFactor } from "@/constants/layout";
 import { showsSidebarServiceStatus } from "@/constants/presentation";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import { useProjectIcons } from "@/projects/icons";
-import { buildNewWorkspaceRoute, buildProjectSettingsRoute } from "@/utils/host-routes";
+import { buildBacklogRoute, buildNewWorkspaceRoute, buildProjectSettingsRoute } from "@/utils/host-routes";
 import {
   shouldShowSidebarHostLabels,
   useSidebarProjectStatusBucket,
@@ -171,6 +173,7 @@ import { OpenInFileManagerMenuItem } from "@/workspace/open-in-file-manager/menu
 import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
 import type { HostBadgeModel } from "@/hosts/appearance";
 import { useHostBadges } from "@/hosts/use-host-badges";
+import { useAppSettings } from "@/hooks/use-settings";
 import { useSidebarRowItems } from "@/components/sidebar/display-preferences/model";
 import { PullRequestStateIcon } from "@/git/pull-request-state-icon";
 import { bySizing, controlSizingForLayout, TOUCH_TARGET } from "@/components/ui/control-geometry";
@@ -183,6 +186,7 @@ const WORKSPACE_STATUS_DOT_WIDTH = 14;
 const ThemedExternalLink = withUnistyles(ExternalLink);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedPlus = withUnistyles(Plus);
+const ThemedListTodo = withUnistyles(ListTodo);
 const ThemedTrash2 = withUnistyles(Trash2);
 const ThemedSettings = withUnistyles(Settings);
 
@@ -270,6 +274,7 @@ interface ProjectHeaderRowProps {
   worktreeTarget: SidebarProjectHostTarget | null;
   onWorkspacePress?: () => void;
   onWorktreeCreated?: (workspaceId: string) => void;
+  backlogTarget: ProjectBacklogTarget | null;
   shortcutNumber?: number | null;
   showShortcutBadge?: boolean;
   drag: () => void;
@@ -279,6 +284,12 @@ interface ProjectHeaderRowProps {
   onRemoveProject?: () => void;
   removeProjectStatus?: "idle" | "pending";
   dragHandleProps?: DraggableListDragHandleProps;
+}
+
+interface ProjectBacklogTarget {
+  serverId: string;
+  /** Host-local project FK used by task RPCs; not the mutable viewKey. */
+  projectId: string;
 }
 
 interface WorkspaceRowInnerProps {
@@ -394,6 +405,18 @@ function getProjectWorkspaceRowStyle({
   ];
 }
 
+function resolveProjectBacklogTarget(
+  project: SidebarProjectEntry,
+  supportsBacklogByServerId: ReadonlyMap<string, boolean>,
+): ProjectBacklogTarget | null {
+  for (const host of project.hosts) {
+    if (supportsBacklogByServerId.get(host.serverId)) {
+      return { serverId: host.serverId, projectId: host.projectId };
+    }
+  }
+  return null;
+}
+
 const prBadgeStyles = StyleSheet.create((theme) => ({
   badge: {
     flexDirection: "row",
@@ -457,26 +480,35 @@ function ProjectRowTrailingActions({
 
 const trash2LeadingIcon = <ThemedTrash2 size={14} uniProps={foregroundMutedColorMapping} />;
 const settingsLeadingIcon = <ThemedSettings size={14} uniProps={foregroundMutedColorMapping} />;
+const listTodoLeadingIcon = <ThemedListTodo size={14} uniProps={foregroundMutedColorMapping} />;
+const plusLeadingIcon = <ThemedPlus size={14} uniProps={foregroundMutedColorMapping} />;
 const openInNewWindowLeadingIcon = (
   <ThemedExternalLink size={14} uniProps={foregroundMutedColorMapping} />
 );
 
 function ProjectMenuItems({
   projectViewKey,
+  displayName,
   settingsTarget,
   projectPath,
+  backlogTarget,
+  onOpenBacklog,
   onRemoveProject,
   removeProjectStatus,
 }: {
   projectViewKey: string;
+  displayName: string;
   settingsTarget: { serverId: string; projectId: string } | null;
   projectPath: string;
+  backlogTarget: ProjectBacklogTarget | null;
+  onOpenBacklog: () => void;
   onRemoveProject: () => void;
   removeProjectStatus: "idle" | "pending" | "success";
 }) {
   const { t } = useTranslation();
   const toast = useToast();
   const localDaemonServerId = useLocalDaemonServerId();
+  const openCreateBacklogTask = useCreateBacklogTaskStore((state) => state.openCreateBacklogTask);
   const handleOpenProjectSettings = useCallback(() => {
     if (!settingsTarget) return;
     router.navigate(buildProjectSettingsRoute(settingsTarget.serverId, settingsTarget.projectId));
@@ -492,9 +524,35 @@ function ProjectMenuItems({
         toast.error(t("sidebar.project.actions.openNewWindowFailed"));
       });
   }, [projectPath, t, toast]);
+  const handleCreateBacklogTask = useCallback(() => {
+    if (!backlogTarget) return;
+    openCreateBacklogTask({
+      preferredServerId: backlogTarget.serverId,
+      preferredProjectId: projectViewKey,
+      preferredProjectName: displayName,
+    });
+  }, [backlogTarget, displayName, openCreateBacklogTask, projectViewKey]);
 
   return (
     <>
+      {backlogTarget ? (
+        <>
+          <ContextMenuItem
+            testID={`sidebar-project-menu-open-backlog-${projectViewKey}`}
+            leading={listTodoLeadingIcon}
+            onSelect={onOpenBacklog}
+          >
+            {t("sidebar.project.actions.openBacklog")}
+          </ContextMenuItem>
+          <ContextMenuItem
+            testID={`sidebar-project-menu-new-backlog-item-${projectViewKey}`}
+            leading={plusLeadingIcon}
+            onSelect={handleCreateBacklogTask}
+          >
+            {t("sidebar.project.actions.newBacklogItem")}
+          </ContextMenuItem>
+        </>
+      ) : null}
       {settingsTarget ? (
         <ContextMenuItem
           testID={`sidebar-project-menu-open-settings-${projectViewKey}`}
@@ -778,6 +836,7 @@ function ProjectHeaderRow({
   worktreeTarget,
   onWorkspacePress,
   onWorktreeCreated: _onWorktreeCreated,
+  backlogTarget,
   shortcutNumber = null,
   showShortcutBadge = false,
   drag,
@@ -809,6 +868,21 @@ function ProjectHeaderRow({
       }) as Href,
     );
   }, [displayName, onWorkspacePress, worktreeTarget]);
+  const handleOpenBacklog = useCallback(() => {
+    if (!backlogTarget) {
+      return;
+    }
+    onWorkspacePress?.();
+    router.navigate(
+      buildBacklogRoute({
+        serverId: backlogTarget.serverId,
+        // Host-local projectId is the task FK; viewKey is only for grouping
+        // and can diverge after a remote transfer.
+        projectId: backlogTarget.projectId,
+        displayName,
+      }) as Href,
+    );
+  }, [backlogTarget, displayName, onWorkspacePress]);
   const interaction = useLongPressDragInteraction({
     drag,
     menuController,
@@ -957,8 +1031,11 @@ function ProjectHeaderRow({
       >
         <ProjectMenuItems
           projectViewKey={project.viewKey}
+          displayName={displayName}
           settingsTarget={settingsTarget}
           projectPath={projectPath}
+          backlogTarget={backlogTarget}
+          onOpenBacklog={handleOpenBacklog}
           onRemoveProject={onRemoveProject}
           removeProjectStatus={removeProjectStatus}
         />
@@ -1253,8 +1330,7 @@ function WorkspaceRowWithMenu({
 
   const archiveShortcutKeys = useShortcutKeys("paseo/workspace.archive");
   const { hasClearableAttention, canMarkUnread, clearAttention, markUnread } =
-    useWorkspaceReadState({
-      serverId: workspace.serverId,
+    useWorkspaceReadState({      serverId: workspace.serverId,
       workspaceId: workspace.workspaceId,
       statusBucket: workspace.statusBucket,
     });
@@ -1599,6 +1675,7 @@ function ProjectBlock({
   activeWorkspaceSelection,
   hostBadgeByServerId,
   supportsMultiplicityByServerId,
+  supportsBacklogByServerId,
   supportsPinningByServerId,
   onToggleWorkspacePin,
 }: {
@@ -1628,6 +1705,7 @@ function ProjectBlock({
   activeWorkspaceSelection: ActiveWorkspaceSelection | null;
   hostBadgeByServerId: ReadonlyMap<string, HostBadgeModel>;
   supportsMultiplicityByServerId: ReadonlyMap<string, boolean>;
+  supportsBacklogByServerId: ReadonlyMap<string, boolean>;
   supportsPinningByServerId: ReadonlyMap<string, boolean>;
   onToggleWorkspacePin: ToggleSidebarWorkspacePin;
 }) {
@@ -1661,6 +1739,10 @@ function ProjectBlock({
         preferredServerId,
       }),
     [collapsed, preferredServerId, project, supportsMultiplicityByServerId],
+  );
+  const backlogTarget = useMemo(
+    () => resolveProjectBacklogTarget(project, supportsBacklogByServerId),
+    [project, supportsBacklogByServerId],
   );
 
   // Collapsed rows hide their workspace rows, so the project row carries the most urgent
@@ -1838,6 +1920,7 @@ function ProjectBlock({
         }
         onWorkspacePress={onWorkspacePress}
         onWorktreeCreated={onWorktreeCreated}
+        backlogTarget={backlogTarget}
         drag={drag}
         isDragging={isDragging}
         isArchiving={isRemovingProject}
@@ -1867,6 +1950,7 @@ function areProjectBlockPropsEqual(previous: ProjectBlockProps, next: ProjectBlo
     projectShortcutBadgesEqual(previous, next) &&
     previous.hostBadgeByServerId === next.hostBadgeByServerId &&
     previous.supportsMultiplicityByServerId === next.supportsMultiplicityByServerId &&
+    previous.supportsBacklogByServerId === next.supportsBacklogByServerId &&
     previous.supportsPinningByServerId === next.supportsPinningByServerId &&
     previous.onToggleWorkspacePin === next.onToggleWorkspacePin &&
     previous.onToggleCollapsed === next.onToggleCollapsed &&
@@ -1960,11 +2044,16 @@ export function SidebarWorkspaceList({
   // "off", `shouldShowSidebarHostLabels` is the automatic "there is only one host so it says
   // nothing", and each host's own `badgeDisplay` decides name vs icon vs hidden. Turning the
   // item off here removes the badge everywhere; leaving it on defers to the per-host setting.
+  const {
+    settings: { sidebarIdentityIcon },
+  } = useAppSettings();
   const hostBadgeByServerId = useHostBadges({
     enabled: rowItems.host && shouldShowSidebarHostLabels(projects),
+    showIcon: sidebarIdentityIcon,
   });
   const serverIds = useMemo(() => hosts.map((host) => host.serverId), [hosts]);
   const supportsMultiplicityByServerId = useHostFeatureMap(serverIds, "workspaceMultiplicity");
+  const supportsBacklogByServerId = useHostFeatureMap(serverIds, "taskBacklog");
   const supportsPinningByServerId = useHostFeatureMap(serverIds, "workspacePinning");
   const onToggleWorkspacePin = useSidebarWorkspacePinController();
   const getPinnedWorkspaceOrder = useSidebarOrderStore((state) => state.getPinnedWorkspaceOrder);
@@ -2045,6 +2134,7 @@ export function SidebarWorkspaceList({
         pathname={pathname}
         hostBadgeByServerId={hostBadgeByServerId}
         supportsMultiplicityByServerId={supportsMultiplicityByServerId}
+        supportsBacklogByServerId={supportsBacklogByServerId}
         supportsPinningByServerId={supportsPinningByServerId}
         onToggleWorkspacePin={onToggleWorkspacePin}
         onPinnedWorkspaceReorder={handlePinnedWorkspaceReorder}
@@ -2173,6 +2263,7 @@ function ProjectModeList({
   pathname,
   hostBadgeByServerId,
   supportsMultiplicityByServerId,
+  supportsBacklogByServerId,
   supportsPinningByServerId,
   onToggleWorkspacePin,
   onPinnedWorkspaceReorder,
@@ -2193,6 +2284,7 @@ function ProjectModeList({
   pathname: string;
   hostBadgeByServerId: ReadonlyMap<string, HostBadgeModel>;
   supportsMultiplicityByServerId: ReadonlyMap<string, boolean>;
+  supportsBacklogByServerId: ReadonlyMap<string, boolean>;
   supportsPinningByServerId: ReadonlyMap<string, boolean>;
   onToggleWorkspacePin: ToggleSidebarWorkspacePin;
   onPinnedWorkspaceReorder: (workspaces: SidebarWorkspacePlacement[]) => void;
@@ -2472,6 +2564,7 @@ function ProjectModeList({
           activeWorkspaceSelection={activeWorkspaceSelection}
           hostBadgeByServerId={hostBadgeByServerId}
           supportsMultiplicityByServerId={supportsMultiplicityByServerId}
+          supportsBacklogByServerId={supportsBacklogByServerId}
           supportsPinningByServerId={supportsPinningByServerId}
           onToggleWorkspacePin={onToggleWorkspacePin}
         />
@@ -2489,6 +2582,7 @@ function ProjectModeList({
       handleWorkspaceReorder,
       hostBadgeByServerId,
       supportsMultiplicityByServerId,
+      supportsBacklogByServerId,
       supportsPinningByServerId,
       onToggleWorkspacePin,
       onWorkspacePress,

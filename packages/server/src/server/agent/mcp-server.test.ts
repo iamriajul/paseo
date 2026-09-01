@@ -3702,7 +3702,7 @@ describe("create_agent MCP tool", () => {
     expect(spies.agentManager.createAgent).toHaveBeenCalledWith(
       expect.objectContaining({
         modeId: "resolver-mode",
-        providerOptions: { resolver_feature: true },
+        providerOptions: { resolver_feature: true, prompt_cache_ttl: "5m" },
       }),
       undefined,
       expect.any(Object),

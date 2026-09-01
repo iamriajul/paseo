@@ -189,6 +189,8 @@ const INTERRUPTED_TURN_CLEANUP_WAIT_MS =
   INTERRUPT_TIMEOUT_MS + INTERRUPTED_TURN_TERMINATE_TIMEOUT_MS + 500;
 // Turns whose commands are remembered; older turns are forgotten first.
 const INTERRUPTED_TURN_TRACKED_TURNS = 16;
+// Pause-on-resume must not hang connect() if app-server ignores the RPC.
+const GOAL_PAUSE_TIMEOUT_MS = 10_000;
 const CODEX_PROVIDER = "codex" as const;
 // These native provider identities belong to Codex, not to an older custom
 // Paseo provider. Never include them in a custom provider's legacy import scan.
@@ -297,6 +299,8 @@ const CODEX_APP_SERVER_CAPABILITIES: AgentCapabilityFlags = {
   supportsRewindConversation: true,
   supportsRewindFiles: false,
   supportsRewindBoth: false,
+  // COMPAT(supportsSteer): added in v0.2.916 — native app-server turn/steer.
+  supportsSteer: true,
 };
 
 const CODEX_MODES: AgentMode[] = [
@@ -3974,6 +3978,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     private readonly autoReviewEnabled: boolean = false,
     private readonly agentId?: string,
     private readonly initialResumePurpose: "interactive" | "history" = "interactive",
+    private readonly pauseActiveGoalsOnResume: boolean = true,
   ) {
     this.logger = logger.child({
       module: "agent",
@@ -4102,6 +4107,19 @@ export class CodexAppServerAgentSession implements AgentSession {
 
       if (this.currentThreadId) {
         await this.ensureThreadLoaded();
+        // Codex Goals can keep working after a native thread/resume, outside
+        // Paseo's turn/start path (so status stays idle while events stream,
+        // and mode presets like Full Access never apply). Pause on interactive
+        // reconnect so daemon restart does not auto-continue Goal sessions.
+        // Hot reloads (voice/config swap) pass pauseActiveGoals: false.
+        // Users re-enable with /goal resume or by setting a new objective.
+        if (
+          this.goalsEnabled &&
+          this.initialResumePurpose === "interactive" &&
+          this.pauseActiveGoalsOnResume
+        ) {
+          await this.pauseActiveGoalAfterResume();
+        }
         await this.applyDefaultModelAndThinking();
       }
 
@@ -6017,6 +6035,30 @@ export class CodexAppServerAgentSession implements AgentSession {
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown error";
       return `Failed to compact context: ${message}`;
+    }
+  }
+
+  private async pauseActiveGoalAfterResume(): Promise<void> {
+    if (!this.client || !this.currentThreadId || !this.goalsEnabled) {
+      return;
+    }
+    try {
+      await this.client.request(
+        "thread/goal/set",
+        {
+          threadId: this.currentThreadId,
+          status: "paused",
+        },
+        GOAL_PAUSE_TIMEOUT_MS,
+      );
+    } catch (error) {
+      // No active goal, older Codex builds, or goal already paused — reconnect
+      // should still succeed for history/timeline loads. Log at warn so a
+      // real pause failure is visible when Goals still auto-continue.
+      this.logger.warn(
+        { err: error, threadId: this.currentThreadId },
+        "Codex goal pause after resume skipped",
+      );
     }
   }
 
@@ -8527,6 +8569,7 @@ export class CodexAppServerAgentClient implements AgentClient {
       agentId: launchContext?.agentId,
       wrap: launchContext?.wrap,
     });
+    const purpose = options?.purpose ?? "interactive";
     const session = new CodexAppServerAgentSession(
       merged,
       handle,
@@ -8541,7 +8584,8 @@ export class CodexAppServerAgentClient implements AgentClient {
       goalsEnabled,
       autoReviewEnabled,
       launchContext?.agentId,
-      options?.purpose ?? "interactive",
+      purpose,
+      options?.pauseActiveGoals !== false,
     );
     await session.connect();
     return session;

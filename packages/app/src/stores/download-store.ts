@@ -273,7 +273,7 @@ function findMostRecentDownloadId(downloads: Map<string, Download>): string | nu
   return mostRecent?.id ?? null;
 }
 
-interface DownloadTarget {
+export interface DownloadTarget {
   baseUrl: string | null;
   authHeader: string | null;
 }
@@ -283,7 +283,7 @@ interface DownloadTarget {
  * the connection in use is anything else (relay, SSH, socket, pipe, or none yet), so the caller
  * reads the file over the session socket instead.
  */
-function resolveDaemonDownloadTarget(
+export function resolveDaemonDownloadTarget(
   daemon: HostProfile | undefined,
   activeConnectionId: string | null,
 ): DownloadTarget | null {
@@ -327,7 +327,7 @@ function resolveDaemonDownloadTarget(
   return { baseUrl, authHeader };
 }
 
-function buildDownloadUrl(baseUrl: string, token: string): string {
+export function buildDownloadUrl(baseUrl: string, token: string): string {
   const url = new URL("/api/files/download", baseUrl);
   url.searchParams.set("token", token);
   return url.toString();

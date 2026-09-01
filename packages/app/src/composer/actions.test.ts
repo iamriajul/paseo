@@ -483,7 +483,7 @@ describe("dispatchComposerAgentMessage", () => {
     expect(client.calls[0]?.agentId).toBe("agent-reopened");
   });
 
-  it("forwards the configured active-turn intent without provider capability checks", async () => {
+  it("sends with activeTurnBehavior and does not set the legacy steer flag", async () => {
     const client = createFakeSendClient();
     const stream = createFakeStream();
 
@@ -498,6 +498,7 @@ describe("dispatchComposerAgentMessage", () => {
     });
 
     expect(client.calls[0]?.options.activeTurnBehavior).toBe("steer");
+    expect(client.calls[0]?.options).not.toHaveProperty("steer");
   });
 
   it("never stamps a client-guessed turnId on optimistic user messages", async () => {

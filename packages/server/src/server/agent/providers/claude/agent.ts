@@ -28,6 +28,7 @@ import {
   type SDKResultMessage,
   type SDKSystemMessage,
   type SDKUserMessage,
+  getSessionMessages,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { Logger } from "pino";
@@ -46,22 +47,45 @@ import {
 } from "./task-notification-tool-call.js";
 import { isClaudeInterruptPlaceholderText } from "./interrupt-placeholder.js";
 import {
+  extractBashBackgroundTaskCorrelation,
+  mapClaudeBackgroundSystemMessage,
+} from "./background-tasks.js";
+import { mapClaudeProviderHeartbeatToolEvent } from "./provider-heartbeats.js";
+import {
+  applyClaudeCustomModelEnvPins,
+  applyClaudeMaxContextTokensEnv,
+  applyClaudeMaxOutputTokensEnv,
+  applyClaudePromptCacheTtlEnv,
+  resolveClaudeMaxOutputTokens,
+  resolveClaudeContextWindowMaxTokens,
   getClaudeContextWindowMaxTokens,
   getClaudeModelsWithSettings,
   normalizeClaudeRuntimeModelId,
   resolveConfiguredClaudeModel,
+  applyClaudeAutoCompactWindowEnv,
+  preferConfiguredClaudeContextWindow,
+  resolveClaudeAutoCompactWindowTokens,
 } from "./models.js";
 import {
   CLAUDE_DISABLED_THINKING_OPTION_ID,
   CLAUDE_MCP_SERVERS_VIA_INITIALIZE_MIN_VERSION,
   CLAUDE_ULTRACODE_THINKING_OPTION_ID,
   claudeManifestModelSupportsUltracode,
+  getClaudeCustomModelThinkingOptions,
   parseClaudeCodeVersion,
   resolveClaudeDisabledThinkingForModel,
   supportsClaudeMcpServersViaInitialize,
   supportsIndependentClaudeUltracode,
 } from "./model-manifest.js";
 import { expandTilde } from "../../../../utils/path.js";
+import {
+  appendCliproxyModelsToClaudeCatalog,
+  fetchCliproxyAnthropicModels,
+  markCliproxyAutoPersistFailure,
+  resolveCliproxyAnthropicCredentials,
+  type CliproxyAdditionalModelLimits,
+  type CliproxyAgentModelDefinition,
+} from "./cliproxy-models.js";
 import { parsePartialJsonObject } from "./partial-json.js";
 import { withClaudeReplayHistory, type ClaudeReplayHistory } from "./transcript-history.js";
 import { ClaudeSidechainTracker } from "./sidechain-tracker.js";
@@ -79,7 +103,13 @@ import { foldSubagentObservations, type SubagentObservation } from "./subagents/
 import { observeReplayWorkflows } from "./subagents/workflow-replay-source.js";
 import { limitAgentTimelineItemContent } from "../../agent-timeline-content.js";
 import { readClaudeWorkflowResultFile } from "./subagents/workflow-output.js";
-import { buildClaudeControls, claudeModelSupportsFastMode } from "./feature-definitions.js";
+import {
+  CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
+  CLAUDE_PROMPT_CACHE_TTL_VALUES,
+  buildClaudeControls,
+  claudeModelSupportsFastMode,
+  resolveClaudePromptCacheTtl,
+} from "./feature-definitions.js";
 import {
   buildBinaryDiagnosticRows,
   buildCommandResolutionDiagnosticRows,
@@ -108,6 +138,11 @@ import {
   revertClaudeFiles,
   type ClaudeRewindSdk,
 } from "./rewind.js";
+import {
+  readApiMessageIdFromContainer,
+  resolveClaudeTranscriptMessageId,
+  type ClaudeTranscriptMessageLookup,
+} from "./transcript-message-id.js";
 import { normalizeProviderReplayTimestamp } from "../../provider-history-timestamps.js";
 import { claudeConfigDir, claudeProjectDirSync, claudeTranscriptPath } from "./project-dir.js";
 import {
@@ -190,6 +225,7 @@ import { composeSystemPromptParts } from "../../system-prompt.js";
 import { createPaseoMcpServer } from "../../mcp-server.js";
 import { PASEO_MCP_SERVER_NAME } from "../../runtime-mcp-config.js";
 import type { PaseoToolCatalog } from "../../tools/types.js";
+import { lookupModelsDevModel } from "../../../models-dev/catalog.js";
 
 const fsPromises = promises;
 const CLAUDE_SETTING_SOURCES: NonNullable<ClaudeOptions["settingSources"]> = [
@@ -488,6 +524,11 @@ const CLAUDE_CAPABILITIES: AgentCapabilityFlags = {
   supportsRewindConversation: true,
   supportsRewindFiles: true,
   supportsRewindBoth: true,
+  // COMPAT(supportsNativeFork): added in v0.2.916
+  supportsNativeFork: true,
+  // COMPAT(supportsSteer): added in v0.2.916 — native streaming-input inject
+  // (Claude Code typeahead / mid-run queue). Hard cancel remains interrupt().
+  supportsSteer: true,
 };
 
 const DEFAULT_MODES: AgentMode[] = [
@@ -601,11 +642,33 @@ export interface ClaudeContentChunk {
   [key: string]: unknown;
 }
 
-interface ClaudeAgentClientOptions {
+export interface ClaudeAgentClientOptions {
   discoverModels?: typeof discoverClaudeModels;
   defaults?: { agents?: Record<string, AgentDefinition> };
   logger: Logger;
   runtimeSettings?: ProviderRuntimeSettings;
+  profileModels?: Array<{
+    id: string;
+    contextWindowMaxTokens?: number;
+    maxOutputTokens?: number;
+    autoCompactThresholdPercent?: number;
+  }>;
+  /** Existing Claude additionalModels from daemon config (for capacity precedence). */
+  additionalModels?: Array<{
+    id: string;
+    label?: string;
+    contextWindowMaxTokens?: number;
+    maxOutputTokens?: number;
+  }>;
+  /** Persist auto-resolved capacity into agents.providers.claude.additionalModels. */
+  persistClaudeAdditionalModelLimits?: (
+    models: Array<{
+      id: string;
+      label?: string;
+      contextWindowMaxTokens?: number;
+      maxOutputTokens?: number;
+    }>,
+  ) => void | Promise<void>;
   queryFactory?: ClaudeQueryFactory;
   resolveBinary?: () => Promise<string>;
   resolveVersion?: (signal?: AbortSignal) => Promise<string>;
@@ -621,6 +684,12 @@ type ClaudeImportDescriptorResult =
 interface ClaudeAgentSessionOptions {
   defaults?: { agents?: Record<string, AgentDefinition> };
   runtimeSettings?: ProviderRuntimeSettings;
+  profileModels?: Array<{
+    id: string;
+    contextWindowMaxTokens?: number;
+    maxOutputTokens?: number;
+    autoCompactThresholdPercent?: number;
+  }>;
   handle?: AgentPersistenceHandle;
   agentId?: string;
   launchEnv?: Record<string, string>;
@@ -1903,6 +1972,14 @@ export class ClaudeAgentClient implements AgentClient {
   private readonly defaults?: { agents?: Record<string, AgentDefinition> };
   private readonly logger: Logger;
   private readonly runtimeSettings?: ProviderRuntimeSettings;
+  private readonly profileModels?: Array<{
+    id: string;
+    contextWindowMaxTokens?: number;
+    maxOutputTokens?: number;
+    autoCompactThresholdPercent?: number;
+  }>;
+  private readonly additionalModels?: ClaudeAgentClientOptions["additionalModels"];
+  private readonly persistClaudeAdditionalModelLimits?: ClaudeAgentClientOptions["persistClaudeAdditionalModelLimits"];
   private readonly queryFactory?: ClaudeQueryFactory;
   private readonly resolveBinary: () => Promise<string>;
   private readonly resolveVersion: (signal?: AbortSignal) => Promise<string>;
@@ -1927,6 +2004,9 @@ export class ClaudeAgentClient implements AgentClient {
     this.defaults = options.defaults;
     this.logger = options.logger.child({ module: "agent", provider: "claude" });
     this.runtimeSettings = options.runtimeSettings;
+    this.profileModels = options.profileModels;
+    this.additionalModels = options.additionalModels;
+    this.persistClaudeAdditionalModelLimits = options.persistClaudeAdditionalModelLimits;
     this.queryFactory = options.queryFactory;
     this.resolveBinary = options.resolveBinary ?? (() => resolveClaudeBinary(this.runtimeSettings));
     this.resolveVersion =
@@ -1958,6 +2038,7 @@ export class ClaudeAgentClient implements AgentClient {
     return new ClaudeAgentSession(claudeConfig, {
       defaults: this.defaults,
       runtimeSettings: this.runtimeSettings,
+      profileModels: this.profileModels,
       agentId: launchContext?.agentId,
       launchEnv: launchContext?.env,
       wrap: launchContext?.wrap,
@@ -1991,6 +2072,7 @@ export class ClaudeAgentClient implements AgentClient {
     const session = new ClaudeAgentSession(claudeConfig, {
       defaults: this.defaults,
       runtimeSettings: this.runtimeSettings,
+      profileModels: this.profileModels,
       handle,
       agentId: launchContext?.agentId,
       launchEnv: launchContext?.env,
@@ -2056,7 +2138,7 @@ export class ClaudeAgentClient implements AgentClient {
         "Claude model discovery failed; omitting discovery-required models",
       );
     }
-    const models = await runProviderRefreshActivity(context, "settings", () =>
+    let models = await runProviderRefreshActivity(context, "settings", () =>
       getClaudeModelsWithSettings(
         this.logger,
         claudeConfigDir(env),
@@ -2064,6 +2146,43 @@ export class ClaudeAgentClient implements AgentClient {
         discoveredModelIds,
       ),
     );
+    try {
+      const credentials = await resolveCliproxyAnthropicCredentials({
+        env,
+        configDir: claudeConfigDir(env),
+      });
+      if (credentials) {
+        const rows = await fetchCliproxyAnthropicModels({
+          ...credentials,
+          onWarning: (warning) => {
+            this.logger.warn(
+              {
+                phase: "cliproxy_discovery",
+                code: warning.code,
+                page: warning.page,
+                ...(warning.status === undefined ? {} : { status: warning.status }),
+              },
+              "CLIProxyAPI Claude model discovery warning",
+            );
+          },
+        });
+        if (rows.length > 0) {
+          const { models: nextModels, autoPersist } = await appendCliproxyModelsToClaudeCatalog({
+            baseModels: models,
+            rows,
+            existingAdditionalModels: this.additionalModels ?? this.profileModels ?? [],
+            lookupModelsDev: (id) => lookupModelsDevModel(id),
+            getCustomThinkingOptions: () => getClaudeCustomModelThinkingOptions(),
+          });
+          models = await this.persistCliproxyCatalogCapacity(nextModels, autoPersist);
+        }
+      }
+    } catch {
+      this.logger.warn(
+        { phase: "cliproxy_discovery" },
+        "CLIProxyAPI Claude model discovery failed",
+      );
+    }
     return {
       models,
       modes: DEFAULT_MODES,
@@ -2074,6 +2193,32 @@ export class ClaudeAgentClient implements AgentClient {
 
   async shutdown(): Promise<void> {
     await killExitingClaudeModelDiscoveries();
+  }
+
+  private async persistCliproxyCatalogCapacity(
+    nextModels: CliproxyAgentModelDefinition[],
+    autoPersist: CliproxyAdditionalModelLimits[],
+  ): Promise<CliproxyAgentModelDefinition[]> {
+    if (autoPersist.length === 0) return nextModels;
+
+    if (!this.persistClaudeAdditionalModelLimits) {
+      this.logger.warn(
+        { phase: "cliproxy_auto_persist", modelCount: autoPersist.length },
+        "CLIProxyAPI Claude model capacity was not persisted",
+      );
+      return markCliproxyAutoPersistFailure(nextModels, autoPersist);
+    }
+
+    try {
+      await this.persistClaudeAdditionalModelLimits(autoPersist);
+      return nextModels;
+    } catch {
+      this.logger.warn(
+        { phase: "cliproxy_auto_persist", modelCount: autoPersist.length },
+        "CLIProxyAPI Claude model capacity persistence failed",
+      );
+      return markCliproxyAutoPersistFailure(nextModels, autoPersist);
+    }
   }
 
   async resolveDefaultModeId({ env: launchEnv }: ResolveAgentDefaultModeInput): Promise<string> {
@@ -2573,10 +2718,10 @@ class ClaudeContextUsageState {
   }
 
   recordModelUsage(modelUsage: unknown, modelId: string | null | undefined): number | undefined {
-    const contextWindowMaxTokens = extractContextWindowSize(modelUsage, modelId);
-    if (contextWindowMaxTokens !== undefined) {
-      this.contextWindowMaxTokens = contextWindowMaxTokens;
-    }
+    this.contextWindowMaxTokens = preferConfiguredClaudeContextWindow(
+      this.contextWindowMaxTokens,
+      extractContextWindowSize(modelUsage, modelId),
+    );
     return this.contextWindowMaxTokens;
   }
 
@@ -2710,6 +2855,12 @@ class ClaudeAgentSession implements AgentSession {
   private readonly agentId?: string;
   private readonly defaults?: { agents?: Record<string, AgentDefinition> };
   private readonly runtimeSettings?: ProviderRuntimeSettings;
+  private readonly profileModels?: Array<{
+    id: string;
+    contextWindowMaxTokens?: number;
+    maxOutputTokens?: number;
+    autoCompactThresholdPercent?: number;
+  }>;
   private readonly persistSession?: boolean;
   private readonly logger: Logger;
   private readonly queryFactory?: ClaudeQueryFactory;
@@ -2842,6 +2993,8 @@ class ClaudeAgentSession implements AgentSession {
   private readonly emittedUserMessageIds = new Set<string>();
   private readonly rewindTurnAnchors: ClaudeRewindTurnAnchor[] = [];
   private readonly rewindSdk: ClaudeRewindSdk;
+  /** Live/history map from Anthropic API `msg_…` ids → transcript JSONL UUIDs. */
+  private readonly apiMessageIdToTranscriptUuid = new Map<string, string>();
   private pendingFreshSessionId: string | null = null;
   private promptSnapshot: ClaudePromptSnapshotReceipt | null = null;
   // The append of a new conversation whose session id Claude Code has not reported yet.
@@ -2859,6 +3012,7 @@ class ClaudeAgentSession implements AgentSession {
     this.agentId = options.agentId;
     this.defaults = options.defaults;
     this.runtimeSettings = options.runtimeSettings;
+    this.profileModels = options.profileModels;
     this.harnessEnvironment = this.buildSdkEnv();
     this.persistSession = options.persistSession;
     this.logger = options.logger.child({ agentId: this.agentId });
@@ -2868,7 +3022,10 @@ class ClaudeAgentSession implements AgentSession {
     this.resolveMcpServersLaunchVersion = options.resolveMcpServersLaunchVersion;
     this.rewindSdk = options.rewindSdk ?? realClaudeRewindSdk;
     this.contextUsage = new ClaudeContextUsageState(
-      getClaudeContextWindowMaxTokens(this.config.model),
+      resolveClaudeContextWindowMaxTokens({
+        modelId: this.config.model,
+        profileModels: this.profileModels,
+      }),
     );
     const handle = options.handle;
 
@@ -3173,6 +3330,55 @@ class ClaudeAgentSession implements AgentSession {
     }
   }
 
+  async stopBackgroundTask(taskId: string): Promise<void> {
+    const query = this.query;
+    if (!query || typeof query.stopTask !== "function") {
+      throw new Error("Background task stop is not available for this Claude session");
+    }
+    await query.stopTask(taskId);
+  }
+
+  async readBackgroundTaskOutput(input: {
+    outputFile: string;
+    cursor?: number;
+    maxBytes?: number;
+    live?: boolean;
+  }): Promise<{ text: string; nextCursor: number; eof: boolean; error: string | null }> {
+    const cursor = Math.max(0, input.cursor ?? 0);
+    const maxBytes = Math.min(Math.max(1, input.maxBytes ?? 64_000), 256_000);
+    const live = input.live !== false;
+    try {
+      const handle = await promises.open(input.outputFile, "r");
+      try {
+        const fileStat = await handle.stat();
+        if (cursor >= fileStat.size) {
+          return {
+            text: "",
+            nextCursor: fileStat.size,
+            eof: !live,
+            error: null,
+          };
+        }
+        const length = Math.min(maxBytes, fileStat.size - cursor);
+        const buffer = Buffer.alloc(length);
+        const { bytesRead } = await handle.read(buffer, 0, length, cursor);
+        const nextCursor = cursor + bytesRead;
+        const caughtUp = nextCursor >= fileStat.size;
+        return {
+          text: buffer.subarray(0, bytesRead).toString("utf8"),
+          nextCursor,
+          eof: !live && caughtUp,
+          error: null,
+        };
+      } finally {
+        await handle.close();
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { text: "", nextCursor: cursor, eof: !live, error: message };
+    }
+  }
+
   async interrupt(): Promise<void> {
     if (this.cancelCurrentTurn) {
       this.cancelCurrentTurn();
@@ -3288,7 +3494,10 @@ class ClaudeAgentSession implements AgentSession {
       this.cachedRuntimeInfo = null;
     }
     this.contextUsage.setInitialContextWindowMaxTokens(
-      getClaudeContextWindowMaxTokens(this.config.model),
+      resolveClaudeContextWindowMaxTokens({
+        modelId: this.config.model,
+        profileModels: this.profileModels,
+      }),
     );
     this.lastOptionsModel = normalizedModelId ?? this.lastOptionsModel;
     this.lastRuntimeModel = null;
@@ -3979,6 +4188,7 @@ class ClaudeAgentSession implements AgentSession {
       this.userMessageIds = [];
       this.emittedUserMessageIds.clear();
       this.rewindTurnAnchors.length = 0;
+      this.apiMessageIdToTranscriptUuid.clear();
       this.taskState.reset();
       this.historySessionId = sessionId;
       await this.loadPersistedHistory(sessionId);
@@ -4031,6 +4241,7 @@ class ClaudeAgentSession implements AgentSession {
     this.userMessageIds = [];
     this.emittedUserMessageIds.clear();
     this.rewindTurnAnchors.length = 0;
+    this.apiMessageIdToTranscriptUuid.clear();
     this.taskState.reset();
   }
 
@@ -4090,6 +4301,7 @@ class ClaudeAgentSession implements AgentSession {
     if (readClaudeParentToolUseId(message)) {
       return;
     }
+    this.rememberTranscriptUuidAlias(message, messageId);
     if (
       message.type === "user" &&
       !isSyntheticUserEntry(message) &&
@@ -4112,8 +4324,99 @@ class ClaudeAgentSession implements AgentSession {
     }
   }
 
+  private rememberTranscriptUuidAlias(message: SDKMessage, transcriptUuid: string): void {
+    const root = toObjectRecord(message) ?? {};
+    const streamEvent = toObjectRecord(root.event);
+    const streamEventMessage = toObjectRecord(streamEvent?.message);
+    const messageContainer = toObjectRecord(root.message);
+    const apiMessageId = firstTrimmedString([
+      root.message_id,
+      streamEvent?.message_id,
+      streamEventMessage?.id,
+      streamEventMessage?.message_id,
+      messageContainer?.id,
+      messageContainer?.message_id,
+    ]);
+    if (apiMessageId && apiMessageId !== transcriptUuid) {
+      this.apiMessageIdToTranscriptUuid.set(apiMessageId, transcriptUuid);
+    }
+  }
+
+  private collectKnownTranscriptUuids(): Set<string> {
+    const known = new Set<string>();
+    for (const userMessageId of this.userMessageIds) {
+      known.add(userMessageId);
+    }
+    for (const anchor of this.rewindTurnAnchors) {
+      known.add(anchor.userMessageId);
+      if (anchor.assistantMessageId) {
+        known.add(anchor.assistantMessageId);
+      }
+    }
+    for (const transcriptUuid of this.apiMessageIdToTranscriptUuid.values()) {
+      known.add(transcriptUuid);
+    }
+    return known;
+  }
+
+  private async loadSessionTranscriptLookups(): Promise<ClaudeTranscriptMessageLookup[]> {
+    const sessionId = this.claudeSessionId?.trim();
+    if (!sessionId) {
+      return [];
+    }
+    try {
+      const messages = await getSessionMessages(
+        sessionId,
+        this.config.cwd ? { dir: this.config.cwd } : undefined,
+      );
+      const lookups: ClaudeTranscriptMessageLookup[] = [];
+      for (const message of messages) {
+        const uuid = typeof message.uuid === "string" ? message.uuid.trim() : "";
+        if (!uuid) {
+          continue;
+        }
+        const apiMessageId = readApiMessageIdFromContainer(message.message);
+        if (apiMessageId && apiMessageId !== uuid) {
+          this.apiMessageIdToTranscriptUuid.set(apiMessageId, uuid);
+        }
+        lookups.push({ uuid, apiMessageId });
+      }
+      return lookups;
+    } catch (error) {
+      this.logger.warn(
+        { err: error, sessionId },
+        "Failed to load Claude session messages for native fork id resolution",
+      );
+      return [];
+    }
+  }
+
+  async resolveNativeForkUpToMessageId(boundaryMessageId: string): Promise<string> {
+    const candidate = boundaryMessageId.trim();
+    if (!candidate) {
+      throw new Error("Native fork requires a boundary message id");
+    }
+
+    const known = this.collectKnownTranscriptUuids();
+    const mapped = this.apiMessageIdToTranscriptUuid.get(candidate);
+    if (mapped) {
+      return mapped;
+    }
+    if (known.has(candidate)) {
+      return candidate;
+    }
+
+    const sessionMessages = await this.loadSessionTranscriptLookups();
+    return resolveClaudeTranscriptMessageId({
+      candidate,
+      apiMessageIdToTranscriptUuid: this.apiMessageIdToTranscriptUuid,
+      knownTranscriptUuids: this.collectKnownTranscriptUuids(),
+      sessionMessages,
+    });
+  }
+
   private resolveClaudeMessageId(messageId: string): string {
-    return messageId;
+    return this.apiMessageIdToTranscriptUuid.get(messageId) ?? messageId;
   }
 
   private async resolveConversationRewindTarget(
@@ -4589,8 +4892,8 @@ class ClaudeAgentSession implements AgentSession {
     };
   }
 
-  private buildSdkEnv() {
-    return createProviderEnv({
+  private buildSdkEnv(): NodeJS.ProcessEnv {
+    const env = createProviderEnv({
       baseEnv: process.env,
       runtimeSettings: this.runtimeSettings,
       overlays: [
@@ -4599,6 +4902,27 @@ class ClaudeAgentSession implements AgentSession {
         // an autonomous turn (see consumeSessionStateChange).
         { CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
       ],
+    });
+    const pinned = applyClaudeCustomModelEnvPins(env, this.config.model);
+    const limitOptions = {
+      modelId: this.config.model,
+      profileModels: this.profileModels,
+    };
+    const configuredWindow = resolveClaudeContextWindowMaxTokens(limitOptions);
+    const configuredMaxOutput = resolveClaudeMaxOutputTokens(limitOptions);
+    const configuredAutoCompactWindow = resolveClaudeAutoCompactWindowTokens(limitOptions);
+    // Profile/additional-model windows are the source of truth for that model.
+    // Ambient CLAUDE_CODE_* env (shell, Claude user settings leaked into the daemon)
+    // otherwise keeps the assumed 200k window and auto-compact fires too early.
+    const profileOwnsWindow = configuredAutoCompactWindow !== undefined;
+    const withContext = applyClaudeMaxContextTokensEnv(pinned, configuredWindow, {
+      overwrite: profileOwnsWindow,
+    });
+    const withOutput = applyClaudeMaxOutputTokensEnv(withContext, configuredMaxOutput, {
+      overwrite: configuredMaxOutput !== undefined,
+    });
+    return applyClaudeAutoCompactWindowEnv(withOutput, configuredAutoCompactWindow, {
+      overwrite: profileOwnsWindow,
     });
   }
 
@@ -4620,6 +4944,7 @@ class ClaudeAgentSession implements AgentSession {
     const providerOptions = applyClaudeToolPolicy(sdkProviderOptions, this.config.toolPolicy);
     const settingsOptions = await this.buildCliOptions(providerOptions);
     const sdkEnv = this.harnessEnvironment;
+    const envWithCacheTtl = applyClaudePromptCacheTtlEnv(sdkEnv, this.config.providerOptions);
 
     const claudeBinary = await this.resolveBinary();
     this.logger.debug(
@@ -4683,7 +5008,7 @@ class ClaudeAgentSession implements AgentSession {
       perTaskStopAffordance: true,
       hooks: { ...this.buildSubagentEffortHooks(), Stop: [{ hooks: [this.observeStopHook] }] },
       ...(this.persistSession === undefined ? {} : { persistSession: this.persistSession }),
-      env: sdkEnv,
+      env: envWithCacheTtl,
     };
 
     const mcpPlan = await this.resolveMcpServersForLaunch({
@@ -6024,6 +6349,7 @@ class ClaudeAgentSession implements AgentSession {
     }
     if (message.subtype === "task_notification") {
       this.appendTaskNotificationEvents(message, events);
+      this.appendBackgroundTaskSystemEvents(message, events);
       return;
     }
     if (message.subtype === "background_tasks_changed") {
@@ -6031,9 +6357,15 @@ class ClaudeAgentSession implements AgentSession {
         { tasks: message.tasks.map(({ task_id, task_type }) => ({ task_id, task_type })) },
         "claude.background_tasks_changed",
       );
+      this.appendBackgroundTaskSystemEvents(message, events);
       return;
     }
-    if (message.subtype === "task_progress") {
+    if (
+      message.subtype === "task_progress" ||
+      message.subtype === "task_started" ||
+      message.subtype === "task_updated"
+    ) {
+      this.appendBackgroundTaskSystemEvents(message, events);
       return;
     }
     if (message.subtype === "notification") {
@@ -6062,6 +6394,21 @@ class ClaudeAgentSession implements AgentSession {
       type: "timeline",
       provider: "claude",
       item: { type: "notification", level: urgent ? "warning" : "info", message: text },
+    });
+  }
+
+  private appendBackgroundTaskSystemEvents(
+    message: Extract<SDKMessage, { type: "system" }>,
+    events: AgentStreamEvent[],
+  ): void {
+    const event = mapClaudeBackgroundSystemMessage(message, new Date().toISOString());
+    if (!event) {
+      return;
+    }
+    events.push({
+      type: "background_tasks",
+      provider: "claude",
+      event,
     });
   }
 
@@ -6971,6 +7318,10 @@ class ClaudeAgentSession implements AgentSession {
     }
     if (entry.type === "assistant" && typeof entry.uuid === "string") {
       this.rememberRewindAssistantAnchor(entry.uuid);
+      const apiMessageId = readApiMessageIdFromContainer(entry.message);
+      if (apiMessageId && apiMessageId !== entry.uuid) {
+        this.apiMessageIdToTranscriptUuid.set(apiMessageId, entry.uuid);
+      }
     }
 
     if (items.length > 0) {
@@ -7220,7 +7571,23 @@ class ClaudeAgentSession implements AgentSession {
         });
     this.pushToolCall(settledToolCall, items);
     this.rememberSettledSubagentToolCall(settledToolCall, entry);
+    this.emitToolResultSideEffects({
+      toolName,
+      toolInput: entry?.input ?? null,
+      toolOutput: output ?? block.content ?? null,
+      isError: block.is_error === true,
+    });
+    await this.appendToolResultImages(images, items);
 
+    if (typeof block.tool_use_id === "string") {
+      this.toolUseCache.delete(block.tool_use_id);
+    }
+  }
+
+  private async appendToolResultImages(
+    images: ProviderImageOutput[],
+    items: AgentTimelineItem[],
+  ): Promise<void> {
     for (const [imageIndex, image] of images.entries()) {
       const imageItem = await renderProviderImageOutputAsAssistantMarkdown(image, {
         materialize: materializeProviderImage,
@@ -7231,10 +7598,61 @@ class ClaudeAgentSession implements AgentSession {
         items.push(imageItem);
       }
     }
+  }
 
-    if (typeof block.tool_use_id === "string") {
-      this.toolUseCache.delete(block.tool_use_id);
-    }
+  private emitToolResultSideEffects(input: {
+    toolName: string;
+    toolInput: unknown;
+    toolOutput: unknown;
+    isError?: boolean;
+  }): void {
+    this.emitBashBackgroundTaskCorrelation(input);
+    this.emitProviderHeartbeatToolCorrelation(input);
+  }
+
+  private emitBashBackgroundTaskCorrelation(input: {
+    toolName: string;
+    toolInput: unknown;
+    toolOutput: unknown;
+  }): void {
+    const correlation = extractBashBackgroundTaskCorrelation(input);
+    if (!correlation) return;
+    this.notifySubscribers({
+      type: "background_tasks",
+      provider: "claude",
+      event: {
+        kind: "enrich",
+        at: new Date().toISOString(),
+        taskId: correlation.taskId,
+        patch: {
+          command: correlation.command,
+          status: "running",
+        },
+      },
+    });
+  }
+
+  private emitProviderHeartbeatToolCorrelation(input: {
+    toolName: string;
+    toolInput: unknown;
+    toolOutput: unknown;
+    isError?: boolean;
+  }): void {
+    const event = mapClaudeProviderHeartbeatToolEvent(
+      {
+        toolName: input.toolName,
+        toolInput: input.toolInput,
+        toolOutput: input.toolOutput,
+        isError: input.isError === true,
+      },
+      new Date().toISOString(),
+    );
+    if (!event) return;
+    this.notifySubscribers({
+      type: "provider_heartbeats",
+      provider: "claude",
+      event,
+    });
   }
 
   private rememberSettledSubagentToolCall(

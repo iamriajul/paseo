@@ -43,6 +43,7 @@ export interface BuildWorkspacePaneContentModelInput {
   onRetargetCurrentTab: (target: WorkspaceTabDescriptor["target"]) => void;
   onSetCurrentTabState: (state: WorkspaceTabDescriptor["state"]) => void;
   onOpenWorkspaceFile: (request: WorkspaceFileOpenRequest) => void;
+  onOpenUrlInBrowserTab: (url: string) => void;
   onOpenImportSheet: () => void;
 }
 
@@ -59,6 +60,7 @@ export function buildWorkspacePaneContentModel({
   onRetargetCurrentTab,
   onSetCurrentTabState,
   onOpenWorkspaceFile,
+  onOpenUrlInBrowserTab,
   onOpenImportSheet,
 }: BuildWorkspacePaneContentModelInput): WorkspacePaneContentModel {
   const registration = getPanelRegistration(tab.kind);
@@ -81,6 +83,7 @@ export function buildWorkspacePaneContentModel({
       retargetCurrentTab: onRetargetCurrentTab,
       setCurrentTabState: onSetCurrentTabState,
       openFileInWorkspace: onOpenWorkspaceFile,
+      openUrlInBrowserTab: onOpenUrlInBrowserTab,
       openImportSheet: onOpenImportSheet,
     },
   };
@@ -132,6 +135,7 @@ export function WorkspacePaneContent({
   const retargetCurrentTab = useStableEvent(paneContextValue.retargetCurrentTab);
   const setCurrentTabState = useStableEvent(paneContextValue.setCurrentTabState);
   const openFileInWorkspace = useStableEvent(paneContextValue.openFileInWorkspace);
+  const openUrlInBrowserTab = useStableEvent(paneContextValue.openUrlInBrowserTab);
   const openImportSheet = useStableEvent(paneContextValue.openImportSheet);
   const stablePaneContextValue = useMemo(
     () => ({
@@ -149,11 +153,13 @@ export function WorkspacePaneContent({
       retargetCurrentTab,
       setCurrentTabState,
       openFileInWorkspace,
+      openUrlInBrowserTab,
       openImportSheet,
     }),
     [
       closeCurrentTab,
       openFileInWorkspace,
+      openUrlInBrowserTab,
       openImportSheet,
       openTab,
       openPreferredTarget,

@@ -13,8 +13,10 @@ import { useSessionStore } from "@/stores/session-store";
  */
 export function useHostBadges({
   enabled,
+  showIcon = true,
 }: {
   enabled: boolean;
+  showIcon?: boolean;
 }): ReadonlyMap<string, HostBadgeModel> {
   const hosts = useHosts();
   const localServerId = useLocalDaemonServerId();
@@ -38,6 +40,7 @@ export function useHostBadges({
       localHostResolutionPending: localDaemon.status !== "resolved",
       detectedMachineKindByServerId,
       enabled,
+      showIcon,
     });
-  }, [hosts, localDaemon.status, localServerId, detectedMachineKinds, enabled]);
+  }, [hosts, localDaemon.status, localServerId, detectedMachineKinds, enabled, showIcon]);
 }

@@ -19,18 +19,24 @@ export const HOST_BADGE_ICON_SIZE = 12;
  * them — see `flexShrink` below.
  */
 export function HostBadge({ badge }: { badge: HostBadgeModel }) {
+  const showIcon = badge.showIcon !== false;
+  if (!showIcon && !badge.showLabel) {
+    return null;
+  }
   return (
     <View
       style={styles.badge}
       testID={`host-badge-${badge.serverId}`}
       accessibilityLabel={badge.label}
     >
-      <HostIconGlyph
-        icon={badge.icon}
-        color={badge.color}
-        size={HOST_BADGE_ICON_SIZE}
-        style={styles.icon}
-      />
+      {showIcon ? (
+        <HostIconGlyph
+          icon={badge.icon}
+          color={badge.color}
+          size={HOST_BADGE_ICON_SIZE}
+          style={styles.icon}
+        />
+      ) : null}
       {badge.showLabel ? (
         <Text style={[styles.label, labelColorStyle(badge.color)]} numberOfLines={1}>
           {badge.label}

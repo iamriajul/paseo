@@ -173,6 +173,7 @@ describe("selectHostBadges", () => {
       color: "none",
       icon: "server",
       showLabel: true,
+      showIcon: true,
     });
   });
 
@@ -188,6 +189,7 @@ describe("selectHostBadges", () => {
       color: "teal",
       icon: "mini",
       showLabel: false,
+      showIcon: true,
     });
   });
 

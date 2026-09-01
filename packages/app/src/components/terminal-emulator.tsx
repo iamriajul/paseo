@@ -220,6 +220,7 @@ export default function TerminalEmulator({
     onOpenLocalFileLink,
     onOpenExternalUrl: onOpenExternalUrl ?? openExternalUrl,
     onFilePaste,
+    onOpenExternalUrl,
   });
   mountCallbacksRef.current = {
     onFindRequest,
@@ -233,6 +234,7 @@ export default function TerminalEmulator({
     onOpenLocalFileLink,
     onOpenExternalUrl: onOpenExternalUrl ?? openExternalUrl,
     onFilePaste,
+    onOpenExternalUrl,
   };
   const pendingModifiersRef = useRef(pendingModifiers);
   pendingModifiersRef.current = pendingModifiers;
@@ -514,6 +516,7 @@ export default function TerminalEmulator({
     onInputModeChange,
     onOpenExternalUrl,
     onOpenLocalFileLink,
+    onOpenExternalUrl,
     onPendingModifiersConsumed,
     onResolveLocalFileLink,
     onResize,

@@ -1,6 +1,7 @@
 import { TerminalFind, type TerminalPaneFindHandle } from "@/terminal/find";
 import type { TerminalFindResult } from "@/terminal/runtime/terminal-emulator-runtime";
 import type { TerminalCharacterWidths } from "@/terminal/character-widths";
+import { useWorkspaceBrowserAvailability } from "@/desktop/browser/workspace-browser-availability";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,6 +28,8 @@ import { hasSoftwareKeyboard } from "@/keyboard";
 import { useKeyboardShiftStyle } from "@/keyboard/shift";
 import { useAppActivelyVisible } from "@/hooks/use-app-visible";
 import { useStableEvent } from "@/hooks/use-stable-event";
+import { openExternalUrl } from "@/utils/open-external-url";
+import { resolveWorkspaceUrlOpenAction } from "@/utils/workspace-url-open-action";
 import {
   type TerminalDataInput,
   hasPendingTerminalModifiers,
@@ -118,6 +121,7 @@ interface TerminalPaneProps {
   onOpenFileExplorer: () => void;
   onOpenPath: (target: TerminalLocalFileLinkTarget, disposition: OpenFileDisposition) => void;
   onOpenBrowserUrl?: (url: string) => void;
+  onOpenUrlInBrowserTab?: (url: string) => void;
 }
 
 const TERMINAL_REFIT_DELAYS_MS = [0, 48, 144, 320];
@@ -273,6 +277,7 @@ export function TerminalPane({
   onOpenFileExplorer,
   onOpenPath,
   onOpenBrowserUrl,
+  onOpenUrlInBrowserTab,
 }: TerminalPaneProps) {
   const { t } = useTranslation();
   const retainedPanelActive = useRetainedPanelActive();
@@ -324,6 +329,7 @@ export function TerminalPane({
 
   const client = useHostRuntimeClient(serverId);
   const isConnected = useHostRuntimeIsConnected(serverId);
+  const hasWorkspaceBrowser = useWorkspaceBrowserAvailability(serverId);
   const isTerminalPresented = retainedPanelActive && isWorkspaceFocused;
   const supportsTerminalRestoreModes = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.["terminal-restore-modes"] === true,
@@ -343,6 +349,9 @@ export function TerminalPane({
     state.sessions[serverId]?.serverInfo?.features?.["terminal-grapheme-widths"] === true
       ? "graphemes"
       : "legacy",
+  );
+  const vscodeProxyUri = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.urlOpeners?.vscodeProxyUri,
   );
   const setFocusedTerminalId = useSessionStore((state) => state.setFocusedTerminalId);
 
@@ -1117,6 +1126,21 @@ export function TerminalPane({
     },
     [client, cwd],
   );
+  const handleOpenExternalUrl = useStableEvent((url: string) => {
+    const action = resolveWorkspaceUrlOpenAction({
+      url,
+      hasWorkspaceBrowser,
+      vscodeProxyUri,
+    });
+
+    if (action.kind === "browser") {
+      onOpenUrlInBrowserTab(action.url);
+      return;
+    }
+
+    void openExternalUrl(action.url);
+  });
+
   const toggleModifier = useCallback(
     (modifier: keyof ModifierState) => {
       setModifiers((current) => ({ ...current, [modifier]: !current[modifier] }));

@@ -1,4 +1,8 @@
-import type { AgentOptionControl, AgentOptionToggleControl } from "../../agent-sdk-types.js";
+import type {
+  AgentOptionControl,
+  AgentOptionSelectControl,
+  AgentOptionToggleControl,
+} from "../../agent-sdk-types.js";
 import {
   claudeManifestModelSupportsFastMode,
   claudeManifestModelSupportsUltracode,
@@ -21,6 +25,27 @@ const CLAUDE_ULTRACODE_CONTROL: AgentOptionToggleControl = {
   icon: "Workflow",
 };
 
+export const CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID = "prompt_cache_ttl";
+export const CLAUDE_PROMPT_CACHE_TTL_VALUES = ["default", "5m", "1h"] as const;
+
+export const CLAUDE_PROMPT_CACHE_TTL_CONTROL: AgentOptionSelectControl = {
+  type: "select",
+  key: CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
+  label: "Prompt cache TTL",
+  description: "Cache write duration for this conversation and its subagents",
+  tooltip: "Shorter TTLs cost less on cache writes; longer TTLs keep the cache warm",
+  icon: "clock",
+  options: [
+    {
+      id: "default",
+      label: "Automatic",
+      description: "Claude Code chooses based on auth and usage limits",
+    },
+    { id: "5m", label: "5 minutes", description: "Cheapest writes; cache cools in 5 minutes" },
+    { id: "1h", label: "1 hour", description: "Premium writes; cache stays warm longer" },
+  ],
+};
+
 export function claudeModelSupportsFastMode(modelId: string | null | undefined): boolean {
   return claudeManifestModelSupportsFastMode(modelId);
 }
@@ -28,11 +53,27 @@ export function claudeModelSupportsFastMode(modelId: string | null | undefined):
 export function buildClaudeControls(
   modelId: string | null | undefined,
   independentUltracode: boolean,
+  promptCacheTtl?: unknown,
 ): AgentOptionControl[] {
   return [
     ...(claudeModelSupportsFastMode(modelId) ? [{ ...CLAUDE_FAST_MODE_CONTROL }] : []),
     ...(independentUltracode && claudeManifestModelSupportsUltracode(modelId)
       ? [{ ...CLAUDE_ULTRACODE_CONTROL }]
       : []),
+    ...(resolveClaudePromptCacheTtl(promptCacheTtl) !== undefined
+      ? [{ ...CLAUDE_PROMPT_CACHE_TTL_CONTROL }]
+      : []),
   ];
+}
+
+/**
+ * Validate a stored prompt_cache_ttl feature value. Returns undefined for
+ * missing or unknown values so callers can hide the control or fall back to
+ * Claude Code's automatic TTL.
+ */
+export function resolveClaudePromptCacheTtl(value: unknown): string | undefined {
+  return typeof value === "string" &&
+    (CLAUDE_PROMPT_CACHE_TTL_VALUES as readonly string[]).includes(value)
+    ? value
+    : undefined;
 }

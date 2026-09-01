@@ -7,6 +7,8 @@ import ExternalLink from "lucide-react-native/icons/external-link";
 import Folder from "lucide-react-native/icons/folder";
 import GitBranch from "lucide-react-native/icons/git-branch";
 import Globe from "lucide-react-native/icons/globe";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import ListTodo from "lucide-react-native/icons/list-todo";
 import {
   workspaceLabelKey,
   type WorkspaceLabelDefinition,
@@ -25,6 +27,7 @@ import {
   usePluginWorkspaceRowBadgeItems,
 } from "@/plugins/workspace-row-badge-items";
 import { DiffStat } from "@/components/diff-stat";
+import type { WorkspaceTodoSummary } from "@/todos/workspace-todo-store";
 import { CheckIndicator } from "./check-indicator";
 import type { CheckSummary, CheckSummaryState } from "./check-summary";
 import { SIDEBAR_ROW_META_LINE } from "@/components/sidebar/sidebar-metrics";
@@ -50,6 +53,8 @@ const ThemedExternalLink = withUnistyles(ExternalLink);
 const ThemedFolder = withUnistyles(Folder);
 const ThemedGitBranch = withUnistyles(GitBranch);
 const ThemedGlobe = withUnistyles(Globe);
+const ThemedListTodo = withUnistyles(ListTodo);
+const ThemedCalendarClock = withUnistyles(CalendarClock);
 
 /** Stable identity so a row without labels doesn't re-select its items on every render. */
 const EMPTY_LABELS: readonly WorkspaceLabelDefinition[] = [];
@@ -57,6 +62,8 @@ const EMPTY_LABELS: readonly WorkspaceLabelDefinition[] = [];
 const foregroundMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 const mutedMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const dangerMapping = (theme: Theme) => ({ color: theme.colors.statusDanger });
+const successMapping = (theme: Theme) => ({ color: theme.colors.statusSuccess });
+const warningMapping = (theme: Theme) => ({ color: theme.colors.statusWarning });
 
 /**
  * The line of workspace facts under a title: which host it lives on, its change request, that
@@ -70,30 +77,40 @@ export function WorkspaceMetaRow({
   currentBranch,
   projectName,
   hostBadge,
+  projectSubtitle = null,
   prHint,
   serviceSummary,
+  todoSummary = null,
   labels = EMPTY_LABELS,
   workspace = null,
+  heartbeatText = null,
 }: {
   currentBranch: string | null;
   projectName: string | null;
   hostBadge: HostBadgeModel | null;
+  /** When set (status grouping + project subtitle pref), replaces host identity. */
+  projectSubtitle?: string | null;
   prHint: PrHint | null;
   serviceSummary: WorkspaceServiceSummary | null;
+  todoSummary?: WorkspaceTodoSummary | null;
   labels?: readonly WorkspaceLabelDefinition[];
   /** The real workspace behind the row; previews leave it out and get no plugin items. */
   workspace?: { serverId: string; workspaceId: string } | null;
+  heartbeatText?: string | null;
 }) {
   const { rowItems, checksDisplay } = useSidebarMetaPreferences();
   const items = selectMetaRowItems({
     currentBranch,
     projectName,
     hasHostBadge: hostBadge !== null,
+    projectSubtitle,
     prHint,
     serviceSummary,
+    todoSummary,
     labels,
     visible: rowItems,
     checksDisplay,
+    heartbeatText,
   });
   return <WorkspaceMetaLine items={items} hostBadge={hostBadge} workspace={workspace} />;
 }
@@ -133,7 +150,7 @@ export function WorkspaceMetaLine({
   return (
     <View style={styles.row}>
       {items.map((item, index) => (
-        <MetaItemNode key={item.kind} item={item} hostBadge={hostBadge} leading={index === 0} />
+        <MetaItemNode key={item.kind === "project" ? item.name : item.kind} item={item} hostBadge={hostBadge} leading={index === 0} />
       ))}
       {workspace ? (
         <PluginWorkspaceRowBadgeItems targets={pluginItems} workspaceId={workspace.workspaceId} />
@@ -170,8 +187,14 @@ function MetaItemNode({
   if (item.kind === "diff") {
     return <DiffItem additions={item.additions} deletions={item.deletions} />;
   }
+  if (item.kind === "todos") {
+    return <TodosItem summary={item.summary} />;
+  }
   if (item.kind === "labels") {
     return <LabelsItem labels={item.labels} leading={leading} />;
+  }
+  if (item.kind === "heartbeat") {
+    return <HeartbeatItem text={item.text} />;
   }
   return <ServiceItem summary={item.summary} />;
 }
@@ -185,6 +208,40 @@ function IdentityItem({ kind, name }: { kind: "branch" | "project"; name: string
       </View>
       <Text style={styles.identityText} numberOfLines={1}>
         {name}
+      </Text>
+    </View>
+  );
+}
+
+function resolveTodoIconMapping(summary: WorkspaceTodoSummary) {
+  if (summary.completed === summary.total) return successMapping;
+  if (summary.completed > 0) return warningMapping;
+  return mutedMapping;
+}
+
+function resolveTodoTextStyle(summary: WorkspaceTodoSummary) {
+  if (summary.completed === summary.total) return styles.todosTextDone;
+  if (summary.completed > 0) return styles.todosTextInProgress;
+  return styles.todosTextOpen;
+}
+
+function TodosItem({ summary }: { summary: WorkspaceTodoSummary }) {
+  const { t } = useTranslation();
+  const iconMapping = resolveTodoIconMapping(summary);
+  const textStyle = resolveTodoTextStyle(summary);
+
+  return (
+    <View
+      style={styles.item}
+      accessibilityLabel={t("workspace.todos.summaryAccessible", {
+        completed: summary.completed,
+        total: summary.total,
+      })}
+      testID="sidebar-workspace-todos"
+    >
+      <ThemedListTodo size={META_ICON_SIZE} uniProps={iconMapping} />
+      <Text style={textStyle} numberOfLines={1}>
+        {`${summary.completed}/${summary.total}`}
       </Text>
     </View>
   );
@@ -327,6 +384,17 @@ const CHECK_STATE_ACCESSIBLE_KEYS = {
   running: "workspace.git.pr.checksSummary.runningAccessible",
 } as const;
 
+function HeartbeatItem({ text }: { text: string }) {
+  return (
+    <View style={styles.item} accessibilityLabel={text} testID="sidebar-workspace-heartbeat">
+      <ThemedCalendarClock size={META_ICON_SIZE} uniProps={mutedMapping} />
+      <Text style={styles.heartbeatText} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * A running service, named. It is the one item on the line whose text is arbitrary — everything
  * else is a number, a short word, or a host label the user already picked — so it is also the
@@ -351,8 +419,6 @@ function ServiceItem({ summary }: { summary: WorkspaceServiceSummary }) {
     </View>
   );
 }
-
-const successMapping = (theme: Theme) => ({ color: theme.colors.statusSuccess });
 
 const PR_STATE_LABEL_KEYS = {
   merged: "workspace.git.pr.states.merged",
@@ -463,6 +529,30 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.statusWarning,
     fontSize: theme.fontSize.sm,
     lineHeight: SIDEBAR_ROW_META_LINE,
+    flexShrink: 0,
+  },
+  todosTextDone: {
+    color: theme.colors.statusSuccess,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 16,
+    flexShrink: 0,
+  },
+  todosTextInProgress: {
+    color: theme.colors.statusWarning,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 16,
+    flexShrink: 0,
+  },
+  todosTextOpen: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 16,
+    flexShrink: 0,
+  },
+  heartbeatText: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 16,
     flexShrink: 0,
   },
 }));

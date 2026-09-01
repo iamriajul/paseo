@@ -57,6 +57,7 @@ export interface StreamViewportHandle {
   /** Give keyboard navigation back to the scrolling surface on web. */
   focus?: () => void;
   scrollToBottom: (reason?: BottomAnchorLocalRequest["reason"]) => void;
+  scrollToItem: (itemId: string) => void;
   prepareForViewportChange: () => void;
   /**
    * Run a disclosure's state change so the row that owns its trigger keeps the edge the trigger

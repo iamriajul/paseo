@@ -28,6 +28,7 @@ import invariant from "tiny-invariant";
 import { shallow, useShallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import { useAgentStreamTail } from "@/agent-stream/use-agent-stream-tail";
+import { useChatHistorySearch } from "@/agent-search/use-chat-history-search";
 import { AgentStreamView, type AgentStreamViewHandle } from "@/agent-stream/view";
 import { CHAT_COLUMN_RAIL_DATASET, ChatColumnRailSurface } from "@/chat-rail";
 import { ArchivedAgentCallout } from "@/components/archived-agent-callout";
@@ -43,6 +44,7 @@ import {
   useComposerFullscreen,
   type ComposerEditingSession,
 } from "@/composer/editing-session";
+import { useInteractionLocked } from "@/stores/interaction-lock-store";
 import {
   resolveComposerTrackControlClearance,
   resolveComposerTrackTailClearance,
@@ -106,6 +108,7 @@ import { type DraftConversation, useDraftTimeline } from "@/composer/draft/timel
 import { AgentTracks } from "@/panels/agent-tracks";
 import { OverlayDismissalScope } from "@/components/ui/overlay-dismissal";
 import { ParentAgentCallout, useParentAgentId } from "@/subagents/parent";
+import { ForkAgentTracks, useForkAgentTrackPresence } from "@/panels/fork-agent-tracks";
 import { useCreateFlowStore } from "@/stores/create-flow-store";
 import { buildDraftStoreKey, generateDraftId } from "@/stores/draft-keys";
 import {
@@ -1278,6 +1281,14 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   const parentAgentId = useParentAgentId(serverId, agentId);
   // With a composer the parent is a pill above it; without one, the box takes the composer's place.
   const parentPillAgentId = showsComposer ? parentAgentId : null;
+  const hasForkTracks = useForkAgentTrackPresence({ serverId, agentId });
+  const chatSearch = useChatHistorySearch({
+    serverId,
+    agentId,
+    isPaneFocused,
+    streamViewRef,
+    toast: toastApi,
+  });
   const rawAgentInputDraft = useAgentInputDraft({
     draftKey: buildDraftStoreKey({
       serverId,
@@ -1407,10 +1418,19 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           toast={toastApi}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onOpenWorkspaceDirectory={onOpenWorkspaceDirectory}
+          activeSearchResultId={chatSearch.activeSearchResultId}
         />
       </RenderProfile>
       {showsTrack && !draft ? (
-        <AgentTracks agentId={agentId} parentAgentId={parentPillAgentId} />
+        <AgentTracks
+          serverId={serverId}
+          workspaceId={workspaceId}
+          agentId={agentId}
+          parentAgentId={parentPillAgentId}
+          hasExtraPills={hasForkTracks}
+        >
+          <ForkAgentTracks serverId={serverId} agentId={agentId} />
+        </AgentTracks>
       ) : null}
     </View>
   );
@@ -1419,6 +1439,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   // keyboard. A new agent's draft has no list to claim it.
   const dockContent = (
     <View style={styles.contentContainer} pointerEvents="box-none">
+      {chatSearch.bar}
       {streamContent}
 
       {showHistorySyncError ? (
@@ -1662,6 +1683,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
   toast,
   onOpenWorkspaceFile,
   onOpenWorkspaceDirectory,
+  activeSearchResultId = null,
 }: {
   streamViewRef: React.RefObject<AgentStreamViewHandle | null>;
   serverId: string;
@@ -1679,6 +1701,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
   toast: ReturnType<typeof useToastHost>["api"];
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
   onOpenWorkspaceDirectory?: (directoryPath: string) => void;
+  activeSearchResultId?: string | null;
 }) {
   const isCompactFormFactor = useIsCompactFormFactor();
   // The track bar's space is reserved whenever the bar is mounted, pills or not: pills come and go
@@ -1779,6 +1802,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
       turnPresentation={turnPresentation}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       onOpenWorkspaceDirectory={onOpenWorkspaceDirectory}
+      activeSearchResultId={activeSearchResultId}
     />
   );
 });
@@ -1935,6 +1959,7 @@ function AgentComposer({
   inputMode,
   placeholder,
 }: AgentComposerProps & AgentComposerSurfaceProps) {
+  const interactionLocked = useInteractionLocked();
   const isCompactFormFactor = useIsCompactFormFactor();
   const { onLayout: onInputAreaLayout, isBelow: isCompactComposerLayout } = useContainerWidthBelow(
     COMPACT_CONTENT_WIDTH,
@@ -1943,6 +1968,7 @@ function AgentComposer({
   return (
     <View style={animatedStaticStyles.inputAreaWrapper} onLayout={onInputAreaLayout}>
       <Composer
+        readOnly={interactionLocked}
         agentId={agentId}
         serverId={serverId}
         workspaceId={workspaceId}

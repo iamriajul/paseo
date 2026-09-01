@@ -90,6 +90,9 @@ import { SessionProvider } from "@/contexts/session-context";
 import { SidebarCalloutProvider } from "@/contexts/sidebar-callout-context";
 import { ToastProvider } from "@/contexts/toast-context";
 import { WorkspaceTabCloseErrorToasts } from "@/workspace-tabs/close";
+import { AttentionBannerHost } from "@/components/attention-banner-host";
+import { CreateBacklogTaskHost } from "@/components/create-backlog-task-host";
+import { InteractionLockBanner } from "@/interaction-lock/banner";
 import { VoiceProvider } from "@/contexts/voice-context";
 import {
   resolveStartupBlocker,
@@ -113,6 +116,8 @@ import { listenToDesktopEvent } from "@/desktop/electron/events";
 import { desktopWindowChromeHost } from "@/desktop/window-chrome-host";
 import { getDesktopHost } from "@/desktop/host";
 import { loadDesktopSettings } from "@/desktop/settings/desktop-settings";
+import { BrowserLoopbackTunnelController } from "@/desktop/browser-loopback-tunnel-controller";
+import { MobileBrowserTunnelController } from "@/desktop/browser/mobile-browser-tunnel-controller";
 import { RosettaCalloutSource } from "@/desktop/updates/rosetta-callout-source";
 import { UpdateCalloutSource } from "@/desktop/updates/update-callout-source";
 import { useGlobalNewWorkspaceAction } from "@/hooks/use-global-new-workspace-action";
@@ -878,7 +883,7 @@ function AppShell() {
   const shouldShowAppChrome =
     storeReady &&
     (pathname === "/new" ||
-      pathname === "/schedules" ||
+      pathname === "/backlog" || pathname === "/schedules" ||
       isCompactSettingsRoute ||
       routeHasKnownHost);
   return (
@@ -886,6 +891,8 @@ function AppShell() {
       <MobilePanelsProvider>
         <SettingsRouteEntryBridge />
         <HorizontalScrollProvider>
+          <BrowserLoopbackTunnelController />
+          <MobileBrowserTunnelController />
           <OpenProjectListener />
           <AgentNavigationListener />
           <AppContainer chromeEnabled={shouldShowAppChrome}>
@@ -908,7 +915,12 @@ function RuntimeProviders({ children }: { children: ReactNode }) {
     <HostRuntimeBootstrapProvider>
       <NotificationOpenBridge />
       <SidebarCalloutProvider>
-        <ProvidersWrapper>{children}</ProvidersWrapper>
+        <ToastProvider>
+          <ProvidersWrapper>{children}</ProvidersWrapper>
+          <AttentionBannerHost />
+          <CreateBacklogTaskHost />
+          <InteractionLockBanner />
+        </ToastProvider>
       </SidebarCalloutProvider>
     </HostRuntimeBootstrapProvider>
   );
@@ -928,12 +940,14 @@ function RootOverlayProviders({ children }: { children: ReactNode }) {
           {children}
           <WindowLayoutActionsHost />
           <WorkspaceTabCloseErrorToasts />
+          <AttentionBannerHost />
+          <CreateBacklogTaskHost />
+          <InteractionLockBanner />
         </BottomSheetModalProvider>
       </PortalProvider>
     </ToastProvider>
   );
 }
-
 function RootProviders({ children }: { children: ReactNode }) {
   return (
     <CoreActionsProvider orderOwners={pluginActionOwnerOrder}>

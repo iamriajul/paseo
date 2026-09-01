@@ -25,6 +25,8 @@ export interface ProviderSelectionModelRow {
   isDefault?: boolean;
   /** A previous release, folded behind the current models. */
   legacy?: boolean;
+  needsCapacityConfig?: boolean;
+  modelsDevCandidates?: AgentModelDefinition["modelsDevCandidates"];
 }
 
 function buildModelRowKey(provider: string, modelId: string): string {
@@ -72,6 +74,8 @@ function buildModelRows(
     description: model.description ?? model.id,
     isDefault: model.isDefault,
     ...(model.legacy ? { legacy: true } : {}),
+    ...(model.needsCapacityConfig === true ? { needsCapacityConfig: true } : {}),
+    ...(model.modelsDevCandidates ? { modelsDevCandidates: model.modelsDevCandidates } : {}),
   }));
 }
 

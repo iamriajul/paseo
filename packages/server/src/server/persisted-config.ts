@@ -188,10 +188,20 @@ const StructuredGenerationProviderConfigSchema = z
   })
   .strict();
 
+const MetadataCustomEndpointPersistedSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    baseUrl: z.string().optional(),
+    apiKey: z.string().optional(),
+    model: z.string().optional(),
+  })
+  .strict();
+
 const AgentMetadataGenerationSchema = z
   .object({
     providers: z.array(StructuredGenerationProviderConfigSchema).optional(),
     instructions: z.string().optional(),
+    customEndpoint: MetadataCustomEndpointPersistedSchema.optional(),
   })
   .strict();
 
@@ -372,7 +382,20 @@ export const PersistedConfigSchema = z
           .describe(
             "Deprecated and ignored. Removed in favor of tunnel providers such as Cloudflare Tunnel and Tailscale Funnel.",
           ),
+        browserPreview: z
+          .object({
+            urlTemplate: z.string().optional(),
+          })
+          .strict()
+          .optional(),
         auth: DaemonAuthSchema.optional(),
+        autoResumeRunningAgents: z
+          .object({
+            enabled: z.boolean().optional(),
+            prompt: z.string().min(1).optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .transform(({ allowedHosts, ...daemon }) => {

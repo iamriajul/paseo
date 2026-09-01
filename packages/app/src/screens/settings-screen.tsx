@@ -5,7 +5,14 @@ import { useHardwareKeyboardPresent } from "@/keyboard";
 import { useAddHost } from "@/hosts/add-host";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
-import { Alert, Pressable, ScrollView, View, type PressableStateCallbackType } from "react-native";
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  type PressableStateCallbackType,
+} from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import { useFocusEffect, usePreventRemove } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -80,6 +87,7 @@ import { DesktopPermissionsSection } from "@/desktop/components/desktop-permissi
 import { NotificationsSection } from "@/components/settings/notifications-section";
 import { BrowserDataSection } from "@/desktop/browser/settings/browser-data-section";
 import { IntegrationsSection } from "@/desktop/components/integrations-section";
+import { MobileNotificationsSection } from "@/components/settings/mobile-notifications-section";
 import { isElectronRuntime } from "@/desktop/host";
 import { useDesktopSettings, type DesktopUpdateMode } from "@/desktop/settings/desktop-settings";
 import { useDesktopAppUpdater } from "@/desktop/updates/use-desktop-app-updater";
@@ -506,6 +514,16 @@ function PluginExecutionBypassRow() {
       ) : null}
     </>
   );
+}
+
+function renderPermissionsSection(isDesktopApp: boolean): ReactNode {
+  if (isDesktopApp) {
+    return <DesktopPermissionsSection />;
+  }
+  if (isNative) {
+    return <MobileNotificationsSection />;
+  }
+  return null;
 }
 
 interface DiagnosticsSectionProps {
@@ -1721,6 +1739,8 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
               diagnostics={aboutDiagnostics}
             />
           );
+        case "permissions":
+          return renderPermissionsSection(isDesktopApp);
         default:
           return item.Content ? <item.Content /> : null;
       }

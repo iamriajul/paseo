@@ -98,6 +98,15 @@ export interface AgentModelDefinition {
   isDefault?: boolean;
   metadata?: AgentMetadata;
   contextWindowMaxTokens?: number;
+  maxOutputTokens?: number;
+  needsCapacityConfig?: boolean;
+  modelsDevCandidates?: Array<{
+    providerId: string;
+    matchedId: string;
+    name?: string;
+    contextWindowMaxTokens: number;
+    maxOutputTokens?: number;
+  }>;
   thinkingOptions?: AgentSelectOption[];
   defaultThinkingOptionId?: string;
   /** A previous-release model. Pickers fold it behind the current models; search still finds it. */
@@ -205,6 +214,10 @@ export interface AgentCapabilityFlags {
   supportsRewindFiles?: boolean;
   supportsRewindBoth?: boolean;
   supportsActiveTurnSteering?: boolean;
+  // COMPAT(supportsNativeFork): added in v0.2.916
+  supportsNativeFork?: boolean;
+  // COMPAT(supportsSteer): added in v0.2.916
+  supportsSteer?: boolean;
 }
 
 export interface AgentPersistenceHandle {

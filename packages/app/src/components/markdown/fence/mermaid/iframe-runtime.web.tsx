@@ -14,7 +14,7 @@ export interface MermaidRenderedMessage {
 interface MermaidIframeRuntimeProps {
   request: MermaidRenderRequest | null;
   onRendered: (message: MermaidRenderedMessage) => void;
-  onRenderFailed: (revision: number) => void;
+  onRenderFailed: (revision: number, message?: string) => void;
 }
 
 // The embedded runtime is ~3.4 MiB. Loading it through `import()` keeps it out of the web entry
@@ -98,7 +98,7 @@ export function MermaidIframeRuntime({
         return;
       }
       if (message.type === "renderError") {
-        onRenderFailed(message.revision);
+        onRenderFailed(message.revision, message.message);
         sendRequest(driverRef.current?.settled(message.revision, false) ?? null);
         return;
       }

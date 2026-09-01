@@ -20,6 +20,7 @@ export type MessageInputKeyboardActionKind =
 
 export type KeyboardActionId =
   | "agent.interrupt"
+  | "agent.search"
   | "agent.new"
   | "workspace.tab.menu.open"
   | "workspace.tab.target.agent"

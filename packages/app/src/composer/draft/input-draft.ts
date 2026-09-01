@@ -23,7 +23,16 @@ import {
   type ProviderSelectionState,
 } from "@/provider-selection/provider-selection";
 import { findThinkingOptionReplacement } from "@/provider-selection/resolve-agent-form";
+import { useHostFeature } from "@/runtime/host-features";
+import { getHostRuntimeStore, useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import { useDraftStore, type DraftInput } from "@/stores/draft-store";
+import {
+  clearComposerOnHost,
+  handleUiStateUpdatedForComposer,
+  hydrateComposerFromHost,
+  scheduleComposerHostUpsert,
+} from "@/ui-state/composer-host-sync";
+import { toWireComposerKey } from "@/ui-state/keys";
 import { useShallow } from "zustand/shallow";
 import type { ComposerTextSource } from "@/composer/text-source";
 import { isWeb } from "@/constants/platform";
@@ -117,6 +126,21 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     }),
     [draftKey],
   );
+  const hostServerId = useMemo(() => {
+    // Prefer explicit composer server; fall back to parsing agent:/draft: keys.
+    const fromComposer = composerOptions?.initialServerId?.trim();
+    if (fromComposer) {
+      return fromComposer;
+    }
+    const parts = draftKey.split(":");
+    if ((parts[0] === "agent" || parts[0] === "draft") && parts[1]) {
+      return parts[1];
+    }
+    return formState.selectedServerId?.trim() || null;
+  }, [composerOptions?.initialServerId, draftKey, formState.selectedServerId]);
+  const supportsUiState = useHostFeature(hostServerId, "uiState");
+  const connectionStatus = useHostRuntimeConnectionStatus(hostServerId ?? "");
+  const isHostOnline = connectionStatus === "online";
   const attachmentFocusRequestId = useDraftStore(
     (state) => state.attachmentFocusRequestByDraftKey[draftKey] ?? 0,
   );
@@ -142,9 +166,27 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
   );
 
   const saveDraft = useCallback(
-    (update: (draft: DraftInput) => DraftInput) =>
-      useDraftStore.getState().updateDraftInput({ draftKey, update }),
-    [draftKey],
+    (update: (draft: DraftInput) => DraftInput) => {
+      const store = useDraftStore.getState();
+      store.updateDraftInput({ draftKey, update });
+      if (supportsUiState && hostServerId) {
+        const client = getHostRuntimeStore().getClient(hostServerId);
+        if (client) {
+          const next = store.getDraftInput(draftKey);
+          if (!next) {
+            void clearComposerOnHost({ client, clientDraftKey: draftKey });
+          } else {
+            scheduleComposerHostUpsert({
+              client,
+              clientDraftKey: draftKey,
+              text: next.text,
+              attachments: next.attachments,
+            });
+          }
+        }
+      }
+    },
+    [draftKey, hostServerId, supportsUiState],
   );
 
   // Text another module put in the draft (a plugin writing to a composer that is not on screen)
@@ -205,8 +247,14 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     (lifecycle: "sent" | "abandoned") => {
       useDraftStore.getState().clearDraftInput({ draftKey, lifecycle });
       if (lifecycle === "sent") useDraftStore.getState().clearDraftMetadata({ draftKey });
+      if (supportsUiState && hostServerId) {
+        const client = getHostRuntimeStore().getClient(hostServerId);
+        if (client) {
+          void clearComposerOnHost({ client, clientDraftKey: draftKey });
+        }
+      }
     },
-    [draftKey],
+    [draftKey, hostServerId, supportsUiState],
   );
 
   useEffect(() => {
@@ -237,6 +285,16 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     let cancelled = false;
     void (async () => {
       await useDraftStore.getState().hydrateDraftInput({ draftKey });
+      if (supportsUiState && isHostOnline && hostServerId && toWireComposerKey(draftKey)) {
+        const client = getHostRuntimeStore().getClient(hostServerId);
+        if (client) {
+          try {
+            await hydrateComposerFromHost({ client, clientDraftKey: draftKey });
+          } catch (error) {
+            console.warn("[ui-state] composer hydrate failed", error);
+          }
+        }
+      }
       if (!cancelled) {
         const hydratedText = useDraftStore.getState().getDraftInput(draftKey)?.text ?? "";
         publishTextReplacement("hydrated", hydratedText);
@@ -247,7 +305,27 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     return () => {
       cancelled = true;
     };
-  }, [draftKey, publishTextReplacement]);
+  }, [draftKey, hostServerId, isHostOnline, supportsUiState, publishTextReplacement]);
+
+  useEffect(() => {
+    if (!supportsUiState || !isHostOnline || !hostServerId) {
+      return;
+    }
+    const client = getHostRuntimeStore().getClient(hostServerId);
+    if (!client) {
+      return;
+    }
+    const wireKey = toWireComposerKey(draftKey);
+    if (!wireKey) {
+      return;
+    }
+    return client.on("ui_state.updated", (message) => {
+      handleUiStateUpdatedForComposer({
+        message,
+        resolveClientDraftKeys: (key) => (key === wireKey ? [draftKey] : []),
+      });
+    });
+  }, [draftKey, hostServerId, isHostOnline, supportsUiState]);
 
   const providerSelection = useMemo<ProviderSelectionState>(
     () => ({

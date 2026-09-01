@@ -108,6 +108,7 @@ import {
   type Agent,
   useSessionStore,
 } from "@/stores/session-store";
+import { resolveVisibleTurnPresentation } from "@/timeline/turn-liveness";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { buildWorkspaceTabPersistenceKey, type WorkspaceTabTarget } from "@/workspace-tabs/model";
 import { openWorkspaceChanges } from "@/workspace-tabs/open-supporting-view";
@@ -1566,6 +1567,8 @@ const AgentStreamSection = memo(function AgentStreamSection({
   activeSearchResultId?: string | null;
 }) {
   const isCompactFormFactor = useIsCompactFormFactor();
+  const connectionStatus = useHostRuntimeConnectionStatus(serverId);
+  const hostIsLive = connectionStatus === "online" || connectionStatus === "idle";
   // The track bar's space is reserved whenever the bar is mounted, pills or not: pills come and go
   // every turn, and the transcript must not jump with them.
   const bottomOverlayTailClearance = hasActiveComposer
@@ -1577,16 +1580,19 @@ const AgentStreamSection = memo(function AgentStreamSection({
   const streamItemsRaw = useAgentStreamTail(serverId, agentId);
   const pendingMessageSubmissions = useSessionStore(
     useShallow((state) =>
-      agentId
+      agentId && hostIsLive
         ? getActiveMessageSubmissions(state.sessions[serverId]?.messageSubmissions.get(agentId))
         : EMPTY_MESSAGE_SUBMISSIONS,
     ),
   );
   const turnPresentation = useSessionStore(
     useShallow((state) =>
-      agentId
-        ? selectAgentTimelineTurnPresentation(state.sessions[serverId], agentId)
-        : { isActive: false, isCancelling: false, startedAt: null, turnId: null },
+      resolveVisibleTurnPresentation(
+        agentId
+          ? selectAgentTimelineTurnPresentation(state.sessions[serverId], agentId)
+          : { isActive: false, isCancelling: false, startedAt: null, turnId: null },
+        hostIsLive,
+      ),
     ),
   );
   const streamItems = streamItemsRaw ?? EMPTY_STREAM_ITEMS;

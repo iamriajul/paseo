@@ -38,6 +38,7 @@ export interface DaemonRuntimeConfig {
     | Promise<ReturnType<ReturnType<typeof createDaemonListeners>["status"]>>;
   isTailscaleEndpoint?: (localEndpoint?: string) => boolean;
   setTailscaleEnabled?: DaemonConfigStore["setTailscaleEnabled"];
+  browserPreviewUrlTemplate?: string | null;
   getRelayConfig(): {
     enabled: boolean;
     endpoint: string;

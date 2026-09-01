@@ -1,3 +1,4 @@
+import { useAppSettings } from "@/hooks/use-settings";
 import React, {
   createContext,
   useCallback,
@@ -663,7 +664,8 @@ function SidebarVisualProducerWithQuery({
   projectIconTargets: ReturnType<typeof resolveSidebarProjectIconTargets>;
 }) {
   const rowItems = useSidebarRowItems();
-  const badges = useHostBadges({ enabled: rowItems.host && shouldShowHostLabels });
+  const { settings: { sidebarIdentityIcon } } = useAppSettings();
+  const badges = useHostBadges({ showIcon: sidebarIdentityIcon, enabled: rowItems.host && shouldShowHostLabels });
   const icons = useProjectIcons({ projects: projectIconTargets, queryClient });
   return <SidebarVisualProducerCore stores={stores} data={data} badges={badges} icons={icons} />;
 }

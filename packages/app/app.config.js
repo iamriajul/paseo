@@ -133,6 +133,114 @@ module.exports = ({ config } = {}) => {
   const isAndroidNightly = process.env.PASEO_ANDROID_NIGHTLY === "1";
   const isMobileNightly = isIosNightly || isAndroidNightly;
 
+const forkIdSuffix = process.env.PASEO_FORK_ID_SUFFIX?.trim();
+const explicitAndroidPackageId = process.env.PASEO_ANDROID_PACKAGE_ID?.trim();
+const explicitAndroidAppName = process.env.PASEO_ANDROID_APP_NAME?.trim();
+const explicitUrlScheme = process.env.PASEO_URL_SCHEME?.trim();
+const explicitExpoUpdatesUrl = process.env.PASEO_EXPO_UPDATES_URL?.trim();
+const explicitExpoProjectId = process.env.PASEO_EXPO_PROJECT_ID?.trim();
+const explicitExpoOwner = process.env.PASEO_EXPO_OWNER?.trim();
+const androidVersionCode = Number.parseInt(process.env.PASEO_ANDROID_VERSION_CODE ?? "", 10);
+const isForkBuild = Boolean(
+  forkIdSuffix ||
+  explicitAndroidPackageId ||
+  explicitAndroidAppName ||
+  explicitUrlScheme ||
+  explicitExpoUpdatesUrl ||
+  explicitExpoProjectId ||
+  explicitExpoOwner,
+);
+
+function getNativeBuildVersionCode(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+  if (!match) {
+    throw new Error(`Cannot derive Android versionCode from non-semver version: ${version}`);
+  }
+
+  const [, majorText, minorText, patchText] = match;
+  const major = Number(majorText);
+  const minor = Number(minorText);
+  const patch = Number(patchText);
+
+  if (minor > 999 || patch > 999) {
+    throw new Error(`Cannot derive collision-free Android versionCode from version: ${version}`);
+  }
+
+  const versionCode = major * 1_000_000 + minor * 1_000 + patch;
+
+  if (!Number.isSafeInteger(versionCode) || versionCode <= 0 || versionCode > 2_100_000_000) {
+    throw new Error(`Derived Android versionCode is out of range: ${versionCode}`);
+  }
+
+  return versionCode;
+}
+
+function resolveSecretFile(params) {
+  const fromEnv = process.env[params.envKey];
+  if (typeof fromEnv === "string" && fromEnv.trim().length > 0) {
+    return fromEnv.trim();
+  }
+
+  const fallbackAbsolutePath = path.resolve(__dirname, params.fallbackRelativePath);
+  if (fs.existsSync(fallbackAbsolutePath)) {
+    return params.fallbackRelativePath;
+  }
+
+  return undefined;
+}
+
+function optionalEnv(value) {
+  return value && value.length > 0 ? value : undefined;
+}
+
+function resolveAppName(defaultName) {
+  return optionalEnv(explicitAndroidAppName) ?? defaultName;
+}
+
+function resolvePackageId(defaultPackageId) {
+  if (explicitAndroidPackageId) {
+    return explicitAndroidPackageId;
+  }
+
+  if (forkIdSuffix) {
+    return `${defaultPackageId}.${forkIdSuffix}`;
+  }
+
+  return defaultPackageId;
+}
+
+function resolveUpdatesConfig() {
+  if (isFdroidBuild) {
+    return { enabled: false };
+  }
+
+  if (explicitExpoUpdatesUrl) {
+    return { url: explicitExpoUpdatesUrl };
+  }
+
+  if (isForkBuild) {
+    return { enabled: false };
+  }
+
+  return { url: "https://u.expo.dev/0e7f65ce-0367-46c8-a238-2b65963d235a" };
+}
+
+function resolveExpoProjectId() {
+  if (explicitExpoProjectId) {
+    return explicitExpoProjectId;
+  }
+
+  return isForkBuild ? undefined : "0e7f65ce-0367-46c8-a238-2b65963d235a";
+}
+
+function resolveExpoOwner() {
+  if (explicitExpoOwner) {
+    return explicitExpoOwner;
+  }
+
+  return isForkBuild ? undefined : "getpaseo";
+}
+
   const nightlyVersionInput = isMobileNightly
     ? (readTrimmedEnv("PASEO_NIGHTLY_VERSION") ?? config?.version ?? pkg.version)
     : (config?.version ?? pkg.version);
@@ -140,18 +248,22 @@ module.exports = ({ config } = {}) => {
 
   const buildProfile = resolveBuildProfile(isFdroidBuild);
   const variant = resolveVariant(appVariant, isAndroidNightly);
-  const appConfigVersion = getAppConfigVersion(nightlyVersionInput, {
+  const expoProjectId = resolveExpoProjectId();
+const expoOwner = resolveExpoOwner();
+const forkCode = isForkBuild && !isMobileNightly ? getNativeBuildVersionCode(pkg.version) : null;
+const appConfigVersion = forkCode ? {version:pkg.version, native:{iosBuildNumber:String(forkCode), androidVersionCode: forkCode}} : getAppConfigVersion(nightlyVersionInput, {
     iosNightly: isIosNightly,
     androidNightly: isAndroidNightly,
   });
 
   return {
-    name: variant.name,
+    name: resolveAppName(variant.name),
     slug: "voice-mobile",
     version: appConfigVersion.version,
     orientation: "default",
     icon: "./assets/images/icon.png",
-    scheme: "paseo",
+    scheme: explicitUrlScheme || "paseo",
+runtimeVersion: {policy:"appVersion"},updates:resolveUpdatesConfig(),
     userInterfaceStyle: "automatic",
     newArchEnabled: true,
     ios: {
@@ -161,7 +273,7 @@ module.exports = ({ config } = {}) => {
         NSMicrophoneUsageDescription: "This app needs access to the microphone for voice commands.",
         ITSAppUsesNonExemptEncryption: false,
       },
-      bundleIdentifier: variant.packageId,
+      bundleIdentifier: resolvePackageId(variant.packageId),
       ...(variant.googleServiceInfoPlist
         ? { googleServicesFile: variant.googleServiceInfoPlist }
         : {}),
@@ -181,8 +293,8 @@ module.exports = ({ config } = {}) => {
       // Allow HTTP connections for local network hosts (required for release builds)
       usesCleartextTraffic: true,
       permissions: buildProfile.androidPermissions,
-      package: variant.packageId,
-      ...(appConfigVersion.native?.androidVersionCode != null
+      package: resolvePackageId(variant.packageId),
+      ...(androidVersionCode > 0 ? {versionCode: androidVersionCode} : appConfigVersion.native?.androidVersionCode != null
         ? { versionCode: appConfigVersion.native.androidVersionCode }
         : {}),
       ...(variant.googleServicesFile ? { googleServicesFile: variant.googleServicesFile } : {}),
@@ -197,6 +309,8 @@ module.exports = ({ config } = {}) => {
     plugins: [
       "./modules/paseo-hardware-keyboard/app.plugin",
       "expo-router",
+"expo-local-authentication",
+"@config-plugins/react-native-pdf",
       withPasteInput,
       withAndroidScroll,
       withAndroidDisplayMetrics,
@@ -262,10 +376,8 @@ module.exports = ({ config } = {}) => {
       diagnosticRevision: process.env.PASEO_DIAGNOSTIC_REVISION,
       diagnosticBuildTime: process.env.PASEO_DIAGNOSTIC_BUILD_TIME,
       router: {},
-      eas: {
-        projectId: "0e7f65ce-0367-46c8-a238-2b65963d235a",
-      },
+      ...(expoProjectId ? { eas: { projectId: expoProjectId } } : {}),
     },
-    owner: "getpaseo",
+    ...(expoOwner ? { owner: expoOwner } : {}),
   };
 };

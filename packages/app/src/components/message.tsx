@@ -522,6 +522,8 @@ interface AssistantTurnFooterProps {
   onFork?: (target: AssistantForkTarget) => Promise<void> | void;
   /** What the provider reported about the turn. Without any, the footer has no stats button. */
   metrics?: AgentMetric[];
+  /** Offer experimental Claude native fork in the fork menu. */
+  showNativeForkOption?: boolean;
 }
 
 const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
@@ -582,6 +584,7 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
   durationMs,
   onFork,
   metrics,
+  showNativeForkOption = false,
 }: AssistantTurnFooterProps) {
   const { t } = useTranslation();
   const { finePointer } = usePointerCapabilities();
@@ -644,7 +647,9 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
               containerStyle={assistantTurnFooterStylesheet.copyButton}
             />
           ) : null}
-          {canFork ? <AssistantForkMenu onFork={handleFork} /> : null}
+          {canFork ? (
+            <AssistantForkMenu onFork={handleFork} showNativeTabOption={showNativeForkOption} />
+          ) : null}
           {hasMetrics ? <TurnMetricsButton metrics={metrics} /> : null}
         </View>
       ) : null}

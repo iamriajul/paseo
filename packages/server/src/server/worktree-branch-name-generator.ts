@@ -9,6 +9,7 @@ import {
   resolveStructuredGenerationProviders,
   type StructuredGenerationDaemonConfig,
 } from "./agent/structured-generation-providers.js";
+import { generateStructuredMetadataResponse } from "./agent/generate-structured-metadata.js";
 import {
   buildAgentBranchNameSeed,
   type WorkspaceNamingContext,
@@ -101,7 +102,7 @@ export async function generateBranchNameFromFirstAgentContext(
     return null;
   }
 
-  const generator =
+  const generateWithAgents =
     options.deps?.generateStructuredAgentResponseWithFallback ??
     generateStructuredAgentResponseWithFallback;
 
@@ -114,7 +115,8 @@ export async function generateBranchNameFromFirstAgentContext(
           currentSelection: options.currentSelection,
         })
       : [];
-    const result = await generator({
+    const result = await generateStructuredMetadataResponse({
+      daemonConfig: options.daemonConfig,
       manager: options.agentManager,
       cwd: options.cwd,
       prompt: await buildPrompt(seed, {
@@ -132,6 +134,7 @@ export async function generateBranchNameFromFirstAgentContext(
         title: "Branch name generator",
         internal: true,
       },
+      generateWithAgents,
     });
     return {
       title: result.title.trim() || null,

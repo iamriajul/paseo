@@ -336,6 +336,7 @@ function BadgePreview({
             color: host.appearance.color,
             icon: resolvedIcon,
             showLabel: badgeDisplay === "name",
+            showIcon: true,
           },
     [badgeDisplay, host.serverId, host.label, host.appearance.color, resolvedIcon],
   );

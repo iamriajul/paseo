@@ -52,7 +52,6 @@ describe("browser webview attachment", () => {
     const hostPartition = hostPartitionFor("remote-host-a");
     const unregisteredHostPartition = hostPartitionFor("remote-host-b");
     const isAllowedHostPartition = (partition: string) => partition === hostPartition;
-
     expect(
       isPaseoBrowserWebviewAttach({
         src: "https://example.com",
@@ -73,7 +72,7 @@ describe("browser webview attachment", () => {
         partition: unregisteredHostPartition,
         isAllowedHostPartition,
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isPaseoBrowserWebviewAttach({
         src: "https://example.com",

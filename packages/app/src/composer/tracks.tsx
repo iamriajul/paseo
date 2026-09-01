@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { Pressable, Text, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
@@ -35,7 +42,7 @@ import { COMPOSER_PILL_CLEARANCE, composerPillStyles } from "./pill-styles";
  * Trackers expose a count and a detail panel; plugin actions expose their own icon and text.
  * Trackers used to be stacked cards, so every one of them pushed the composer further down the
  * pane. Built-in and contributed pills share this one-line rail and its deterministic geometry
- * on every platform.
+ * on every platform; on a narrow screen the line scrolls instead of spilling off-screen.
  *
  * The bar floats over the transcript with no background, so content remains visible underneath.
  * Its host gives the scroll viewport a small bottom inset for as long as the bar is mounted, with
@@ -92,6 +99,12 @@ export interface ComposerTrackPillProps {
    * of them is hidden behind the others.
    */
   segments: readonly ComposerTrackPillSegment[];
+  /**
+   * Leading icon, same family as the todo pill's: a glyph that names the tracker even when its
+   * label is just a count. Pass the component, not JSX — the trigger renders it at its natural
+   * size and the prop stays referentially stable.
+   */
+  icon?: ComponentType<Record<string, never>>;
   /** Sheet header on compact. Popovers never show one. */
   panelTitle: string;
   testID: string;
@@ -121,6 +134,7 @@ const PANEL_OFFSET = 12;
 
 export function ComposerTrackPill({
   segments,
+  icon,
   panelTitle,
   testID,
   accessibilityLabel,
@@ -131,6 +145,7 @@ export function ComposerTrackPill({
     <MenuRoot compactMode="sheet">
       <ComposerTrackPillTrigger
         segments={segments}
+        icon={icon}
         testID={testID}
         accessibilityLabel={accessibilityLabel ?? segments.map((segment) => segment.text).join(" ")}
       />
@@ -154,10 +169,12 @@ export function ComposerTrackPill({
 
 function ComposerTrackPillTrigger({
   segments,
+  icon: Icon,
   testID,
   accessibilityLabel,
 }: {
   segments: readonly ComposerTrackPillSegment[];
+  icon?: ComponentType<Record<string, never>>;
   testID: string;
   accessibilityLabel: string;
 }): ReactElement {
@@ -188,6 +205,7 @@ function ComposerTrackPillTrigger({
       style={pillStyle}
     >
       <View style={styles.segments}>
+        {Icon ? <Icon /> : null}
         {segments.map((segment, index) => (
           <View
             key={segment.bucket ?? "plain"}
@@ -423,6 +441,8 @@ const styles = StyleSheet.create((theme) => {
       flexDirection: "row",
       alignItems: "center",
       gap: theme.spacing[1],
+      alignSelf: "flex-end",
+      paddingHorizontal: theme.spacing[1],
     },
     row: trackRow,
     rowActive: { ...trackRow, backgroundColor: theme.colors.surface2 },
@@ -433,7 +453,8 @@ const styles = StyleSheet.create((theme) => {
       alignItems: "center",
       flexShrink: 1,
       minWidth: 0,
-      gap: theme.spacing[4],
+      // The icon is one of those marks — the same gap separates it from the first segment.
+      gap: theme.spacing[2],
     },
     segment: {
       flexDirection: "row",

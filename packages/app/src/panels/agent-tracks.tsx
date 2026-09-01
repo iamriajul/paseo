@@ -1,7 +1,9 @@
 import type { AgentAddress } from "@getpaseo/protocol/addresses";
-import { memo, useCallback, useMemo, type ReactElement } from "react";
+import { memo, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { BackgroundWorkTrack, createHostBackgroundWorkModel } from "@/background-work";
 import { WorkspaceDiffStatPill } from "@/composer/diff-stat-pill";
+import { WorkspaceTodoPill } from "@/composer/todo-pill";
+import { useWorkspaceTodoSummary } from "@/todos/workspace-todo-store";
 import { AgentTaskList } from "@/composer/task-list";
 import { ComposerTrackBar } from "@/composer/tracks";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -9,6 +11,7 @@ import { usePaneContext } from "@/panels/pane-context";
 import { useSettings } from "@/hooks/use-settings";
 import { PluginComposerPills } from "@/plugins";
 import { useSessionStore } from "@/stores/session-store";
+import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
 import {
   useArchiveFinishedSubagents,
   useArchiveSubagent,
@@ -23,6 +26,8 @@ import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { buildWorkspaceTabPersistenceKey, type WorkspaceTabTarget } from "@/workspace-tabs/model";
 import { openPreferredWorkspaceTarget } from "@/workspace-tabs/open-beside";
 import { openComposerChanges } from "@/workspace-tabs/open-supporting-view";
+import { openExplorerSidebarView } from "@/workspace-tabs/explorer-sidebar";
+import { shouldShowAgentTrackBar } from "@/panels/agent-tracks-visibility";
 
 /**
  * The pane's ambient context — workspace changes, subagents, and tasks — as a row of pills above
@@ -36,11 +41,15 @@ export const AgentTracks = memo(function AgentTracks({
   workspaceId,
   agentId,
   parentAgentId,
+  hasExtraPills = false,
+  children,
 }: {
   serverId: string;
   workspaceId: string;
   agentId: string;
   parentAgentId: string | null;
+  hasExtraPills?: boolean;
+  children?: ReactNode;
 }): ReactElement {
   const subagentRows = useSubagentsForParent({ serverId, parentAgentId: agentId });
   const tasks = useSessionStore((state): TodoEntry[] | undefined =>
@@ -61,6 +70,8 @@ export const AgentTracks = memo(function AgentTracks({
     () => createHostBackgroundWorkModel(serverId, agentId),
     [serverId, agentId],
   );
+  const workspaceDirectory = useWorkspaceDirectory(serverId, workspaceId);
+  void hasExtraPills;
   const isCompact = useIsCompactFormFactor();
   const openInSidePane = useSettings((settings) => settings.openInSidePane);
   const workspaceKey = buildWorkspaceTabPersistenceKey({ serverId, workspaceId });
@@ -119,6 +130,14 @@ export const AgentTracks = memo(function AgentTracks({
     });
   }, [isCompact, openInSidePane, workspaceKey]);
 
+  const handleOpenTodo = useCallback(() => {
+    openExplorerSidebarView({
+      isCompact,
+      workspaceKey,
+      checkout: { serverId, cwd: workspaceDirectory ?? "", isGit: true },
+      view: "todo",
+    });
+  }, [isCompact, serverId, workspaceDirectory, workspaceKey]);
   return (
     <ComposerTrackBar>
       <BackgroundWorkTrack model={backgroundModel} count={backgroundWorkCount} />
@@ -141,11 +160,14 @@ export const AgentTracks = memo(function AgentTracks({
         agentId={agentId}
         compact={isCompact}
       />
+      <WorkspaceTodoPill serverId={serverId} workspaceId={workspaceId} onPress={handleOpenTodo} />
       <WorkspaceDiffStatPill
         serverId={serverId}
         workspaceId={workspaceId}
         onPress={handleOpenChanges}
       />
+      {children}
     </ComposerTrackBar>
   );
 });
+export { shouldShowAgentTrackBar } from "@/panels/agent-tracks-visibility";

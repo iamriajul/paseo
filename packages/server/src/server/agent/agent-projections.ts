@@ -314,6 +314,8 @@ export function buildStoredAgentPayload(
     supportsRewindFiles: false,
     supportsRewindBoth: false,
     supportsActiveTurnSteering: false,
+    supportsNativeFork: false,
+    supportsSteer: false,
   } as const;
 
   const createdAt = new Date(record.createdAt);

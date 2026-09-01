@@ -14,6 +14,12 @@ export interface StructuredGenerationDaemonConfig {
       thinkingOptionId?: string;
     }>;
     instructions?: string;
+    customEndpoint?: {
+      enabled?: boolean;
+      baseUrl?: string;
+      apiKey?: string;
+      model?: string;
+    };
   };
 }
 

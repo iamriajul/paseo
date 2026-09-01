@@ -12,6 +12,7 @@ import React, {
   type ComponentProps,
   type ReactNode,
 } from "react";
+import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
   View,
@@ -43,9 +44,9 @@ import {
 } from "@/components/message";
 import { PlanCard } from "@/components/plan-card";
 import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
+import type { PendingPermission } from "@/types/shared";
 import type { PendingMessageSubmission } from "@/composer/submission/model";
 import type { TurnPresentation } from "@/timeline/turn-liveness";
-import type { PendingPermission } from "@/types/shared";
 import type {
   AgentCapabilityFlags,
   AgentPermissionAction,
@@ -59,7 +60,6 @@ import { useLoadOlderAgentHistory } from "@/hooks/use-load-older-agent-history";
 import { resolveContentMaxWidth, useSettings } from "@/hooks/use-settings";
 import type { ToastApi } from "@/components/toast-host";
 import { isPromptInActiveSegment } from "@/components/rewind/use-rewind-capabilities";
-import { returnToTimelineTail } from "./timeline-tail-navigation";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { ToolCallDetailsContent } from "@/components/tool-call-details";
 import { QuestionFormCard } from "@/components/question-form-card";
@@ -87,6 +87,7 @@ import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { CHAT_COLUMN_RAIL_DATASET, useChatOutlineRail } from "@/chat-rail";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
+import { returnToTimelineTail } from "./timeline-tail-navigation";
 import {
   CompletedTurnFooterRow,
   TurnFooter,
@@ -95,6 +96,8 @@ import {
   type InFlightTurnForkHandler,
   type TurnContentStrategy,
 } from "./turn-footer";
+import { AssistantSelectionCopySurface } from "@/assistant-selection-copy/surface";
+import { resolveAssistantForkStrategy } from "./fork-strategy";
 import { resolveBottomOverlayTailInset } from "./bottom-overlay-inset";
 import { layoutStream, type StreamLayoutItem } from "./layout";
 import {
@@ -112,12 +115,26 @@ import {
   type WorkspaceFileOpenRequest,
 } from "@/workspace/file-open";
 import { navigateToWorkspace } from "@/stores/navigation-active-workspace-store";
+import { navigateToAgent } from "@/utils/navigate-to-agent";
+import { buildNewWorkspaceRoute } from "@/utils/host-routes";
+import { useHostFeature } from "@/runtime/host-features";
 import { useStableEvent } from "@/hooks/use-stable-event";
-import { useForkAgent } from "@/hooks/use-fork-agent";
 import { isWeb } from "@/constants/platform";
+import { useWorkspaceBrowserAvailability } from "@/desktop/browser/workspace-browser-availability";
 import type { Theme } from "@/styles/theme";
 import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { generateDraftId } from "@/stores/draft-keys";
+import {
+  buildDraftWorkspaceAttachmentScopeKey,
+  useWorkspaceAttachmentsStore,
+} from "@/attachments/workspace-attachments-store";
+import type { WorkspaceComposerAttachment } from "@/attachments/types";
+import type { WorkspaceDraftTabSetup, WorkspaceTabTarget } from "@/workspace-tabs/model";
+import { toErrorMessage } from "@/utils/error-messages";
+import { useWorkspaceDraftSubmissionStore } from "@/stores/workspace-draft-submission-store";
+import { isLoopbackHttpUrl, rewriteWithVscodeProxyUri } from "@/utils/localhost-url";
+import { openExternalUrl } from "@/utils/open-external-url";
 import { useStreamHistoryWindow } from "./use-stream-history-window";
 import { PluginTimelineItemView, useInstalledTimelineTransform } from "@/plugins/timeline";
 
@@ -152,6 +169,7 @@ function BottomOverlayInset({ height }: { height: number }) {
 function renderPendingPermissionsNode(input: {
   pendingPermissions: PendingPermission[];
   client: DaemonClient | null;
+  readOnly?: boolean;
 }): ReactNode {
   if (input.pendingPermissions.length === 0) {
     return null;
@@ -159,7 +177,12 @@ function renderPendingPermissionsNode(input: {
   return (
     <View style={stylesheet.permissionsContainer}>
       {input.pendingPermissions.map((permission) => (
-        <PermissionRequestCard key={permission.key} permission={permission} client={input.client} />
+        <PermissionRequestCard
+          key={permission.key}
+          permission={permission}
+          client={input.client}
+          readOnly={input.readOnly === true}
+        />
       ))}
     </View>
   );
@@ -177,7 +200,9 @@ function renderStreamItemWithTurnFooter(input: {
   turnIndent: TurnIndent;
   strategy: TurnContentStrategy;
   supportsTimelineCursor: boolean;
+  supportsNativeFork?: boolean;
   onForkAssistantTurn?: AssistantTurnForkHandler;
+  isActiveSearchResult: boolean;
 }): ReactNode {
   if (!input.content) {
     return null;
@@ -192,11 +217,16 @@ function renderStreamItemWithTurnFooter(input: {
       startIndex={footerHost.startIndex}
       turnMetrics={footerHost.turnMetrics}
       supportsTimelineCursor={input.supportsTimelineCursor}
+      supportsNativeFork={input.supportsNativeFork}
       onForkAssistantTurn={input.onForkAssistantTurn}
     />
   ) : null;
   const content = (
-    <StreamItemWrapper gapBelow={input.layoutItem.gapBelow} turnIndent={input.turnIndent}>
+    <StreamItemWrapper
+      gapBelow={input.layoutItem.gapBelow}
+      turnIndent={input.turnIndent}
+      isActiveSearchResult={input.isActiveSearchResult}
+    >
       {input.content}
     </StreamItemWrapper>
   );
@@ -242,6 +272,7 @@ function renderListEmptyComponent(input: {
 
 export interface AgentStreamViewHandle {
   scrollToBottom(reason?: BottomAnchorLocalRequest["reason"]): void;
+  scrollToItem(itemId: string): void;
   prepareForViewportChange(): void;
 }
 
@@ -266,7 +297,9 @@ export interface AgentStreamViewProps {
   bottomOverlayControlClearance?: number;
   toast?: ToastApi | null;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenUrlInBrowserTab?: (url: string) => void;
   readOnly?: boolean;
+  activeSearchResultId?: string | null;
   historyPagination?: {
     hasOlder: boolean;
     isLoadingOlder: boolean;
@@ -299,8 +332,183 @@ function useRetainedValue<T>(value: T, active: boolean): T {
 const EMPTY_PENDING_MESSAGE_SUBMISSIONS: readonly PendingMessageSubmission[] = [];
 const GROUPED_TOOL_CALL_DETAIL_MAX_HEIGHT = 200;
 
-function resolveBottomOverlayControlOffset(clearance: number | undefined): number {
-  return Math.max(16, clearance ?? 0);
+function buildChatHistoryAttachment(input: {
+  draftId: string;
+  serverId: string;
+  agentId: string;
+  payload: Awaited<ReturnType<DaemonClient["buildAgentForkContext"]>>;
+  missingAttachmentMessage: string;
+}): WorkspaceComposerAttachment {
+  if (!input.payload.attachment) {
+    throw new Error(input.missingAttachmentMessage);
+  }
+  return {
+    kind: "chat_history",
+    id: `chat_history:${input.draftId}`,
+    attachment: input.payload.attachment,
+    source: {
+      serverId: input.serverId,
+      agentId: input.agentId,
+      boundaryMessageId: input.payload.boundaryMessageId,
+      boundaryCursor: input.payload.boundaryCursor,
+      itemCount: input.payload.itemCount,
+    },
+  };
+}
+
+function buildForkDraftSetup(agent: AgentScreenAgent): WorkspaceDraftTabSetup | undefined {
+  if (!agent.provider) {
+    return undefined;
+  }
+
+  const featureValues: Record<string, unknown> = {};
+  for (const feature of agent.features ?? []) {
+    featureValues[feature.id] = feature.value;
+  }
+
+  return {
+    provider: agent.provider,
+    cwd: agent.cwd,
+    modeId: agent.currentModeId ?? agent.runtimeInfo?.modeId ?? null,
+    model: agent.model ?? agent.runtimeInfo?.model ?? null,
+    thinkingOptionId: agent.thinkingOptionId ?? agent.runtimeInfo?.thinkingOptionId ?? null,
+    featureValues,
+  };
+}
+
+function buildForkDraftTabTarget(
+  setup: WorkspaceDraftTabSetup | undefined,
+  draftId: string,
+): WorkspaceTabTarget {
+  return setup ? { kind: "draft", draftId, setup } : { kind: "draft", draftId };
+}
+
+// oxlint-disable-next-line complexity -- fork strategy matrix (native/context × tab/workspace)
+async function runAssistantTurnFork(input: {
+  target: "tab" | "workspace" | "native-tab";
+  boundary: {
+    boundaryCursor?: { epoch: string; seq: number };
+    boundaryMessageId?: string;
+  };
+  client: DaemonClient;
+  agentId: string;
+  resolvedServerId: string;
+  context: AgentScreenAgent;
+  supportsNativeFork: boolean;
+  supportsAgentForkContext: boolean;
+  router: ReturnType<typeof useRouter>;
+  toast: ToastApi | null | undefined;
+  t: ReturnType<typeof useTranslation>["t"];
+}): Promise<void> {
+  const {
+    target,
+    boundary,
+    client,
+    agentId,
+    resolvedServerId,
+    context,
+    supportsNativeFork,
+    supportsAgentForkContext,
+    router,
+    toast,
+    t,
+  } = input;
+
+  try {
+    // Experimental: Claude SDK native fork only when the user explicitly picks it.
+    // Default "Fork in a new tab" keeps the reliable chat-history draft path.
+    if (resolveAssistantForkStrategy(target) === "native") {
+      if (!supportsNativeFork) {
+        toast?.error(t("message.actions.forkUnavailable"));
+        return;
+      }
+      const workspaceId = context.workspaceId;
+      if (!workspaceId) {
+        throw new Error(t("message.actions.forkMissingWorkspace"));
+      }
+      const payload = await client.nativeForkAgent(agentId, {
+        ...boundary,
+        target: "tab",
+      });
+      if (!payload.accepted || payload.error || !payload.agentId) {
+        throw new Error(payload.error || t("message.actions.forkFailed"));
+      }
+      navigateToAgent({
+        serverId: resolvedServerId,
+        agentId: payload.agentId,
+      });
+      return;
+    }
+
+    if (!supportsAgentForkContext) {
+      toast?.error(t("message.actions.forkUnavailable"));
+      return;
+    }
+
+    const draftSetup = buildForkDraftSetup(context);
+    const prepareForkDraft = async () => {
+      const draftId = generateDraftId();
+      const payload = await client.buildAgentForkContext(agentId, boundary);
+      const attachment = buildChatHistoryAttachment({
+        draftId,
+        serverId: resolvedServerId,
+        agentId,
+        payload,
+        missingAttachmentMessage: t("message.actions.forkFailed"),
+      });
+      useWorkspaceAttachmentsStore.getState().setWorkspaceAttachments({
+        scopeKey: buildDraftWorkspaceAttachmentScopeKey(draftId),
+        attachments: [attachment],
+      });
+      return draftId;
+    };
+
+    if (target === "tab") {
+      const workspaceId = context.workspaceId;
+      if (!workspaceId) {
+        throw new Error(t("message.actions.forkMissingWorkspace"));
+      }
+      const draftId = await prepareForkDraft();
+      navigateToWorkspace({
+        serverId: resolvedServerId,
+        workspaceId,
+        target: buildForkDraftTabTarget(draftSetup, draftId),
+      });
+      return;
+    }
+
+    const draftId = await prepareForkDraft();
+    const sourceDirectory =
+      context.projectPlacement?.checkout?.cwd?.trim() || context.cwd.trim() || undefined;
+    if (draftSetup) {
+      useWorkspaceDraftSubmissionStore.getState().setDraftSetup({
+        draftId,
+        setup: draftSetup,
+        sourceDirectory,
+      });
+    }
+    router.push(
+      buildNewWorkspaceRoute({
+        serverId: resolvedServerId,
+        sourceDirectory,
+        displayName: context.projectPlacement?.projectName,
+        projectId: context.projectPlacement?.projectKey,
+        draftId,
+      }),
+    );
+  } catch (error) {
+    toast?.error(toErrorMessage(error) || t("message.actions.forkFailed"));
+  }
+}
+
+function resolveSupportsNativeFork(input: {
+  readOnly: boolean;
+  agentNativeForkFeature: boolean;
+  supportsNativeForkCapability: boolean | undefined;
+}): boolean {
+  return (
+    !input.readOnly && input.agentNativeForkFeature && input.supportsNativeForkCapability === true
+  );
 }
 
 // Keep entry/exit animations off on Android due to RN dispatchDraw crashes
@@ -345,6 +553,7 @@ function ScrollToBottomButton({
 }
 
 const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamViewProps>(
+  // oxlint-disable-next-line complexity -- stream view orchestration surface
   function AgentStreamView(
     {
       agentId,
@@ -364,12 +573,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       bottomOverlayControlClearance,
       toast,
       onOpenWorkspaceFile,
+      onOpenUrlInBrowserTab,
       readOnly = false,
+      activeSearchResultId = null,
       historyPagination,
     },
     ref,
   ) {
     const { t } = useTranslation();
+    const router = useRouter();
     const autoExpandReasoning = useSettings((settings) => settings.autoExpandReasoning);
     const chatDisplay = useSettings((settings) => settings.chatDisplay);
     const contentMaxWidth = useSettings(resolveContentMaxWidth);
@@ -399,13 +611,23 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     // Get serverId (fallback to agent's serverId if not provided)
     const resolvedServerId = serverId ?? context.serverId ?? "";
     const transformTimelineItem = useInstalledTimelineTransform(resolvedServerId);
+    const hasWorkspaceBrowser = useWorkspaceBrowserAvailability(resolvedServerId);
 
+    const vscodeProxyUri = useSessionStore((state) =>
+      resolvedServerId
+        ? state.sessions[resolvedServerId]?.serverInfo?.urlOpeners?.vscodeProxyUri
+        : undefined,
+    );
     const client = useSessionStore((state) => state.sessions[resolvedServerId]?.client ?? null);
     const sessionStreamHead = useSessionStore((state) =>
       state.sessions[resolvedServerId]?.agentStreamHead?.get(agentId),
     );
     const streamHead = providedStreamHead ?? sessionStreamHead;
-    const forkAgent = useForkAgent({ serverId: resolvedServerId, toast, readOnly });
+    const supportsAgentForkContext = useSessionStore(
+      (state) =>
+        !readOnly &&
+        state.sessions[resolvedServerId]?.serverInfo?.features?.agentForkContext === true,
+    );
     const supportsAgentForkContextCursor = useSessionStore(
       (state) =>
         state.sessions[resolvedServerId]?.serverInfo?.features?.agentForkContextCursor === true,
@@ -420,8 +642,30 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const isTimelineDetached = useSessionStore(
       (state) => state.sessions[resolvedServerId]?.agentTimelineHasNewer.get(agentId) === true,
     );
+    const supportsAgentNativeForkFeature = useHostFeature(resolvedServerId, "agentNativeFork");
+    const supportsNativeFork = resolveSupportsNativeFork({
+      readOnly,
+      agentNativeForkFeature: supportsAgentNativeForkFeature,
+      supportsNativeForkCapability: context.capabilities?.supportsNativeFork,
+    });
 
     const workspaceRoot = context.cwd?.trim() || "";
+    const handleLocalhostUrlPress = useStableEvent((url: string) => {
+      if (!isLoopbackHttpUrl(url)) {
+        return false;
+      }
+      if (hasWorkspaceBrowser && onOpenUrlInBrowserTab) {
+        onOpenUrlInBrowserTab(url);
+        return true;
+      }
+
+      const rewritten = rewriteWithVscodeProxyUri({ url, vscodeProxyUri });
+      if (!rewritten) {
+        return false;
+      }
+      void openExternalUrl(rewritten);
+      return true;
+    });
     const { revealDirectory } = useFileExplorerActions({
       serverId: resolvedServerId,
       workspaceId: context.workspaceId,
@@ -500,12 +744,22 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
     const handleForkAssistantTurn: AssistantTurnForkHandler = useStableEvent(
       async ({ target, boundary }) => {
-        await forkAgent({
-          agentId,
-          agent: context,
-          workspaceId: context.workspaceId,
+        if (!client) {
+          toast?.error(t("workspace.terminal.hostDisconnected"));
+          return;
+        }
+        await runAssistantTurnFork({
           target,
           boundary,
+          client,
+          agentId,
+          resolvedServerId,
+          context,
+          supportsNativeFork,
+          supportsAgentForkContext,
+          router,
+          toast,
+          t,
         });
       },
     );
@@ -515,11 +769,22 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     // fork carries everything up to now, including the response still streaming
     // in front of the user.
     const handleForkInFlightTurn: InFlightTurnForkHandler = useStableEvent(async (target) => {
-      await forkAgent({
-        agentId,
-        agent: context,
-        workspaceId: context.workspaceId,
+      if (!client) {
+        toast?.error(t("workspace.terminal.hostDisconnected"));
+        return;
+      }
+      await runAssistantTurnFork({
         target,
+        boundary: {},
+        client,
+        agentId,
+        resolvedServerId,
+        context,
+        supportsNativeFork,
+        supportsAgentForkContext,
+        router,
+        toast,
+        t,
       });
     });
 
@@ -643,6 +908,9 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       () => ({
         scrollToBottom(reason = "jump-to-bottom") {
           viewportRef.current?.scrollToBottom(reason);
+        },
+        scrollToItem(itemId: string) {
+          viewportRef.current?.scrollToItem(itemId);
         },
         prepareForViewportChange() {
           viewportRef.current?.prepareForViewportChange();
@@ -770,6 +1038,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             workspaceId={context.workspaceId}
             workspaceRoot={workspaceRoot}
             onOpenWorkspaceFile={handleInlinePathPress}
+            onOpenLocalhostUrl={handleLocalhostUrlPress}
             toast={toast}
           >
             <ChatFindExpansion messageId={getStreamItemMessageId(item)}>
@@ -794,6 +1063,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         agentId,
         client,
         context.workspaceId,
+        handleLocalhostUrlPress,
         handleInlinePathPress,
         resolvedServerId,
         toast,
@@ -1014,16 +1284,20 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           turnIndent: getTurnIndent(layoutItem),
           strategy: streamRenderStrategy,
           supportsTimelineCursor: supportsAgentForkContextCursor,
+          supportsNativeFork,
           onForkAssistantTurn: readOnly ? undefined : handleForkAssistantTurn,
+          isActiveSearchResult: layoutItem.item.id === activeSearchResultId,
         });
       },
       [
         getTurnIndent,
         handleForkAssistantTurn,
+        activeSearchResultId,
         readOnly,
         renderStreamItemContent,
         streamRenderStrategy,
         supportsAgentForkContextCursor,
+        supportsNativeFork,
       ],
     );
 
@@ -1037,8 +1311,9 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         renderPendingPermissionsNode({
           pendingPermissions: pendingPermissionItems,
           client,
+          readOnly,
         }),
-      [client, pendingPermissionItems],
+      [client, pendingPermissionItems, readOnly],
     );
     const turnFooterNode = useMemo(
       () =>
@@ -1049,6 +1324,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             host={bottomTurnFooterHost}
             strategy={streamRenderStrategy}
             supportsTimelineCursor={supportsAgentForkContextCursor}
+            supportsNativeFork={supportsNativeFork}
             onForkAssistantTurn={readOnly ? undefined : handleForkAssistantTurn}
             onForkInFlightTurn={readOnly ? undefined : handleForkInFlightTurn}
           />
@@ -1062,6 +1338,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         bottomTurnFooterHost,
         streamRenderStrategy,
         supportsAgentForkContextCursor,
+        supportsNativeFork,
       ],
     );
     const renderModel = useMemo<AgentStreamRenderModel>(() => {
@@ -1370,10 +1647,6 @@ function agentStreamViewPropsEqual(
   if (left.streamItems !== right.streamItems) reasons.push("streamItems");
   if (left.streamHead !== right.streamHead) reasons.push("streamHead");
   if (left.pendingPermissions !== right.pendingPermissions) reasons.push("pendingPermissions");
-  if (left.pendingMessageSubmissions !== right.pendingMessageSubmissions) {
-    reasons.push("pendingMessageSubmissions");
-  }
-  if (left.turnPresentation !== right.turnPresentation) reasons.push("turnPresentation");
   if (
     !bottomAnchorRouteRequestsEqual(left.routeBottomAnchorRequest, right.routeBottomAnchorRequest)
   ) {
@@ -1400,6 +1673,8 @@ function agentStreamViewPropsEqual(
   if (left.toast !== right.toast) reasons.push("toast");
   if (left.onOpenWorkspaceFile !== right.onOpenWorkspaceFile) reasons.push("onOpenWorkspaceFile");
   if (left.readOnly !== right.readOnly) reasons.push("readOnly");
+  if (left.activeSearchResultId !== right.activeSearchResultId)
+    reasons.push("activeSearchResultId");
   if (!historyPaginationPropsEqual(left.historyPagination, right.historyPagination)) {
     reasons.push("historyPagination");
   }
@@ -1516,13 +1791,7 @@ function PermissionActionButton({
     : permissionStyles.optionText;
   const colorMapping = isPrimary ? primaryColorMapping : mutedColorMapping;
   return (
-    <Pressable
-      accessibilityRole="button"
-      testID={testID}
-      style={pressableStyle}
-      onPress={handlePress}
-      disabled={isResponding}
-    >
+    <Pressable testID={testID} style={pressableStyle} onPress={handlePress} disabled={isResponding}>
       {isRespondingAction ? (
         <ThemedLoadingSpinner size="small" uniProps={colorMapping} />
       ) : (
@@ -1538,9 +1807,11 @@ function PermissionActionButton({
 function PermissionRequestCard({
   permission,
   client,
+  readOnly = false,
 }: {
   permission: PendingPermission;
   client: DaemonClient | null;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const isMobile = useIsCompactFormFactor();
@@ -1686,6 +1957,16 @@ function PermissionRequestCard({
     );
   }
 
+  if (readOnly) {
+    return (
+      <View style={permissionStyles.container}>
+        <Text style={permissionStyles.title}>{title}</Text>
+        {description ? <Text style={permissionStyles.description}>{description}</Text> : null}
+        <Text style={permissionStyles.question}>{t("interactionLock.lockedToast")}</Text>
+      </View>
+    );
+  }
+
   const footer = (
     <>
       <Text testID="permission-request-question" style={permissionStyles.question}>
@@ -1790,6 +2071,10 @@ const stylesheet = StyleSheet.create((theme) => ({
     alignSelf: "center",
     paddingHorizontal: theme.spacing[2],
   },
+  activeSearchResult: {
+    backgroundColor: theme.colors.surface2,
+    borderRadius: theme.borderRadius.md,
+  },
   emptyState: {
     flex: 1,
     alignItems: "center",
@@ -1875,7 +2160,6 @@ const permissionStyles = StyleSheet.create((theme) => ({
   },
   optionsContainerDesktop: {
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "flex-start",
     alignItems: "center",
     width: "100%",
@@ -1913,36 +2197,44 @@ const permissionStyles = StyleSheet.create((theme) => ({
 interface StreamItemWrapperProps {
   gapBelow: number;
   turnIndent: TurnIndent;
+  isActiveSearchResult: boolean;
   children: ReactNode;
 }
 
-function StreamItemWrapper({ gapBelow, turnIndent, children }: StreamItemWrapperProps) {
+function StreamItemWrapper({
+  gapBelow,
+  turnIndent,
+  isActiveSearchResult,
+  children,
+}: StreamItemWrapperProps) {
   const wrapperStyle = useMemo(
     () => [
       stylesheet.streamItemWrapper,
+      isActiveSearchResult && stylesheet.activeSearchResult,
       { marginBottom: turnIndent === "nested" || turnIndent === "openedHost" ? 0 : gapBelow },
     ],
-    [gapBelow, turnIndent],
+    [gapBelow, turnIndent, isActiveSearchResult],
   );
   const gapStyle = useMemo(() => ({ paddingBottom: gapBelow }), [gapBelow]);
+  const testID = isActiveSearchResult ? "chat-search-result-active" : undefined;
   switch (turnIndent) {
     case "none":
     case "openedHost":
       return (
-        <View style={wrapperStyle}>
+        <View style={wrapperStyle} testID={testID}>
           {children}
           {turnIndent === "openedHost" ? <IndentRail style={gapStyle} /> : null}
         </View>
       );
     case "nested":
       return (
-        <View style={wrapperStyle}>
+        <View style={wrapperStyle} testID={testID}>
           <IndentRail style={gapStyle}>{children}</IndentRail>
         </View>
       );
     case "lastNested":
       return (
-        <View style={wrapperStyle}>
+        <View style={wrapperStyle} testID={testID}>
           <IndentRail>{children}</IndentRail>
         </View>
       );

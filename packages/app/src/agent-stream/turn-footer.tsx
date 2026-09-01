@@ -52,6 +52,7 @@ export const TurnFooter = memo(function TurnFooter({
   host,
   strategy,
   supportsTimelineCursor,
+  supportsNativeFork = false,
   onForkAssistantTurn,
   onForkInFlightTurn,
 }: {
@@ -60,6 +61,7 @@ export const TurnFooter = memo(function TurnFooter({
   host: TurnFooterHost | null;
   strategy: TurnContentStrategy;
   supportsTimelineCursor: boolean;
+  supportsNativeFork?: boolean;
   onForkAssistantTurn?: AssistantTurnForkHandler;
   onForkInFlightTurn?: InFlightTurnForkHandler;
 }) {
@@ -84,6 +86,7 @@ export const TurnFooter = memo(function TurnFooter({
       startIndex={host.startIndex}
       turnMetrics={host.turnMetrics}
       supportsTimelineCursor={supportsTimelineCursor}
+      supportsNativeFork={supportsNativeFork}
       onForkAssistantTurn={onForkAssistantTurn}
     />
   );
@@ -96,6 +99,7 @@ export const CompletedTurnFooterRow = memo(function CompletedTurnFooterRow({
   startIndex,
   turnMetrics,
   supportsTimelineCursor,
+  supportsNativeFork = false,
   onForkAssistantTurn,
 }: {
   strategy: TurnContentStrategy;
@@ -104,6 +108,7 @@ export const CompletedTurnFooterRow = memo(function CompletedTurnFooterRow({
   startIndex: number;
   turnMetrics?: AgentMetric[];
   supportsTimelineCursor: boolean;
+  supportsNativeFork?: boolean;
   onForkAssistantTurn?: AssistantTurnForkHandler;
 }) {
   return (
@@ -115,6 +120,7 @@ export const CompletedTurnFooterRow = memo(function CompletedTurnFooterRow({
         startIndex={startIndex}
         turnMetrics={turnMetrics}
         supportsTimelineCursor={supportsTimelineCursor}
+        supportsNativeFork={supportsNativeFork}
         onForkAssistantTurn={onForkAssistantTurn}
       />
     </TurnFooterRow>
@@ -172,6 +178,7 @@ function CompletedTurnFooter({
   startIndex,
   turnMetrics,
   supportsTimelineCursor,
+  supportsNativeFork = false,
   onForkAssistantTurn,
 }: {
   strategy: TurnContentStrategy;
@@ -180,6 +187,7 @@ function CompletedTurnFooter({
   startIndex: number;
   turnMetrics?: AgentMetric[];
   supportsTimelineCursor: boolean;
+  supportsNativeFork?: boolean;
   onForkAssistantTurn?: AssistantTurnForkHandler;
 }) {
   const getContent = useCallback(
@@ -213,6 +221,7 @@ function CompletedTurnFooter({
         durationMs={timing?.durationMs}
         onFork={boundary && onForkAssistantTurn ? handleFork : undefined}
         metrics={turnMetrics}
+        showNativeForkOption={supportsNativeFork}
       />
     </View>
   );

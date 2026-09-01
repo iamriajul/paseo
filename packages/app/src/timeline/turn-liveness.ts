@@ -72,6 +72,13 @@ export interface UnsettledTurn {
   startedAt: Date | null;
 }
 
+export const TURN_PRESENTATION_IDLE: TurnPresentation = {
+  isActive: false,
+  isCancelling: false,
+  startedAt: null,
+  turnId: null,
+};
+
 export function resolveTurnPresentation(
   liveness: TurnLiveness,
   hasActiveSubmission: boolean,
@@ -116,6 +123,13 @@ export function resolveTimelineTurnPresentation(
     startedAt: unsettledTurn.startedAt,
     turnId: unsettledTurn.turnId,
   };
+}
+
+export function resolveVisibleTurnPresentation(
+  presentation: TurnPresentation,
+  hostIsLive: boolean,
+): TurnPresentation {
+  return hostIsLive ? presentation : TURN_PRESENTATION_IDLE;
 }
 
 function closeTurn(

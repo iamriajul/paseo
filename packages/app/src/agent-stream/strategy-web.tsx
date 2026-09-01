@@ -1602,6 +1602,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
         disclosurePendingRef.current = true;
         apply();
       },
+      scrollToItem: scrollToMessage,
       scrollToMessage,
     };
     viewportRef.current = handle;

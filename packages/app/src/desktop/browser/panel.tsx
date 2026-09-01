@@ -42,9 +42,9 @@ function useBrowserPanelDescriptor(target: {
 }
 
 function BrowserPanel() {
-  const { workspace, target } = usePaneContext();
+  const { workspace, target, openUrlInBrowserTab } = usePaneContext();
   const { serverId, workspaceId } = workspace;
-  const { focusPane, isInteractive } = usePaneFocus();
+  const { focusPane, isInteractive, isWorkspaceFocused } = usePaneFocus();
   const cwd = useWorkspaceDirectory(serverId, workspaceId);
   invariant(target.kind === "browser", "BrowserPanel requires browser target");
   return (
@@ -54,7 +54,9 @@ function BrowserPanel() {
       workspaceId={workspaceId}
       cwd={cwd}
       isInteractive={isInteractive}
+      isWorkspaceFocused={isWorkspaceFocused}
       onFocusPane={focusPane}
+      onOpenUrlInBrowserTab={openUrlInBrowserTab}
     />
   );
 }

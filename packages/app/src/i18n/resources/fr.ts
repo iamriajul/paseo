@@ -722,6 +722,8 @@ export const fr: TranslationResources = {
         saveFailed: "Impossible d'enregistrer le profil. Réessayez.",
         attachFailed: "Impossible d'ouvrir cet onglet dans son profil de navigateur.",
       },
+      iframeNotice:
+        "Cette page s'exécute dans une iframe : certains sites refusent de se charger et les outils de développement ne sont pas disponibles. Utilisez l'application de bureau pour un navigateur complet.",
       controls: {
         back: "Retour",
         forward: "Suivant",

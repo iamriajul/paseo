@@ -715,6 +715,8 @@ export const en = {
         saveFailed: "Unable to save profile",
         attachFailed: "Unable to open browser profile",
       },
+      iframeNotice:
+        "This page is running inside an iframe, so some sites refuse to load and devtools aren't available. Use the desktop app for a full browser.",
       controls: {
         back: "Back",
         forward: "Forward",

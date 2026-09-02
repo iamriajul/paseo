@@ -722,6 +722,8 @@ export const ja: TranslationResources = {
         saveFailed: "プロファイルを保存できませんでした。もう一度お試しください。",
         attachFailed: "このタブを該当のブラウザープロファイルで開けませんでした。",
       },
+      iframeNotice:
+        "このページは iframe 内で動作しているため、読み込みを拒否するサイトがあり、開発ツールも利用できません。完全なブラウザを使うにはデスクトップアプリを開いてください。",
       controls: {
         back: "戻る",
         forward: "進む",

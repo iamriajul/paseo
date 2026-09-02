@@ -716,6 +716,8 @@ export const zhCN: TranslationResources = {
         saveFailed: "无法保存配置文件，请重试。",
         attachFailed: "无法在其浏览器配置文件中打开此标签页。",
       },
+      iframeNotice:
+        "此页面运行在 iframe 中，因此部分网站会拒绝加载，开发者工具也不可用。如需完整的浏览器，请使用桌面应用。",
       controls: {
         back: "后退",
         forward: "前进",

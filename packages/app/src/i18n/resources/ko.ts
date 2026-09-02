@@ -717,6 +717,8 @@ export const ko: TranslationResources = {
         saveFailed: "프로필을 저장하지 못했습니다. 다시 시도하세요.",
         attachFailed: "이 탭을 해당 브라우저 프로필로 열지 못했습니다.",
       },
+      iframeNotice:
+        "이 페이지는 iframe 안에서 실행되므로 일부 사이트는 로드되지 않고 개발자 도구도 사용할 수 없습니다. 전체 브라우저 기능은 데스크톱 앱에서 사용하세요.",
       controls: {
         back: "뒤로",
         forward: "앞으로",

@@ -722,6 +722,8 @@ export const es: TranslationResources = {
         saveFailed: "No se pudo guardar el perfil. Inténtalo de nuevo.",
         attachFailed: "No se pudo abrir esta pestaña en su perfil del navegador.",
       },
+      iframeNotice:
+        "Esta página se ejecuta dentro de un iframe, por lo que algunos sitios se niegan a cargarse y las herramientas de desarrollo no están disponibles. Use la aplicación de escritorio para un navegador completo.",
       controls: {
         back: "Atrás",
         forward: "Adelante",

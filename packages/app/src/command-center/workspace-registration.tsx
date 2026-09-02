@@ -28,6 +28,7 @@ import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import X from "lucide-react-native/icons/x";
 import { getIsElectron } from "@/constants/platform";
 import { supportsDesktopPaneSplits, useIsCompactFormFactor } from "@/constants/layout";
+import { useWorkspaceBrowserAvailability } from "@/desktop/browser/workspace-browser-availability";
 import { GIT_ACTION_ICONS } from "@/git/action-icons";
 import { useGitActionRunner, useGitActions } from "@/git/use-actions";
 import { useWorkspaceClipboardActions } from "@/hooks/use-workspace-clipboard-actions";
@@ -221,13 +222,18 @@ export function useWorkspaceCommandCenterActions(): void {
     fields?.setupStatus ?? null,
     supportsSetupObservation,
   );
+  const resolvedServerId = serverId ?? "";
   const { gitActions, isGit, archiveWorkspace } = useGitActions({
-    serverId: serverId ?? "",
+    serverId: resolvedServerId,
     workspaceId,
     cwd: cwd ?? "",
     icons: GIT_ACTION_ICONS,
   });
   const runGitAction = useGitActionRunner();
+  // Same resolver the workspace screen and the tab-bar launcher use. Hard-coding
+  // Electron here left the command centre with no Browser entry on hosts whose
+  // tab menu offers one.
+  const hasWorkspaceBrowser = useWorkspaceBrowserAvailability(resolvedServerId);
   const clipboard = useWorkspaceClipboardActions();
 
   const copyPath = useCallback(() => {
@@ -315,7 +321,7 @@ export function useWorkspaceCommandCenterActions(): void {
         shortcutKeys,
         capabilities: {
           canSplitPanes: supportsDesktopPaneSplits() && !isCompact,
-          canOpenBrowserTabs: getIsElectron(),
+          canOpenBrowserTabs: hasWorkspaceBrowser,
           isGit,
           canPin,
           canShowSetup,
@@ -347,6 +353,7 @@ export function useWorkspaceCommandCenterActions(): void {
       currentBranch,
       focusedTabs.length,
       gitActions,
+      hasWorkspaceBrowser,
       isCompact,
       isGit,
       isPinned,

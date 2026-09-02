@@ -721,6 +721,8 @@ export const ptBR: TranslationResources = {
         saveFailed: "Não foi possível salvar o perfil. Tente novamente.",
         attachFailed: "Não foi possível abrir esta aba no seu perfil do navegador.",
       },
+      iframeNotice:
+        "Esta página é executada dentro de um iframe, então alguns sites se recusam a carregar e as ferramentas de desenvolvedor não estão disponíveis. Use o aplicativo de desktop para um navegador completo.",
       controls: {
         back: "Voltar",
         forward: "Avançar",

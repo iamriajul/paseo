@@ -810,7 +810,7 @@ jobs:
         run: npm run test:e2e --workspace=@getpaseo/app -- --shard=${{ env.PLAYWRIGHT_SHARD }}
         env:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
-          E2E_WORKERS: "3"
+          E2E_WORKERS: "1"
           E2E_WEB_DIST_DIR: packages/app/dist
           # File groups are weighted from 3-worker static-export shard wall-clock timings on CI.
           PWTEST_SHARD_WEIGHTS: "180:190:158:219:153:180:173:149"

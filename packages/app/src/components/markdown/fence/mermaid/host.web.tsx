@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, Text, View, type ViewStyle } from "react-native";
+import { Pressable, Text, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import Code from "lucide-react-native/icons/code";
 import Maximize2 from "lucide-react-native/icons/maximize-2";
 import Workflow from "lucide-react-native/icons/workflow";
@@ -16,7 +16,14 @@ import type { MarkdownFenceRendererProps } from "./types";
 import { MermaidFullscreenViewer } from "./fullscreen-viewer.web";
 import { MermaidIframeRuntime, type MermaidRenderedMessage } from "./iframe-runtime.web";
 import { useMermaidRenderModel } from "./use-render-model";
-import { getDiagramBoxStyle } from "./presentation";
+import {
+  getDiagramBoxLayoutStyle,
+  getDiagramBoxStyle,
+  getDiagramFit,
+  getMeasuringContentSize,
+  getRenderedContentSize,
+  MEASURING_BOX_HEIGHT,
+} from "./presentation";
 
 interface MermaidFenceHostImplProps extends MarkdownFenceRendererProps {
   colorScheme?: "light" | "dark";
@@ -36,8 +43,15 @@ function MermaidFenceHostImpl({
     colorScheme,
   });
   const [hasRuntimeContent, setHasRuntimeContent] = useState(false);
+  const [columnWidth, setColumnWidth] = useState<number | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  // The measuring overlay is `left: 0; right: 0` inside this host, so the host's own width is the
+  // width the runtime is laid out at — and the width mermaid has to fit the diagram to.
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const { width } = event.nativeEvent.layout;
+    if (width > 0) setColumnWidth((current) => (current === width ? current : width));
+  }, []);
   const showSourcePress = useCallback(() => setShowSource(true), []);
   const showDiagramPress = useCallback(() => setShowSource(false), []);
   const openFullscreen = useCallback(() => setIsFullscreen(true), []);
@@ -78,13 +92,20 @@ function MermaidFenceHostImpl({
     () => [
       getDiagramBoxStyle(textStyle),
       containerStyle,
-      { height: Math.min(runtimeHeight, MAX_PREVIEW_HEIGHT), minHeight: MIN_DIAGRAM_BOX_HEIGHT },
+      {
+        ...getDiagramBoxLayoutStyle(textStyle, Math.min(runtimeHeight, MAX_PREVIEW_HEIGHT)),
+        minHeight: MIN_DIAGRAM_BOX_HEIGHT,
+      },
     ],
     [runtimeHeight, textStyle],
   );
+  const diagramFit = useMemo(() => getDiagramFit(textStyle), [textStyle]);
   const diagramSize = useMemo(
-    () => (visible ? { width: visible.width, height: visible.height } : MEASURING_SIZE),
-    [visible],
+    () =>
+      visible
+        ? getRenderedContentSize(textStyle, columnWidth, visible)
+        : getMeasuringContentSize(columnWidth),
+    [columnWidth, textStyle, visible],
   );
   const sourceVisible = !diagramVisible;
   // A visible diagram stands in for its fence, so copying the surrounding block takes
@@ -100,7 +121,7 @@ function MermaidFenceHostImpl({
   const viewportStyle = diagramVisible ? diagramStyle : measuringStyle;
 
   return (
-    <>
+    <View onLayout={handleLayout}>
       {sourceVisible ? (
         <View style={sourceContainerStyle}>
           {state.status === "failed" && state.errorMessage ? (
@@ -137,6 +158,7 @@ function MermaidFenceHostImpl({
           accessibilityLabel={t("message.diagram.diagram")}
           actions={actions}
           contentSize={diagramSize}
+          fit={diagramVisible ? diagramFit : undefined}
           style={viewportStyle}
           testID="mermaid-viewport"
           wheelActivation="modifier"
@@ -155,11 +177,10 @@ function MermaidFenceHostImpl({
           onClose={closeFullscreen}
         />
       ) : null}
-    </>
+    </View>
   );
 }
 
-const MEASURING_SIZE = { width: 240, height: 240 };
 /**
  * The toolbar overlays the top of the box (8px offset + 32px compact buttons) and the box clips
  * with `overflow: hidden`, so a shorter box leaves the buttons half-clipped and unclickable.
@@ -185,7 +206,7 @@ const measuringStyle: ViewStyle = {
   left: 0,
   right: 0,
   top: 0,
-  height: 240,
+  height: MEASURING_BOX_HEIGHT,
   opacity: 0,
   pointerEvents: "none",
 };

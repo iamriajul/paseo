@@ -613,7 +613,7 @@ jobs:
         run: npm run test:e2e --workspace=@getpaseo/app -- --shard=${{ env.PLAYWRIGHT_SHARD }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          E2E_WORKERS: "2"
+          E2E_WORKERS: "1"
           # File groups are weighted by observed reporter durations.
           # Share of the test list per shard, rebalanced from main and PR eight-shard
           # durations so the slowest and fastest shards meet.

@@ -347,10 +347,13 @@ export function prepareBrowserWebview(
   },
 ): void {
   const browser = getBrowserBridge(input.profileHost);
-  // The fork keeps one persistent partition per Browser when no explicit partition is given
-  // so its Electron proxy can route localhost to the correct remote host without affecting other tabs.
-  const targetPartition =
-    input.partition ?? `${browser.profilePartition ?? "persist:paseo-browser"}-${input.browserId}`;
+  // The fork keeps persistent partitions scoped to the workspace when no explicit partition
+  // is provided so localhost proxying and cookies are shared across tabs of that workspace.
+  const defaultPartition =
+    input.workspaceId.trim().length > 0
+      ? `${browser.profilePartition ?? "persist:paseo-browser"}-workspace-${input.workspaceId.trim()}`
+      : `${browser.profilePartition ?? "persist:paseo-browser"}-${input.browserId}`;
+  const targetPartition = input.partition ?? defaultPartition;
   webview.setAttribute(BROWSER_ID_ATTRIBUTE, input.browserId);
   webview.setAttribute("partition", targetPartition);
   webview.setAttribute("allowpopups", "true");

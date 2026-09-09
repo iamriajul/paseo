@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -7,6 +8,8 @@ import {
   PASEO_BROWSER_PROFILE_PARTITION,
   parseBrowserPartition,
 } from "./browser-partition.js";
+
+export { PASEO_BROWSER_PROFILE_PARTITION };
 
 export const BROWSER_PROFILE_COLORS = [
   "violet",
@@ -133,16 +136,37 @@ function isLegacyDirectory(name: string): boolean {
   );
 }
 
+export function getPaseoBrowserWorkspacePartition(workspaceId: string): string {
+  const trimmed = workspaceId.trim();
+  return trimmed.length > 0
+    ? `${PASEO_BROWSER_PROFILE_PARTITION}-workspace-${trimmed}`
+    : PASEO_BROWSER_PROFILE_PARTITION;
+}
+
 export function getPaseoBrowserProfileSession<S extends BrowserProfileSession>(
   sessions: {
     fromPartition(partition: string): S;
   },
-  browserId?: string,
+  target?: string | { workspaceId?: string | null; browserId?: string | null },
 ): S {
-  const partition = browserId
-    ? `${PASEO_BROWSER_PROFILE_PARTITION}-${browserId}`
-    : PASEO_BROWSER_PROFILE_PARTITION;
-  return sessions.fromPartition(partition);
+  if (!target) {
+    return sessions.fromPartition(PASEO_BROWSER_PROFILE_PARTITION);
+  }
+  if (typeof target === "string") {
+    if (target.startsWith("persist:")) {
+      return sessions.fromPartition(target);
+    }
+    return sessions.fromPartition(`${PASEO_BROWSER_PROFILE_PARTITION}-${target}`);
+  }
+  const workspaceId = target.workspaceId?.trim();
+  if (workspaceId && workspaceId.length > 0) {
+    return sessions.fromPartition(getPaseoBrowserWorkspacePartition(workspaceId));
+  }
+  const browserId = target.browserId?.trim();
+  if (browserId && browserId.length > 0) {
+    return sessions.fromPartition(`${PASEO_BROWSER_PROFILE_PARTITION}-${browserId}`);
+  }
+  return sessions.fromPartition(PASEO_BROWSER_PROFILE_PARTITION);
 }
 
 export function readLegacyPaseoBrowserIds(input: unknown): string[] {
@@ -194,6 +218,7 @@ export function getPaseoBrowserProfileSessions<S extends BrowserProfileSession>(
   directories: readonly string[],
   options: {
     hostPartitions?: readonly string[];
+    workspacePartitions?: readonly string[];
     liveSessions?: Iterable<S>;
     slug?: string;
   } = {},
@@ -225,6 +250,13 @@ export function getPaseoBrowserProfileSessions<S extends BrowserProfileSession>(
     const parsed = parseBrowserPartition(partition);
     if (parsed?.route === "host" && includes(parsed.profileSlug)) {
       partitions.add(partition);
+    }
+  }
+  if (includes(DEFAULT_BROWSER_PROFILE_SLUG)) {
+    for (const partition of options.workspacePartitions ?? []) {
+      if (partition && partition.trim().length > 0) {
+        partitions.add(partition.trim());
+      }
     }
   }
 
@@ -282,5 +314,23 @@ export async function clearPaseoBrowserProfile(input: ClearBrowserProfileInput):
     } catch (error) {
       input.logReloadError(guest.id, error);
     }
+  }
+}
+
+export function readPersistedPaseoBrowserPartitions(userDataDir: string): string[] {
+  if (!userDataDir) {
+    return [];
+  }
+  const partitionsDir = path.join(userDataDir, "Partitions");
+  try {
+    if (!fs.existsSync(partitionsDir)) {
+      return [];
+    }
+    const entries = fs.readdirSync(partitionsDir, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith("paseo-browser-"))
+      .map((entry) => `persist:${entry.name}`);
+  } catch {
+    return [];
   }
 }

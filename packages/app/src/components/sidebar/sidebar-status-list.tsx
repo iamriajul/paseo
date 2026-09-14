@@ -797,7 +797,8 @@ function StatusWorkspaceRowWithMenu({
 
   const archiveShortcutKeys = useShortcutKeys("paseo/workspace.archive");
   const { hasClearableAttention, canMarkUnread, clearAttention, markUnread } =
-    useWorkspaceReadState({      serverId: workspace.serverId,
+    useWorkspaceReadState({
+      serverId: workspace.serverId,
       workspaceId: workspace.workspaceId,
       statusBucket: workspace.statusBucket,
     });

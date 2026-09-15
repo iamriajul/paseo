@@ -59,11 +59,13 @@ import {
 } from "@/components/sidebar-resize-handle-layout";
 import { HostPicker } from "@/components/hosts/host-picker";
 import { SidebarDisplayPreferencesMenu } from "@/components/sidebar/display-preferences/menu";
+import { SidebarGroupModeControl } from "@/components/sidebar/sidebar-group-mode-control";
 import { SidebarSeparator } from "@/components/sidebar/sidebar-separator";
 import { SidebarToastRegion } from "@/components/sidebar/sidebar-toast-region";
 import { SidebarSelectionHost } from "@/sidebar-selection";
 import { SidebarNavRows, useVisibleSidebarNavItems } from "@/components/sidebar/sidebar-nav-rows";
 import { SidebarFooterIconHighlight } from "@/components/sidebar/sidebar-footer-icon-highlight";
+import { SidebarBacklogRow } from "@/components/sidebar/sidebar-backlog-row";
 import { SidebarHelpMenu } from "@/components/sidebar/sidebar-help-menu";
 import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-overflow-menu";
 import {
@@ -650,7 +652,12 @@ function MobileSidebar({
     >
       <View style={styles.sidebarContent} pointerEvents="auto">
         <WindowChromeSafeArea placement="below" />
-        <SidebarNavScroll closeGestureRef={closeGestureRef}>{navRows}</SidebarNavScroll>
+        <SidebarNavScroll closeGestureRef={closeGestureRef}>
+          {navRows}
+          <View style={styles.sidebarHeaderGroup}>
+            <SidebarBacklogRow onBeforeNavigate={closeSidebar} />
+          </View>
+        </SidebarNavScroll>
 
         <SidebarViewSlot dismiss={handleWorkspacePress}>
           <SidebarToastRegion active={active}>
@@ -905,8 +912,15 @@ function DesktopSidebar({
           {hasNavRows ? (
             <SidebarNavScroll closeGestureRef={closeGestureRef} windowContent>
               <SidebarNavRows style={styles.sidebarHeaderGroup} onBeforeNavigate={closeSidebar} />
+              <View style={styles.sidebarHeaderGroup}>
+                <SidebarBacklogRow onBeforeNavigate={closeSidebar} />
+              </View>
             </SidebarNavScroll>
-          ) : null}
+          ) : (
+            <View style={styles.sidebarHeaderGroup}>
+              <SidebarBacklogRow onBeforeNavigate={closeSidebar} />
+            </View>
+          )}
 
           <SidebarViewSlot dismiss={closeSidebar}>
             <SidebarToastRegion active={active}>

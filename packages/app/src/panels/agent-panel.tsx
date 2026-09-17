@@ -406,7 +406,7 @@ function surfaceShowsComposer(surface: ConversationSurface): boolean {
  * first prompt creates the agent and the tab retargets. The agent gates are idle for a draft.
  */
 export function AgentConversationPanel() {
-  const { serverId, workspaceId, target, openFileInWorkspace, tabId, host } = usePaneContext();
+  const { serverId, workspaceId, target, openFileInWorkspace, openUrlInBrowserTab, tabId, host } = usePaneContext();
   const { isInteractive } = usePaneFocus();
   const surface = useMemo<ConversationSurface>(
     () => ({ kind: "pane", id: tabId, host }),
@@ -426,6 +426,7 @@ export function AgentConversationPanel() {
         surface={surface}
         isPaneFocused={isInteractive}
         onOpenWorkspaceFile={openFileInWorkspace}
+        onOpenUrlInBrowserTab={openUrlInBrowserTab}
       />
     </RetainedChatContent>
   );
@@ -509,6 +510,7 @@ export function AgentPanelContent({
   surface,
   isPaneFocused,
   onOpenWorkspaceFile,
+  onOpenUrlInBrowserTab,
 }: {
   serverId: string;
   workspaceId: string;
@@ -516,6 +518,7 @@ export function AgentPanelContent({
   surface: ConversationSurface;
   isPaneFocused: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenUrlInBrowserTab?: (url: string) => boolean;
 }) {
   const { t } = useTranslation();
   const resolvedAgentId = resolveConversationAgentId(target);
@@ -573,6 +576,7 @@ export function AgentPanelContent({
       isConnected={runtimeIsConnected}
       isConnectionRefused={runtimeHelloRejection !== null}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
     />
   );
 }
@@ -587,6 +591,7 @@ function AgentPanelBody({
   isConnected,
   isConnectionRefused,
   onOpenWorkspaceFile,
+  onOpenUrlInBrowserTab,
 }: {
   serverId: string;
   workspaceId: string;
@@ -597,6 +602,7 @@ function AgentPanelBody({
   isConnected: boolean;
   isConnectionRefused: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenUrlInBrowserTab?: (url: string) => boolean;
 }) {
   const { t } = useTranslation();
   const agentId = resolveConversationAgentId(target);
@@ -730,6 +736,7 @@ function AgentPanelBody({
       isConnected={isConnected}
       isConnectionRefused={isConnectionRefused}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
     />
   );
 }
@@ -784,6 +791,7 @@ function ChatAgentContent({
   isConnected,
   isConnectionRefused,
   onOpenWorkspaceFile,
+  onOpenUrlInBrowserTab,
 }: {
   serverId: string;
   workspaceId: string;
@@ -794,6 +802,7 @@ function ChatAgentContent({
   isConnected: boolean;
   isConnectionRefused: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenUrlInBrowserTab?: (url: string) => boolean;
 }) {
   const { t } = useTranslation();
   const tabId = surface.id;
@@ -1162,6 +1171,7 @@ function ChatAgentContent({
       onAttentionInputFocus={attentionController.clearOnInputFocus}
       onAttentionPromptSend={attentionController.clearOnPromptSend}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
     />
   );
 }
@@ -1194,6 +1204,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   onAttentionInputFocus,
   onAttentionPromptSend,
   onOpenWorkspaceFile,
+  onOpenUrlInBrowserTab,
 }: {
   serverId: string;
   workspaceId: string;
@@ -1223,6 +1234,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   onAttentionInputFocus: () => void;
   onAttentionPromptSend: () => void;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenUrlInBrowserTab?: (url: string) => boolean;
 }) {
   const { t } = useTranslation();
   const showsComposer = draft !== null || surfaceShowsComposer(surface);
@@ -1382,6 +1394,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           onInitialHistoryVisibilityChange={handleInitialHistoryVisibilityChange}
           toast={toastApi}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
+          onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
           activeSearchResultId={chatSearch.activeSearchResultId}
         />
       </RenderProfile>
@@ -1624,6 +1637,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
   onInitialHistoryVisibilityChange,
   toast,
   onOpenWorkspaceFile,
+  onOpenUrlInBrowserTab,
   activeSearchResultId = null,
 }: {
   streamViewRef: React.RefObject<AgentStreamViewHandle | null>;
@@ -1640,6 +1654,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
   onInitialHistoryVisibilityChange?: (visible: boolean) => void;
   toast: ReturnType<typeof useToastHost>["api"];
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenUrlInBrowserTab?: (url: string) => boolean;
   activeSearchResultId?: string | null;
 }) {
   const isCompactFormFactor = useIsCompactFormFactor();
@@ -1737,6 +1752,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
       pendingMessageSubmissions={pendingMessageSubmissions}
       turnPresentation={turnPresentation}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
       activeSearchResultId={activeSearchResultId}
     />
   );

@@ -891,8 +891,7 @@ export function BrowserPane({
   const activePartition = proxyState.kind === "ready" ? proxyState.partition : null;
   const browserViewport = browser?.viewport ?? RESPONSIVE_BROWSER_VIEWPORT;
   const browserViewportRef = useRef(browserViewport);
-  const initialLoadAttemptsRef = useRef(0);
-  const mountedAtRef = useRef(0);
+  browserViewportRef.current = browserViewport;
   const isPresented = useRetainedPanelActive();
   const isPresentedRef = useRef(isPresented);
   isPresentedRef.current = isPresented;
@@ -1047,8 +1046,6 @@ export function BrowserPane({
       initialUrl: initialUnsafeNavigationMessage ? "about:blank" : currentUrl,
     });
     webviewRef.current = webview;
-    mountedAtRef.current = Date.now();
-    initialLoadAttemptsRef.current = 0;
     const onRegistered = () => {
       if (webview.dataset.registeredPartition && queuedNavigationUrlRef.current) {
         const queuedUrl = queuedNavigationUrlRef.current;
@@ -1103,35 +1100,12 @@ export function BrowserPane({
       syncNavigationState({ syncUrl: false });
     };
     const handleStopLoading = () => {
+      // TMP-DEBUG-PLUGIN-LINKS: remove before commit.
+      console.info(
+        `[tmplink] did-stop-loading ${browserId.slice(0, 8)} url=${(webview.getURL?.() ?? "").slice(0, 60)}`,
+      );
       updateBrowser(browserId, { isLoading: false });
       syncNavigationState();
-      // A guest that commits about:blank without ever navigating (src missed
-      // during guest init, aborted first commit) would sit blank forever: the
-      // one-shot initial load already ran. Force one navigation while blank,
-      // bounded so user navigations and real errors are never fought.
-      const liveUrl = webview.getURL?.()?.trim() ?? "";
-      const isBlank = liveUrl.length === 0 || liveUrl === "about:blank";
-      if (
-        isBlank &&
-        shouldLoadInitialUrl &&
-        webviewRef.current === webview &&
-        initialLoadAttemptsRef.current < 3 &&
-        Date.now() - mountedAtRef.current < 30_000
-      ) {
-        initialLoadAttemptsRef.current += 1;
-        void webview.loadURL?.(initialUrlRef.current).catch((error: unknown) => {
-          const message = getLoadUrlRejectionMessage(
-            error,
-            browserErrorLabelsRef.current.failedToLoad,
-          );
-          if (message) {
-            updateBrowserRef.current(browserIdRef.current, {
-              isLoading: false,
-              lastError: message,
-            });
-          }
-        });
-      }
     };
     const handleNavigate = (event: Event) => {
       if (

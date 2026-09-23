@@ -245,12 +245,25 @@ function registerWorkspaceBrowserThenLoad(input: {
       if (!input.shouldLoadInitialUrl || !input.isCurrentWebview()) {
         return undefined;
       }
-      void input.webview.loadURL?.(input.initialUrl).catch((error: unknown) => {
-        const message = getLoadUrlRejectionMessage(error, input.failedToLoadLabel());
-        if (message) {
-          input.onLoadError(message);
+      // loadURL on a detached webview never settles: the guest does not exist
+      // yet, so the promise hangs instead of navigating on attach. Wait for
+      // did-attach first; the src stays about:blank until the proxy is ready.
+      const loadInitialUrl = () => {
+        if (!input.shouldLoadInitialUrl || !input.isCurrentWebview()) {
+          return;
         }
-      });
+        void input.webview.loadURL?.(input.initialUrl).catch((error: unknown) => {
+          const message = getLoadUrlRejectionMessage(error, input.failedToLoadLabel());
+          if (message) {
+            input.onLoadError(message);
+          }
+        });
+      };
+      if (input.webview.isConnected) {
+        loadInitialUrl();
+      } else {
+        input.webview.addEventListener("did-attach", loadInitialUrl, { once: true });
+      }
       return undefined;
     })
     .catch(() => {

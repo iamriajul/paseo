@@ -1131,11 +1131,27 @@ function findContinuedAssistantIndex(
     : -1;
 }
 
-function resolveAssistantMessageText(current: string, incoming: string): string {
+function resolveAssistantMessageText(
+  current: string,
+  incoming: string,
+  source: StreamUpdateSource,
+): string {
+  if (incoming === current) {
+    return current;
+  }
+  if (source === "live") {
+    // Live provider events are deltas. A chunk that repeats the opening text
+    // (e.g. the closing "**" of a bold span) is new content and must be
+    // appended; only a strictly longer superstring replaces.
+    if (incoming.length > current.length && incoming.startsWith(current)) {
+      return incoming;
+    }
+    return `${current}${incoming}`;
+  }
   // Projected history items are snapshots of the merged message. A replica or live
   // prefix already on the row must be replaced, not concatenated, or a mermaid fence
   // becomes `Anno```mermaidflowchart` and never renders after reload.
-  if (incoming === current || current.startsWith(incoming)) {
+  if (current.startsWith(incoming)) {
     return current;
   }
   if (incoming.startsWith(current)) {
@@ -1182,7 +1198,7 @@ function appendAssistantMessage(
   if (previous?.kind === "assistant_message") {
     const updated: AssistantMessageItem = {
       ...previous,
-      text: resolveAssistantMessageText(previous.text, chunk),
+      text: resolveAssistantMessageText(previous.text, chunk, source),
       timestamp,
       ...advanceTimelinePosition(previous.timelineCursor, timelineCursor),
     };

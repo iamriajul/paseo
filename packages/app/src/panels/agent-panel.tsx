@@ -28,7 +28,6 @@ import invariant from "tiny-invariant";
 import { shallow, useShallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import { useAgentStreamTail } from "@/agent-stream/use-agent-stream-tail";
-import { useChatHistorySearch } from "@/agent-search/use-chat-history-search";
 import { AgentStreamView, type AgentStreamViewHandle } from "@/agent-stream/view";
 import { CHAT_COLUMN_RAIL_DATASET, ChatColumnRailSurface } from "@/chat-rail";
 import { ArchivedAgentCallout } from "@/components/archived-agent-callout";
@@ -1294,13 +1293,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   // With a composer the parent is a pill above it; without one, the box takes the composer's place.
   const parentPillAgentId = showsComposer ? parentAgentId : null;
   const hasForkTracks = useForkAgentTrackPresence({ serverId, agentId });
-  const chatSearch = useChatHistorySearch({
-    serverId,
-    agentId,
-    isPaneFocused,
-    streamViewRef,
-    toast: toastApi,
-  });
   const rawAgentInputDraft = useAgentInputDraft({
     draftKey: buildDraftStoreKey({
       serverId,
@@ -1431,7 +1423,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onOpenWorkspaceDirectory={onOpenWorkspaceDirectory}
           onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
-          activeSearchResultId={chatSearch.activeSearchResultId}
         />
       </RenderProfile>
       {showsTrack && !draft ? (
@@ -1452,7 +1443,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   // keyboard. A new agent's draft has no list to claim it.
   const dockContent = (
     <View style={styles.contentContainer} pointerEvents="box-none">
-      {chatSearch.bar}
       {streamContent}
 
       {showHistorySyncError ? (
@@ -1697,7 +1687,6 @@ const AgentStreamSection = memo(function AgentStreamSection({
   onOpenWorkspaceFile,
   onOpenWorkspaceDirectory,
   onOpenUrlInBrowserTab,
-  activeSearchResultId = null,
 }: {
   streamViewRef: React.RefObject<AgentStreamViewHandle | null>;
   serverId: string;
@@ -1716,7 +1705,6 @@ const AgentStreamSection = memo(function AgentStreamSection({
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
   onOpenWorkspaceDirectory?: (directoryPath: string) => void;
   onOpenUrlInBrowserTab?: (url: string) => boolean;
-  activeSearchResultId?: string | null;
 }) {
   const isCompactFormFactor = useIsCompactFormFactor();
   // The track bar's space is reserved whenever the bar is mounted, pills or not: pills come and go
@@ -1818,7 +1806,6 @@ const AgentStreamSection = memo(function AgentStreamSection({
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       onOpenWorkspaceDirectory={onOpenWorkspaceDirectory}
       onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
-      activeSearchResultId={activeSearchResultId}
     />
   );
 });

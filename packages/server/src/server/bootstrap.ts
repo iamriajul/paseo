@@ -209,6 +209,8 @@ import type {
   AgentProviderRuntimeSettingsMap,
   ProviderOverride,
 } from "./agent/provider-launch-config.js";
+import type { GatewayPersistedConfig } from "./agent/gateway/config.js";
+import { resolveGatewayConfig } from "./agent/gateway/config.js";
 import { type PersistedConfig } from "./persisted-config.js";
 import { createBrowserPreviewSubsystem } from "./browser-preview/index.js";
 import { parseBrowserPreviewTemplate } from "./browser-preview/url-template.js";
@@ -459,6 +461,7 @@ export interface PaseoDaemonConfig {
   idleRuntimeCleanup?: boolean;
   resumeOnStartup?: boolean;
   resumePrompt?: string;
+  agentGateway?: GatewayPersistedConfig;
   providerCatalogRefreshTimeoutMs?: number;
   metadataGeneration?: {
     providers?: Array<{
@@ -1186,6 +1189,7 @@ async function assemblePaseoDaemon({
       refreshTimeoutMs: config.providerCatalogRefreshTimeoutMs,
       runtimeSettings: config.agentProviderSettings,
       providerOverrides: config.providerOverrides,
+      gateway: resolveGatewayConfig(config.agentGateway),
       workspaceGitService,
       managedProcesses,
       isDev: config.isDev === true,

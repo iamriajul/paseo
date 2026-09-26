@@ -20,8 +20,8 @@ import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { buildSelectableProviderSelectorProviders } from "@/provider-selection/provider-selection";
 import { useHostFeature } from "@/runtime/host-features";
+import { MetadataCustomEndpointCard } from "./metadata-custom-endpoint-card";
 import { settingsStyles } from "@/styles/settings";
-
 const METADATA_GENERATION_DOCS_URL = "https://paseo.sh/docs/metadata-generation";
 type SelectionMode = "automatic" | "preferred";
 
@@ -329,6 +329,7 @@ export function MetadataGenerationPage({ serverId }: { serverId: string }) {
           />
         ) : null}
       </SettingsCard>
+      <MetadataCustomEndpointCard serverId={serverId} />
     </SettingsSection>
   );
 }

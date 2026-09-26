@@ -50,6 +50,7 @@ import {
 import { ProviderList } from "@/provider-settings";
 import { openProviderSettings } from "@/navigation/settings-navigation";
 import { HostUsageSection } from "@/usage";
+import { CliproxyapiUsageSection } from "@/gateway-quota/usage-section";
 import { MetadataGenerationPage } from "@/screens/settings/metadata-generation-page";
 import { useSessionStore } from "@/stores/session-store";
 import { settingsStyles } from "@/styles/settings";
@@ -65,7 +66,6 @@ import { HostAgentToolsRow } from "./agent-tools-row";
 import { RestartRecoveryRow } from "./restart-recovery-card";
 import { IdleRuntimeCleanupRow } from "./idle-runtime-cleanup-card";
 import { restartDaemonFromSettings, updateDaemonFromSettings } from "./daemon-lifecycle";
-import { MetadataCustomEndpointCard } from "./metadata-custom-endpoint-card";
 
 const ThemedRestart = withUnistyles(RotateCw);
 const ThemedUpdate = withUnistyles(ArrowUpToLine);
@@ -275,7 +275,6 @@ export function HostToolsPage({ serverId }: { serverId: string }) {
               <HostAgentToolsRow serverId={serverId} />
             </SettingsCard>
           </SettingsSection>
-          <MetadataCustomEndpointCard serverId={serverId} />
         </>
       ) : (
         <View style={[settingsStyles.card, styles.emptyCard]}>
@@ -377,6 +376,7 @@ export function HostUsagePage({ serverId }: { serverId: string }) {
   return (
     <View>
       <HostUsageSection serverId={serverId} />
+      <CliproxyapiUsageSection serverId={serverId} />
     </View>
   );
 }

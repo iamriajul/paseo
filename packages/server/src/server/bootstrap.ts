@@ -605,6 +605,7 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
     // COMPAT(legacyToolsConfig): added in v0.18.2, keep legacy field synced for older clients.
     browserTools: { enabled: tools.groups.browser },
     providers,
+    cliproxyapi: config.agentGateway,
     metadataGeneration: {
       ...createInitialMetadataGenerationConfig(config),
       customEndpoint: resolveInitialMetadataCustomEndpoint(config.metadataGeneration),

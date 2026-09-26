@@ -591,11 +591,11 @@ export class ProviderCatalogSession {
   }
 
   async handleGatewayQuotaGetRequest(
-    msg: Extract<SessionInboundMessage, { type: "gateway.quota.get.request" }>,
+    msg: Extract<SessionInboundMessage, { type: "cliproxyapi.quota.get.request" }>,
   ): Promise<void> {
     const unsupported = () =>
       this.host.emit({
-        type: "gateway.quota.get.response",
+        type: "cliproxyapi.quota.get.response",
         payload: {
           requestId: msg.requestId,
           supported: false,
@@ -605,7 +605,28 @@ export class ProviderCatalogSession {
       });
     try {
       const gateway = this.providerSnapshotManager.getGatewayConfig();
-      if (!gateway || !this.providerSnapshotManager.isGatewayRouted(msg.provider)) {
+      if (!gateway) {
+        unsupported();
+        return;
+      }
+      if (!msg.model) {
+        const quota = await getCachedGatewayQuota({
+          baseUrl: gateway.baseUrl,
+          token: gateway.apiKey,
+          model: "",
+        });
+        this.host.emit({
+          type: "cliproxyapi.quota.get.response",
+          payload: {
+            requestId: msg.requestId,
+            supported: quota.supported,
+            fetchedAt: new Date().toISOString(),
+            accounts: quota.accounts,
+          },
+        });
+        return;
+      }
+      if (!msg.provider || !this.providerSnapshotManager.isGatewayRouted(msg.provider)) {
         unsupported();
         return;
       }
@@ -620,7 +641,7 @@ export class ProviderCatalogSession {
         model: slug,
       });
       this.host.emit({
-        type: "gateway.quota.get.response",
+        type: "cliproxyapi.quota.get.response",
         payload: {
           requestId: msg.requestId,
           supported: quota.supported,
@@ -632,7 +653,7 @@ export class ProviderCatalogSession {
       const err = error instanceof Error ? error : new Error(String(error));
       this.logger.error(
         { err, provider: msg.provider, model: msg.model },
-        "Failed to fetch Gateway quota; hiding quota",
+        "Failed to fetch CLIProxyAPI quota; hiding quota",
       );
       unsupported();
     }

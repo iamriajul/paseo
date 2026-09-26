@@ -82,7 +82,11 @@ import {
   type ResolvedProviderLaunch,
 } from "../provider-launch-config.js";
 import { CODEX_USAGE_SOURCE_ID, readCodexRateLimitUsage } from "./codex/rate-limit-usage.js";
-import type { ResolvedGatewayConfig } from "../gateway/config.js";
+import {
+  GATEWAY_PROVIDER_ID,
+  gatewayBaseUrlsMatch,
+  type ResolvedGatewayConfig,
+} from "../gateway/config.js";
 import { fetchGatewayCodexModels, type GatewayCodexModelRow } from "../gateway/models.js";
 import {
   findExecutable,
@@ -364,6 +368,7 @@ interface CodexAppServerAgentDeps {
   };
   /** First-party Gateway routing (registry sets it only when it applies). */
   gateway?: ResolvedGatewayConfig;
+  cliproxyapiAdvertisedIds?: ReadonlySet<string> | null;
   customCodexConfig?: CodexCustomProviderConfig | null;
   voiceToolsEnabled?: boolean;
   // The CODEX_HOME the session's app-server runs with; prompts and skills are read from it.
@@ -3779,6 +3784,13 @@ function buildCodexCustomProviderConfig(
   // forbidden in Paseo ids, keeping these keys distinct from every legacy id
   // when both generations are listed together.
   const providerKey = `paseo:${customProvider.id}`;
+  // CLIProxyAPI keys ChatGPT-parity tools, including image generation, off this
+  // header. Without it the provider routes and silently drops those calls.
+  if (customProvider.id === GATEWAY_PROVIDER_ID) {
+    providerConfig.http_headers = {
+      "X-OpenAI-Actor-Authorization": "local-proxy",
+    };
+  }
   return {
     model_provider: providerKey,
     model_providers: {
@@ -3789,6 +3801,19 @@ function buildCodexCustomProviderConfig(
         : {}),
     },
   };
+}
+
+/** Native Codex models keep the local login unless CLIProxyAPI advertised the slug. */
+export function codexConfigForModel(
+  customConfig: Record<string, unknown>,
+  model: string | null | undefined,
+  advertisedIds: ReadonlySet<string> | null | undefined,
+): Record<string, unknown> {
+  if (customConfig.model_provider !== GATEWAY_PROVIDER_ID) return customConfig;
+  const modelId = model?.trim() ?? "";
+  if (modelId && advertisedIds?.has(modelId)) return customConfig;
+  const { model_provider: _modelProvider, ...rest } = customConfig;
+  return rest;
 }
 
 interface CodexSubAgentCallState {
@@ -6247,7 +6272,14 @@ export class CodexAppServerAgentSession implements AgentSession {
     const { service_tier: _tier, plan_mode: _plan, ...codexConfig } = this.providerOptions;
     Object.assign(innerConfig, codexConfig);
     if (this.deps.customCodexConfig) {
-      Object.assign(innerConfig, this.deps.customCodexConfig);
+      Object.assign(
+        innerConfig,
+        codexConfigForModel(
+          this.deps.customCodexConfig,
+          this.config.model,
+          this.deps.cliproxyapiAdvertisedIds,
+        ),
+      );
     }
     const mcpEntries = Object.entries(this.config.mcpServers ?? {});
     if (mcpEntries.length > 0) {
@@ -8332,6 +8364,7 @@ export class CodexAppServerAgentClient implements AgentClient {
       );
     },
   };
+  private cliproxyapiAdvertisedIds: ReadonlySet<string> | null = null;
   private goalsEnabledPromise: Promise<boolean> | null = null;
   private autoReviewEnabledPromise: Promise<boolean> | null = null;
 
@@ -8394,6 +8427,7 @@ export class CodexAppServerAgentClient implements AgentClient {
       ...this.deps,
       runtimeSettings: this.runtimeSettings,
       codexHome: resolveCodexHomeDir(buildCodexAppServerEnv(this.runtimeSettings, launchEnv)),
+      cliproxyapiAdvertisedIds: this.cliproxyapiAdvertisedIds,
       customCodexConfig: this.customProviderConfig(),
     };
   }
@@ -8454,10 +8488,27 @@ export class CodexAppServerAgentClient implements AgentClient {
     }
   }
 
+  private cliproxyapiFilteredEnv(
+    environment: Record<string, string>,
+    model: string | undefined,
+  ): Record<string, string> {
+    const gateway = this.deps.gateway;
+    if (!gateway || (model && this.cliproxyapiAdvertisedIds?.has(model))) return environment;
+    const filtered = { ...environment };
+    if (gatewayBaseUrlsMatch(filtered.OPENAI_BASE_URL, gateway.baseUrl)) {
+      delete filtered.OPENAI_BASE_URL;
+    }
+    if (filtered.OPENAI_API_KEY === gateway.apiKey) {
+      delete filtered.OPENAI_API_KEY;
+    }
+    return filtered;
+  }
+
   private async prepareAppServerSpawn(options: {
     environment: Record<string, string>;
     goalsEnabled?: boolean;
     agentId?: string;
+    model?: string;
     wrap?: AgentLaunchContext["wrap"];
   }): Promise<() => ChildProcessWithoutNullStreams> {
     const processPort = this.deps.appServerProcess ?? defaultCodexAppServerProcess;
@@ -8485,7 +8536,7 @@ export class CodexAppServerAgentClient implements AgentClient {
           wrap: options.wrap,
           detached: process.platform !== "win32",
           stdio: ["pipe", "pipe", "pipe"],
-          baseEnv: options.environment,
+          baseEnv: this.cliproxyapiFilteredEnv(options.environment, options.model),
         },
       });
       assertChildWithPipes(child);
@@ -8736,6 +8787,11 @@ export class CodexAppServerAgentClient implements AgentClient {
         }),
       );
       const gatewayRows = await this.fetchGatewayCodexRows(context);
+      this.cliproxyapiAdvertisedIds = new Set(
+        gatewayRows
+          .filter((row) => !row.hidden && !baseModels.some((model) => model.id === row.slug))
+          .map((row) => row.slug),
+      );
       if (gatewayRows.length === 0) return baseModels;
       return appendGatewayCodexModelsToCatalog(baseModels, gatewayRows, {
         configuredDefaultModelId,
@@ -8909,6 +8965,7 @@ export function appendGatewayCodexModelsToCatalog(
       definition.contextWindowMaxTokens = row.contextWindow;
     }
     definition.isDefault = definition.isDefault ?? false;
+    definition.metadata = { ...definition.metadata, source: "cliproxyapi" };
     merged.push(definition);
   }
   return merged;

@@ -80,6 +80,7 @@ import {
   appendCliproxyModelsToClaudeCatalog,
   mergeAdditionalModelLimits,
   resolveCliproxyAnthropicCredentials,
+  shouldRouteClaudeModelThroughCliproxyapi,
   type CliproxyAdditionalModelLimits,
   type CliproxyAgentModelDefinition,
 } from "./cliproxy-models.js";
@@ -596,6 +597,8 @@ interface ClaudeAgentSessionOptions {
   runtimeSettings?: ProviderRuntimeSettings;
   /** First-party Gateway routing (client sets it only when it applies). */
   gateway?: ResolvedGatewayConfig;
+  /** null until CLIProxyAPI discovery finishes. */
+  cliproxyapiAdvertisedIds?: ReadonlySet<string> | null;
   profileModels?: Array<{
     id: string;
     contextWindowMaxTokens?: number;
@@ -1910,6 +1913,7 @@ export class ClaudeAgentClient implements AgentClient {
   private readonly logger: Logger;
   private readonly runtimeSettings?: ProviderRuntimeSettings;
   private readonly gateway?: ResolvedGatewayConfig;
+  private cliproxyapiAdvertisedIds: ReadonlySet<string> | null = null;
   private profileModels?: Array<{
     id: string;
     contextWindowMaxTokens?: number;
@@ -1983,6 +1987,7 @@ export class ClaudeAgentClient implements AgentClient {
       runtimeSettings: this.runtimeSettings,
       profileModels: this.profileModels,
       gateway: this.gateway,
+      cliproxyapiAdvertisedIds: this.cliproxyapiAdvertisedIds,
       agentId: launchContext?.agentId,
       launchEnv: launchContext?.env,
       wrap: launchContext?.wrap,
@@ -2017,6 +2022,7 @@ export class ClaudeAgentClient implements AgentClient {
       runtimeSettings: this.runtimeSettings,
       profileModels: this.profileModels,
       gateway: this.gateway,
+      cliproxyapiAdvertisedIds: this.cliproxyapiAdvertisedIds,
       handle,
       agentId: launchContext?.agentId,
       launchEnv: launchContext?.env,
@@ -2112,6 +2118,7 @@ export class ClaudeAgentClient implements AgentClient {
             );
           },
         });
+        this.cliproxyapiAdvertisedIds = new Set(rows.map((row) => row.id));
         if (rows.length > 0) {
           const { models: nextModels, autoPersist } = await appendCliproxyModelsToClaudeCatalog({
             baseModels: models,
@@ -2818,6 +2825,7 @@ class ClaudeAgentSession implements AgentSession {
   private readonly defaults?: { agents?: Record<string, AgentDefinition> };
   private readonly runtimeSettings?: ProviderRuntimeSettings;
   private readonly gateway?: ResolvedGatewayConfig;
+  private readonly cliproxyapiAdvertisedIds: ReadonlySet<string> | null;
   private readonly profileModels?: Array<{
     id: string;
     contextWindowMaxTokens?: number;
@@ -2971,6 +2979,7 @@ class ClaudeAgentSession implements AgentSession {
     this.defaults = options.defaults;
     this.runtimeSettings = options.runtimeSettings;
     this.gateway = options.gateway;
+    this.cliproxyapiAdvertisedIds = options.cliproxyapiAdvertisedIds ?? null;
     this.profileModels = options.profileModels;
     this.harnessEnvironment = this.buildSdkEnv();
     this.persistSession = options.persistSession;
@@ -4651,7 +4660,6 @@ class ClaudeAgentSession implements AgentSession {
       sessionKey: this.usageSessionKey,
     };
   }
-
   private buildSdkEnv(): NodeJS.ProcessEnv {
     const env = createProviderEnv({
       baseEnv: process.env,
@@ -4663,7 +4671,8 @@ class ClaudeAgentSession implements AgentSession {
         { CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
       ],
     });
-    const pinned = applyClaudeCustomModelEnvPins(env, this.config.model);
+    const routed = this.applyCliproxyapiRoutingEnv(env);
+    const pinned = applyClaudeCustomModelEnvPins(routed, this.config.model);
     const limitOptions = {
       modelId: this.config.model,
       profileModels: this.profileModels,
@@ -4686,6 +4695,25 @@ class ClaudeAgentSession implements AgentSession {
     });
   }
 
+  private applyCliproxyapiRoutingEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    if (
+      !this.gateway ||
+      shouldRouteClaudeModelThroughCliproxyapi({
+        modelId: this.config.model,
+        advertisedIds: this.cliproxyapiAdvertisedIds,
+      })
+    ) {
+      return env;
+    }
+    const next = { ...env };
+    if (gatewayBaseUrlsMatch(next.ANTHROPIC_BASE_URL, this.gateway.baseUrl)) {
+      delete next.ANTHROPIC_BASE_URL;
+    }
+    if (next.ANTHROPIC_AUTH_TOKEN === this.gateway.apiKey) {
+      delete next.ANTHROPIC_AUTH_TOKEN;
+    }
+    return next;
+  }
   private async buildOptions(permissionMode: PermissionMode): Promise<ClaudeOptions> {
     const { thinking, effort } = this.resolveThinkingConfig();
     const appendedSystemPrompt = this.buildAppendedSystemPrompt();

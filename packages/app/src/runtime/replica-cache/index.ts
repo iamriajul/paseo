@@ -192,6 +192,12 @@ const StoredTimelineItemSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     ...TimelineItemBaseShape,
+    kind: z.literal("resume"),
+    reason: z.enum(["power_cut", "manual"]),
+    interruptedAt: z.string().optional(),
+  }),
+  z.strictObject({
+    ...TimelineItemBaseShape,
     kind: z.literal("tool_call"),
     provider: AgentProviderSchema,
     turnMetrics: z.array(AgentMetricSchema).optional(),
@@ -574,6 +580,13 @@ function serializeTimelineItem(item: StreamItem): StoredTimelineItem | null {
       };
     case "provider_switch":
       return serializeProviderSwitchItem(base, item);
+    case "resume":
+      return {
+        ...base,
+        kind: item.kind,
+        reason: item.reason,
+        ...(item.interruptedAt ? { interruptedAt: item.interruptedAt } : {}),
+      };
     case "tool_call":
       if (item.payload.source !== "agent") return null;
       return {
@@ -706,6 +719,13 @@ function deserializeBuiltinTimelineItem(
       };
     case "provider_switch":
       return deserializeProviderSwitchItem(base, item);
+    case "resume":
+      return {
+        ...base,
+        kind: item.kind,
+        reason: item.reason,
+        ...(item.interruptedAt ? { interruptedAt: item.interruptedAt } : {}),
+      };
     case "tool_call": {
       const tool = item.item;
       if (tool.type !== "tool_call") {

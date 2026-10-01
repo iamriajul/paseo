@@ -80,6 +80,7 @@ export const PackagePlus = StubIcon;
 export const PanelLeft = StubIcon;
 export const PanelRight = StubIcon;
 export const PanelsTopLeft = StubIcon;
+export const Power = StubIcon;
 export const Paperclip = StubIcon;
 export const Pencil = StubIcon;
 export const PencilRuler = StubIcon;

@@ -1156,6 +1156,7 @@ test("advertises client capabilities in hello", async () => {
       timeline_provider_switches: true,
       plugin_timeline_items: true,
       plugin_binary_payloads: true,
+      resume_timeline_items: true,
       workspace_setup_blocked: true,
       workspace_setup_observation: true,
       hello_rejection: true,

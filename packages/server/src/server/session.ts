@@ -1791,13 +1791,14 @@ export class Session {
     return owner;
   }
 
-  // COMPAT(timelineItemCapabilities): plugin items added in v0.8.0, notifications in v0.7.2,
-  // provider switches in v0.18.0. Remove each gate after its client floor advances.
+  // COMPAT(timelineItemCapabilities): plugin items added in v0.8.0, resume items in v0.8.1,
+  // notifications in v0.7.2, provider switches in v0.18.0. Remove each gate after its client floor advances.
   private supportsTimelineItem(item: { type: string }, source?: object): boolean {
     let capability: ClientCapability;
     if (item.type === "notification") capability = CLIENT_CAPS.timelineNotifications;
     else if (item.type === "plugin") capability = CLIENT_CAPS.pluginTimelineItems;
     else if (item.type === "provider_switch") capability = CLIENT_CAPS.timelineProviderSwitches;
+    else if (item.type === "resume") capability = CLIENT_CAPS.resumeTimelineItems;
     else return true;
     return source ? this.supportsForSource(capability, source) : this.supports(capability);
   }

@@ -42,6 +42,7 @@ import {
   TodoListCard,
   CompactionMarker,
   ProviderSwitchMarker,
+  ResumeMarker,
   MessageOuterSpacingProvider,
   type InlinePathTarget,
 } from "@/components/message";
@@ -1322,6 +1323,9 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 context={item.context}
               />
             );
+
+          case "resume":
+            return <ResumeMarker reason={item.reason} />;
 
           case "plugin":
             return (

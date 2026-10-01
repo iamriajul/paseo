@@ -564,6 +564,10 @@ export const fr: TranslationResources = {
       withTokens: "Contexte compacté ({{tokens}}K tokens)",
       completed: "Contexte compacté",
     },
+    resume: {
+      poweredOff: "Reprise après un arrêt inattendu",
+      manual: "Reprise",
+    },
   },
   importSession: {
     chooseHostTitle: "Importer depuis un hôte",

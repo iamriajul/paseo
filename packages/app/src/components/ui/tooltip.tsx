@@ -40,6 +40,14 @@ import { holdSurfaceEdge, surfaceFrameStyles, type SurfacePosition } from "./anc
 
 type Side = "top" | "bottom" | "left" | "right";
 type Align = "start" | "center" | "end";
+type TimeoutHandle = ReturnType<typeof setTimeout>;
+
+/**
+ * Grace window between leaving the trigger and closing an interactive
+ * tooltip. Lets the pointer cross the offset gap onto the content without
+ * the tooltip vanishing mid-travel.
+ */
+const TOOLTIP_CLOSE_GRACE_MS = 150;
 
 interface Rect {
   x: number;
@@ -56,11 +64,16 @@ interface TooltipContextValue {
   triggerRef: React.RefObject<TooltipTriggerElement | null>;
   triggerRect: Rect | null;
   measureTrigger: () => void;
+  contentRef: React.RefObject<View | null>;
   enabled: boolean;
   openOnPress: boolean;
   /** A mouse-like pointer drives the UI, so entering and leaving the trigger opens and closes it. */
   opensOnHover: boolean;
-  delayDuration: number;
+  interactive: boolean;
+  scheduleOpen: () => void;
+  cancelPendingOpen: () => void;
+  scheduleGracefulClose: () => void;
+  cancelPendingClose: () => void;
 }
 
 const TooltipContext = createContext<TooltipContextValue | null>(null);
@@ -254,6 +267,7 @@ export function Tooltip({
   delayDuration = 0,
   enabledOnDesktop = true,
   enabledOnMobile = false,
+  interactive = false,
   children,
 }: PropsWithChildren<{
   open?: boolean;
@@ -262,14 +276,67 @@ export function Tooltip({
   delayDuration?: number;
   enabledOnDesktop?: boolean;
   enabledOnMobile?: boolean;
+  /**
+   * Keep the tooltip open while the pointer is over its content, so the
+   * content can hold pressables and scroll views. Matches the hover-card
+   * safe-zone pattern: close only after the pointer leaves both trigger and
+   * content, past a short grace window.
+   */
+  interactive?: boolean;
 }>): ReactElement {
   const triggerRef = useRef<TooltipTriggerElement>(null);
   const [triggerRect, setTriggerRect] = useState<Rect | null>(null);
+  const contentRef = useRef<View>(null);
+  const openTimerRef = useRef<TimeoutHandle | null>(null);
+  const closeTimerRef = useRef<TimeoutHandle | null>(null);
   const [isOpen, setIsOpen] = useControllableOpenState({
     open,
     defaultOpen,
     onOpenChange,
   });
+  const setOpenRef = useRef(setIsOpen);
+  setOpenRef.current = setIsOpen;
+  const cancelPendingOpen = useCallback(() => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+  }, []);
+  const cancelPendingClose = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+  const scheduleOpen = useCallback(() => {
+    cancelPendingOpen();
+    cancelPendingClose();
+    if (delayDuration <= 0) {
+      setOpenRef.current(true);
+      return;
+    }
+    openTimerRef.current = setTimeout(() => {
+      openTimerRef.current = null;
+      setOpenRef.current(true);
+    }, delayDuration);
+  }, [cancelPendingClose, cancelPendingOpen, delayDuration]);
+  const scheduleGracefulClose = useCallback(() => {
+    cancelPendingOpen();
+    cancelPendingClose();
+    // The pointer may be crossing the gap toward the content. Give it a beat
+    // to land there (hover-card uses the same grace pattern) before closing.
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpenRef.current(false);
+    }, TOOLTIP_CLOSE_GRACE_MS);
+  }, [cancelPendingClose, cancelPendingOpen]);
+
+  useEffect(() => {
+    return () => {
+      cancelPendingOpen();
+      cancelPendingClose();
+    };
+  }, [cancelPendingClose, cancelPendingOpen]);
 
   const active = useRetainedPanelActive();
   // Where nothing hovers, a press opens the tooltip instead.
@@ -324,10 +391,11 @@ export function Tooltip({
       triggerRef,
       triggerRect,
       measureTrigger,
+      contentRef,
       enabled,
       openOnPress: opensOnPress,
       opensOnHover,
-      delayDuration,
+      interactive,scheduleOpen,cancelPendingOpen,scheduleGracefulClose,cancelPendingClose,
     }),
     [
       isOpen,
@@ -337,7 +405,7 @@ export function Tooltip({
       enabled,
       opensOnPress,
       opensOnHover,
-      delayDuration,
+      interactive,scheduleOpen,cancelPendingOpen,scheduleGracefulClose,cancelPendingClose,
     ],
   );
 
@@ -366,49 +434,24 @@ export function TooltipTrigger({
     },
     [ctx.triggerRef],
   );
-  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearOpenTimer = useCallback(() => {
-    if (openTimerRef.current) {
-      clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleOpen = useCallback(() => {
-    if (!ctx.enabled || disabled) return;
-    clearOpenTimer();
-    if (ctx.delayDuration <= 0) {
-      ctx.setOpen(true);
-      return;
-    }
-    openTimerRef.current = setTimeout(() => {
-      ctx.setOpen(true);
-      openTimerRef.current = null;
-    }, ctx.delayDuration);
-  }, [clearOpenTimer, ctx, disabled]);
 
   const close = useCallback(() => {
-    clearOpenTimer();
+    ctx.cancelPendingClose();
+    ctx.cancelPendingOpen();
     ctx.setOpen(false);
-  }, [clearOpenTimer, ctx]);
+  }, [ctx]);
 
   useEffect(() => {
-    return () => {
-      clearOpenTimer();
-    };
-  }, [clearOpenTimer]);
-
-  useEffect(() => {
-    if (!ctx.enabled) clearOpenTimer();
-  }, [ctx.enabled, clearOpenTimer]);
+    if (!ctx.enabled) ctx.cancelPendingOpen();
+  }, [ctx]);
 
   const handleHoverIn = useCallback(
     (e?: unknown) => {
       if (isCallable(onHoverIn)) onHoverIn(e);
-      if (ctx.opensOnHover) scheduleOpen();
+      if (!ctx.opensOnHover || !ctx.enabled || disabled) return;
+      ctx.scheduleOpen();
     },
-    [ctx.opensOnHover, onHoverIn, scheduleOpen],
+    [ctx, disabled, onHoverIn],
   );
 
   const handleHoverOut = useCallback(
@@ -417,12 +460,16 @@ export function TooltipTrigger({
       if (!ctx.opensOnHover) return;
       const element = ctx.triggerRef.current;
       if (isWeb && element instanceof HTMLElement && containsKeyboardFocus(element)) {
-        clearOpenTimer();
+        ctx.cancelPendingOpen();
+        return;
+      }
+      if (ctx.interactive && isWeb) {
+        ctx.scheduleGracefulClose();
         return;
       }
       close();
     },
-    [ctx.opensOnHover, ctx.triggerRef, onHoverOut, clearOpenTimer, close],
+    [close, ctx, onHoverOut],
   );
 
   const handleFocus = useCallback(
@@ -430,10 +477,11 @@ export function TooltipTrigger({
       if (isCallable(onFocus)) onFocus(e);
       if (!ctx.enabled || disabled) return;
       if (!shouldOpenOnFocus(ctx.openOnPress)) return;
-      clearOpenTimer();
+      ctx.cancelPendingClose();
+      ctx.cancelPendingOpen();
       ctx.setOpen(true);
     },
-    [clearOpenTimer, ctx, disabled, onFocus],
+    [ctx, disabled, onFocus],
   );
 
   const handleBlur = useCallback(
@@ -451,13 +499,14 @@ export function TooltipTrigger({
         return;
       }
       if (ctx.openOnPress) {
-        clearOpenTimer();
+        ctx.cancelPendingClose();
+        ctx.cancelPendingOpen();
         ctx.setOpen(true);
         return;
       }
       close();
     },
-    [clearOpenTimer, close, ctx, disabled, onPress],
+    [close, ctx, disabled, onPress],
   );
 
   const triggerProps = {
@@ -471,8 +520,8 @@ export function TooltipTrigger({
     ...(isWeb
       ? ({
           // RN Web's hover handling can vary across environments; pointer events are the most reliable.
-          onPointerEnter: handleHoverIn,
-          onPointerLeave: handleHoverOut,
+          onMouseEnter: handleHoverIn,
+          onMouseLeave: handleHoverOut,
           onMouseEnter: handleHoverIn,
           onMouseLeave: handleHoverOut,
         } as object)
@@ -498,8 +547,8 @@ export function TooltipTrigger({
       onFocus: composeEventHandlers(Reflect.get(rawProps, "onFocus"), handleFocus),
       onBlur: composeEventHandlers(Reflect.get(rawProps, "onBlur"), handleBlur),
       onPress: composeEventHandlers(Reflect.get(rawProps, "onPress"), handlePress),
-      onPointerEnter: composeEventHandlers(Reflect.get(rawProps, "onPointerEnter"), handleHoverIn),
-      onPointerLeave: composeEventHandlers(Reflect.get(rawProps, "onPointerLeave"), handleHoverOut),
+      onMouseEnter: composeEventHandlers(Reflect.get(rawProps, "onPointerEnter"), handleHoverIn),
+      onMouseLeave: composeEventHandlers(Reflect.get(rawProps, "onPointerLeave"), handleHoverOut),
       onMouseEnter: composeEventHandlers(Reflect.get(rawProps, "onMouseEnter"), handleHoverIn),
       onMouseLeave: composeEventHandlers(Reflect.get(rawProps, "onMouseLeave"), handleHoverOut),
     };
@@ -638,7 +687,22 @@ export function TooltipContent({
   const contentStyle = useMemo(() => [styles.content, style], [style]);
 
   const handleDismiss = useCallback(() => ctx.setOpen(false), [ctx]);
+  const handleContentPointerEnter = useCallback(() => ctx.cancelPendingClose(), [ctx]);
+  const handleContentPointerLeave = useCallback(() => ctx.setOpen(false), [ctx]);
 
+  const interactiveContentHandlers = useMemo(
+    () =>
+      isWeb && ctx.interactive
+        ? {
+            // RN Web passes these through to the DOM node. Entering the
+            // content cancels the trigger-leave grace close; leaving it
+            // closes immediately — the pointer is already outside both.
+            onMouseEnter: handleContentPointerEnter,
+            onMouseLeave: handleContentPointerLeave,
+          }
+        : null,
+    [ctx, handleContentPointerEnter, handleContentPointerLeave],
+  );
   // A tooltip opened by a tap has no pointer leaving to close it. A tap elsewhere closes it.
   const closesOnTouchDismiss = isWeb && ctx.openOnPress && ctx.open;
   useEffect(() => {
@@ -658,17 +722,18 @@ export function TooltipContent({
 
   if (!ctx.open || !ctx.enabled || (isWeb && !webTriggerVisible)) return null;
 
+
   const surface = (
     <FloatingSurface
-      pointerEvents="none"
+      role="tooltip" pointerEvents={ctx.interactive ? "auto":"none"} ref={ctx.contentRef}
       entering={FadeIn.duration(80)}
       exiting={FadeOut.duration(80)}
       collapsable={false}
-      role="tooltip"
       testID={testID}
       onLayout={handleLayout}
       style={contentStyle}
       frameStyle={frameStyle}
+      {...interactiveContentHandlers}
     >
       {children}
     </FloatingSurface>
@@ -679,7 +744,7 @@ export function TooltipContent({
   // exact same positioning math as DropdownMenu, without hover feedback loops.
   if (isWeb) {
     return createPortal(
-      <View pointerEvents="none" style={styles.portalOverlay}>
+      <View pointerEvents={ctx.interactive ? "box-none":"none"} style={styles.portalOverlay}>
         <View pointerEvents="box-none" style={frame.holder}>
           {surface}
         </View>
@@ -691,7 +756,7 @@ export function TooltipContent({
   if (rendersInPortal) {
     return (
       <Portal hostName={portalHostName}>
-        <View pointerEvents="none" style={styles.portalOverlay}>
+        <View pointerEvents={ctx.interactive ? "box-none":"none"} style={styles.portalOverlay}>
           <View pointerEvents="box-none" style={frame.holder}>
             {surface}
           </View>

@@ -5,6 +5,7 @@ import type { DaemonServerInfo } from "@/stores/session-store";
 import type { AudioEngine } from "@/audio";
 import type { ThinkingCue } from "@/voice/thinking-cue";
 
+import type { VoiceInputMode } from "@/voice/voice-input-mode";
 const PCM_MIME_TYPE = "audio/pcm;rate=16000;bits=16";
 const KEEP_AWAKE_TAG = "paseo:voice";
 const THINKING_TONE_REPEAT_GAP_MS = 350;
@@ -41,6 +42,8 @@ export interface VoiceRuntimeSnapshot {
   isMuted: boolean;
   activeServerId: string | null;
   activeAgentId: string | null;
+  inputMode: VoiceInputMode;
+  isTransmitting: boolean;
 }
 
 export interface VoiceRuntimeTelemetrySnapshot {
@@ -52,7 +55,7 @@ export interface VoiceRuntimeTelemetrySnapshot {
 export interface VoiceSessionAdapter {
   serverId: string;
   setVoiceMode(enabled: boolean, agentId?: string): Promise<void>;
-  sendVoiceAudioChunk(audioData: string, mimeType: string): Promise<void>;
+  sendVoiceAudioChunk(audioData: string, mimeType: string, isLast?: boolean): Promise<void>;
   audioPlayed(chunkId: string): Promise<void>;
   abortRequest(): Promise<void>;
   setAssistantAudioPlaying(isPlaying: boolean): void;
@@ -127,6 +130,8 @@ const INITIAL_SNAPSHOT: VoiceRuntimeSnapshot = {
   isMuted: false,
   activeServerId: null,
   activeAgentId: null,
+  inputMode: "always",
+  isTransmitting: false,
 };
 
 const INITIAL_TELEMETRY: VoiceRuntimeTelemetrySnapshot = {
@@ -144,7 +149,9 @@ function snapshotsEqual(left: VoiceRuntimeSnapshot, right: VoiceRuntimeSnapshot)
     left.isVoiceSwitching === right.isVoiceSwitching &&
     left.isMuted === right.isMuted &&
     left.activeServerId === right.activeServerId &&
-    left.activeAgentId === right.activeAgentId
+    left.activeAgentId === right.activeAgentId &&
+    left.inputMode === right.inputMode &&
+    left.isTransmitting === right.isTransmitting
   );
 }
 
@@ -173,6 +180,8 @@ export interface VoiceRuntime {
   stopVoice(): Promise<void>;
   destroy(): Promise<void>;
   toggleMute(): void;
+  setInputMode(mode: VoiceInputMode): void;
+  setTransmitting(transmitting: boolean): void;
   isVoiceModeForAgent(serverId: string, agentId: string): boolean;
   shouldPlayVoiceAudio(serverId: string): boolean;
   onAssistantAudioStarted(serverId: string): void;
@@ -500,6 +509,9 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       ) {
         return;
       }
+      if (state.snapshot.inputMode === "pushToTalk" && !state.snapshot.isTransmitting) {
+        return;
+      }
 
       const base64 = Buffer.from(chunk).toString("base64");
 
@@ -638,8 +650,10 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
     },
 
     handleCaptureVolume(level) {
+      const gatedLevel =
+        state.snapshot.inputMode === "pushToTalk" && !state.snapshot.isTransmitting ? 0 : level;
       const nowMs = Date.now();
-      const displayLevel = state.snapshot.isMuted ? 0 : level;
+      const displayLevel = state.snapshot.isMuted ? 0 : gatedLevel;
       publishDisplayVolume(displayLevel, nowMs);
       if (!state.snapshot.isVoiceMode || state.snapshot.isMuted) {
         patchTelemetry((prev) => ({
@@ -657,20 +671,10 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       reconcileSegmentDurationTimer();
       reconcileCue();
     },
-
     handleAudioOutput(serverId, payload) {
-      if (
-        serverId !== state.snapshot.activeServerId ||
-        !state.snapshot.isVoiceMode ||
-        !payload.isVoiceMode
-      ) {
-        return;
-      }
-
       const groupId = payload.groupId ?? payload.id;
       const chunkIndex = payload.chunkIndex ?? 0;
       const decoded = decodeAudioChunk(payload.audio);
-
       let group = playback.groups.get(groupId);
       if (!group) {
         group = {
@@ -835,6 +839,46 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       }
 
       patchSnapshot((prev) => ({ ...prev, isMuted: false }));
+    },
+
+    setInputMode(mode) {
+      if (mode === "pushToTalk" && deps.engine.isMuted()) {
+        deps.engine.toggleMute();
+      }
+      const previous = state.snapshot;
+      if (previous.inputMode === mode) {
+        if (mode === "pushToTalk" && previous.isMuted) {
+          patchSnapshot((prev) => ({ ...prev, isMuted: false }));
+        }
+        return;
+      }
+      patchSnapshot((prev) => ({
+        ...prev,
+        inputMode: mode,
+        isTransmitting: false,
+        isMuted: mode === "pushToTalk" ? false : prev.isMuted,
+      }));
+    },
+
+    setTransmitting(transmitting) {
+      const wasTransmitting = state.snapshot.isTransmitting;
+      if (wasTransmitting === transmitting) {
+        return;
+      }
+      patchSnapshot((prev) => ({ ...prev, isTransmitting: transmitting }));
+      if (!transmitting && wasTransmitting) {
+        const activeSession = getActiveSession();
+        if (
+          activeSession &&
+          state.transportReady &&
+          state.snapshot.isVoiceMode &&
+          state.snapshot.inputMode === "pushToTalk"
+        ) {
+          void activeSession.adapter.sendVoiceAudioChunk("", PCM_MIME_TYPE, true).catch((error) => {
+            console.error(`[VoiceRuntime#${instanceId}] Failed to send utterance end:`, error);
+          });
+        }
+      }
     },
 
     isVoiceModeForAgent(serverId, agentId) {

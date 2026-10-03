@@ -69,6 +69,7 @@ import { RealtimeVoiceOverlay } from "@/components/realtime-voice-overlay";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { useSessionStore } from "@/stores/session-store";
 import { useVoiceOptional } from "@/contexts/voice-context";
+import { useSettings } from "@/hooks/use-settings";
 import { useToast } from "@/contexts/toast-context";
 import { resolveVoiceUnavailableMessage } from "@/utils/server-info-capabilities";
 import {
@@ -90,6 +91,7 @@ import {
 import { useIosHardwareKeyboardSubmit } from "@/hooks/use-ios-hardware-keyboard-submit";
 import { formatShortcut, type ShortcutKey } from "@/utils/format-shortcut";
 import { getShortcutOs } from "@/utils/shortcut-platform";
+import type { VoiceInputMode } from "@/voice/voice-input-mode";
 import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
 import { getIsElectron, isWeb } from "@/constants/platform";
 import { composerMinInputHeight } from "@/constants/presentation";
@@ -665,6 +667,10 @@ function MessageInputOverlay({
         isMuted: boolean;
         isVoiceSwitching: boolean;
         toggleMute: () => void;
+        inputMode: VoiceInputMode;
+        isTransmitting: boolean;
+        setInputMode: (mode: VoiceInputMode) => void;
+        setTransmitting: (transmitting: boolean) => void;
       }
     | null
     | undefined;
@@ -705,6 +711,10 @@ function MessageInputOverlay({
         isSwitching={voice.isVoiceSwitching}
         onToggleMute={voice.toggleMute}
         onStop={onRealtimeVoiceStop}
+        inputMode={voice.inputMode}
+        isTransmitting={voice.isTransmitting}
+        onInputModeChange={voice.setInputMode}
+        onTransmitChange={voice.setTransmitting}
       />
     );
   }
@@ -1711,6 +1721,13 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       voiceServerId,
       voiceAgentId,
     );
+    const voiceInputMode = useSettings((settings) => settings.voiceInputMode);
+    useEffect(() => {
+      if (!isRealtimeVoiceForCurrentAgent) {
+        return;
+      }
+      voice?.setInputMode(voiceInputMode);
+    }, [isRealtimeVoiceForCurrentAgent, voice, voiceInputMode]);
     const showDictationOverlay = computeShouldShowDictationOverlay(
       isDictating,
       isDictationProcessing,

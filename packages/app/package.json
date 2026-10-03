@@ -116,6 +116,7 @@
     "lucide-react-native": "1.50.0",
     "markdown-it": "10.0.0",
     "expo-local-authentication": "~57.0.3",
+    "expo-speech": "~57.0.3",
     "mdast-util-from-markdown": "2.0.3",
     "mdast-util-gfm-table": "2.0.0",
     "mermaid": "11.16.0",

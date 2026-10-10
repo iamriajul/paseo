@@ -3342,6 +3342,10 @@ export const en = {
         resetSuccess: "External app link approvals reset",
         loadFailed: "Unable to load approved external app links",
         resetFailed: "Unable to reset approved external app links",
+      display: "Display",
+      keepAwake: {
+        label: "Keep screen awake",
+        description: "Prevent the screen from turning off while Paseo is open",
       },
       browserData: {
         title: "Browser data",

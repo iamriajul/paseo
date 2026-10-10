@@ -3154,6 +3154,10 @@ export const zhCN: TranslationResources = {
         resetSuccess: "已重置外部应用链接授权",
         loadFailed: "无法加载已允许的外部应用链接",
         resetFailed: "无法重置已允许的外部应用链接",
+      display: "显示",
+      keepAwake: {
+        label: "保持屏幕常亮",
+        description: "在 Paseo 打开期间防止屏幕熄灭",
       },
       browserData: {
         title: "浏览器数据",

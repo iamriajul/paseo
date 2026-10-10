@@ -951,9 +951,6 @@ export const fr: TranslationResources = {
         undoArchive: "Annuler",
       },
       confirmations: {
-        close: "Fermer",
-        cancel: "Annuler",
-        archive: "Archive",
         unsavedTitle: "Modifications non enregistrées",
         unsavedMessage:
           "Cet onglet contient des modifications non enregistrées. Le fermer supprimera le brouillon.",

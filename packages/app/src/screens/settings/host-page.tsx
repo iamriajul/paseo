@@ -104,18 +104,7 @@ const moveDownIcon = <ThemedArrowDown size={ICON_SIZE.sm} uniProps={mutedColorMa
 const editProfileIcon = <ThemedProfilePencil size={ICON_SIZE.sm} uniProps={mutedColorMapping} />;
 const removeProfileIcon = <ThemedTrash2 size={ICON_SIZE.sm} uniProps={destructiveColorMapping} />;
 const addProfileIcon = <ThemedPlus size={ICON_SIZE.sm} uniProps={mutedColorMapping} />;
-const providerUsageResetCreditBalanceId = "rate_limit_reset_credits";
 
-function resetCreditCountForConfirmation(usage: ProviderUsage): number {
-  const resetCredits = usage.resetCredits ?? [];
-  if (resetCredits.length > 0) {
-    return resetCredits.length;
-  }
-  return (
-    usage.balances?.find((balance) => balance.id === providerUsageResetCreditBalanceId)
-      ?.remaining ?? 0
-  );
-}
 function formatActiveConnectionBadge(
   activeConnection: { type: HostConnection["type"]; display: string } | null,
   theme: ReturnType<typeof useUnistyles>["theme"],
@@ -367,7 +356,6 @@ export function HostProvidersPage({ serverId }: { serverId: string }) {
 
 export function HostUsagePage({ serverId }: { serverId: string }) {
   const host = useHostProfile(serverId);
-
 
   if (!host) {
     return <HostNotFound />;

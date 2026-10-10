@@ -357,7 +357,6 @@ function buildAgentStateSelector(serverId: string, agentId: string) {
   };
 }
 
-
 interface RenderLeftContentArgs {
   agentControls: DraftAgentControlsProps | undefined;
   agentId: string;
@@ -2236,6 +2235,8 @@ function ComposerContentImpl({
             totalCostUsd={agentState.totalCostUsd}
             sessionMetrics={agentState.sessionMetrics}
             toolbarRing={TOOLBAR_RINGS[controlSizing]}
+            provider={agentState.provider}
+            model={agentState.model}
           />
         </View>
       ) : null,
@@ -2249,6 +2250,8 @@ function ComposerContentImpl({
       agentState.totalCostUsd,
       agentState.sessionMetrics,
       controlSizing,
+      agentState.provider,
+      agentState.model,
     ],
   );
 

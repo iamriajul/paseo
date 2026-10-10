@@ -22,7 +22,7 @@ import type { ProviderAvailability } from "../../agent/agent-manager.js";
 import { featuresFromControls } from "@getpaseo/protocol/option-controls";
 import { foldFeatureValues } from "../../agent/option-controls.js";
 import type { ProviderOptions } from "@getpaseo/protocol/agent-types";
-import { getCachedGatewayQuota, resolveGatewayQuotaSlug } from "../../agent/gateway/quota.js";
+import { getCachedGatewayQuota } from "../../agent/gateway/quota.js";
 import { resolveGatewayModelSlug } from "../../agent/gateway/slug.js";
 import { fetchGatewayStats, type GatewayStatsResult } from "../../agent/gateway/stats.js";
 import { expandTilde } from "../../../utils/path.js";

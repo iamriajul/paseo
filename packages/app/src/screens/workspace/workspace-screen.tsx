@@ -2126,8 +2126,11 @@ function WorkspaceScreenContent({
 
   const handleCloseOtherTabsInPane = useCallback(
     async (tabId: string, paneTabs: WorkspaceTabDescriptor[]) => {
+      // The Todo list is persistent utility chrome, not a closable document:
+      // bulk-close spares it (Chrome spares pinned tabs the same way), while
+      // its own Close entry still dismisses it.
       await handleBulkCloseTabs(
-        paneTabs.filter((tab) => tab.tabId !== tabId),
+        paneTabs.filter((tab) => tab.tabId !== tabId && tab.target.kind !== "todo"),
         "others",
       );
     },

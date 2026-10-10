@@ -2923,6 +2923,11 @@ export const zhCN: TranslationResources = {
           "任何已连接的主机都可以在 Paseo 内运行插件代码，并访问您连接的其他主机。仅在信任您连接的每个主机时开启此选项。",
         confirmAction: "开启",
       },
+      display: "显示",
+      keepAwake: {
+        label: "保持屏幕常亮",
+        description: "在 Paseo 打开期间防止屏幕熄灭",
+      },
       browserData: {
         title: "浏览器数据",
         profilesTitle: "浏览器配置文件",

@@ -3098,6 +3098,11 @@ export const en = {
           "Any connected host can run plugin code inside Paseo and reach your other connected hosts. Only turn this on if you trust every host you connect to.",
         confirmAction: "Turn on",
       },
+      display: "Display",
+      keepAwake: {
+        label: "Keep screen awake",
+        description: "Prevent the screen from turning off while Paseo is open",
+      },
       browserData: {
         title: "Browser data",
         profilesTitle: "Browser profiles",

@@ -2977,6 +2977,11 @@ export const ja: TranslationResources = {
           "接続中のどのホストも Paseo 内でプラグインコードを実行し、接続中の他のホストにアクセスできます。接続するすべてのホストを信頼する場合にのみオンにしてください。",
         confirmAction: "オンにする",
       },
+      display: "表示",
+      keepAwake: {
+        label: "画面をオンのままにする",
+        description: "Paseoを開いている間、画面がオフにならないようにする",
+      },
       browserData: {
         title: "ブラウザーデータ",
         profilesTitle: "ブラウザープロファイル",

@@ -2990,6 +2990,11 @@ export const ptBR: TranslationResources = {
           "Qualquer host conectado pode executar código de plugin no Paseo e acessar seus outros hosts conectados. Ative esta opção apenas se você confia em todos os hosts aos quais se conecta.",
         confirmAction: "Ativar",
       },
+      display: "Tela",
+      keepAwake: {
+        label: "Manter a tela ligada",
+        description: "Impede que a tela desligue enquanto o Paseo estiver aberto",
+      },
       browserData: {
         title: "Dados do navegador",
         profilesTitle: "Perfis do navegador",

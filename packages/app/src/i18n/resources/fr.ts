@@ -3010,6 +3010,11 @@ export const fr: TranslationResources = {
           "Tout hôte connecté peut exécuter du code de plugin dans Paseo et accéder à vos autres hôtes connectés. Activez cette option uniquement si vous faites confiance à chaque hôte auquel vous vous connectez.",
         confirmAction: "Activer",
       },
+      display: "Affichage",
+      keepAwake: {
+        label: "Maintenir l'écran allumé",
+        description: "Empêche l'écran de s'éteindre tant que Paseo est ouvert",
+      },
       browserData: {
         title: "Données du navigateur",
         profilesTitle: "Profils du navigateur",

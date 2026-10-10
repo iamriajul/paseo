@@ -2986,6 +2986,11 @@ export const ar: TranslationResources = {
           "يمكن لأي مضيف متصل تشغيل تعليمات الإضافات داخل Paseo والوصول إلى المضيفين المتصلين الآخرين. فعّل هذا الخيار فقط إذا كنت تثق بكل مضيف تتصل به.",
         confirmAction: "تفعيل",
       },
+      display: "العرض",
+      keepAwake: {
+        label: "إبقاء الشاشة مضاءة",
+        description: "منع إطفاء الشاشة أثناء فتح Paseo",
+      },
       browserData: {
         title: "بيانات المتصفح",
         profilesTitle: "ملفات المتصفح",

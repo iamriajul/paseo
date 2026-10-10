@@ -3005,6 +3005,11 @@ export const es: TranslationResources = {
           "Cualquier host conectado puede ejecutar código de plugins en Paseo y acceder a tus otros hosts conectados. Actívalo solo si confías en cada host al que te conectas.",
         confirmAction: "Activar",
       },
+      display: "Pantalla",
+      keepAwake: {
+        label: "Mantener la pantalla encendida",
+        description: "Evita que la pantalla se apague mientras Paseo está abierto",
+      },
       browserData: {
         title: "Datos del navegador",
         profilesTitle: "Perfiles del navegador",

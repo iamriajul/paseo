@@ -2962,6 +2962,11 @@ export const ko: TranslationResources = {
           "연결된 모든 호스트가 Paseo 내에서 플러그인 코드를 실행하고 연결된 다른 호스트에 접근할 수 있습니다. 연결하는 모든 호스트를 신뢰하는 경우에만 켜세요.",
         confirmAction: "켜기",
       },
+      display: "디스플레이",
+      keepAwake: {
+        label: "화면 켜짐 유지",
+        description: "Paseo가 열려 있는 동안 화면이 꺼지지 않도록 합니다",
+      },
       browserData: {
         title: "브라우저 데이터",
         profilesTitle: "브라우저 프로필",

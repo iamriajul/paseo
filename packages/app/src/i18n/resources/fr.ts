@@ -3310,6 +3310,10 @@ export const fr: TranslationResources = {
         resetSuccess: "Autorisations des liens vers des applications externes réinitialisées",
         loadFailed: "Impossible de charger les liens d'applications externes autorisés",
         resetFailed: "Impossible de réinitialiser les liens d'applications externes autorisés",
+      display: "Affichage",
+      keepAwake: {
+        label: "Maintenir l'écran allumé",
+        description: "Empêche l'écran de s'éteindre tant que Paseo est ouvert",
       },
       browserData: {
         title: "Données du navigateur",

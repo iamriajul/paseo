@@ -3263,6 +3263,10 @@ export const ko: TranslationResources = {
         resetSuccess: "외부 앱 링크 승인이 재설정되었습니다",
         loadFailed: "승인된 외부 앱 링크를 불러올 수 없습니다",
         resetFailed: "승인된 외부 앱 링크를 재설정할 수 없습니다",
+      display: "디스플레이",
+      keepAwake: {
+        label: "화면 켜짐 유지",
+        description: "Paseo가 열려 있는 동안 화면이 꺼지지 않도록 합니다",
       },
       browserData: {
         title: "브라우저 데이터",

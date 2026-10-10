@@ -3152,6 +3152,10 @@ export const es: TranslationResources = {
         resetSuccess: "Aprobaciones de enlaces a aplicaciones externas restablecidas",
         loadFailed: "No se pudieron cargar los enlaces a aplicaciones externas aprobados",
         resetFailed: "No se pudieron restablecer los enlaces a aplicaciones externas aprobados",
+      display: "Pantalla",
+      keepAwake: {
+        label: "Mantener la pantalla encendida",
+        description: "Evita que la pantalla se apague mientras Paseo está abierto",
       },
       browserData: {
         title: "Datos del navegador",

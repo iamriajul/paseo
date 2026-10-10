@@ -3135,6 +3135,10 @@ export const ptBR: TranslationResources = {
         resetSuccess: "Aprovações de links de aplicativos externos redefinidas",
         loadFailed: "Não foi possível carregar os links de aplicativos externos aprovados",
         resetFailed: "Não foi possível redefinir os links de aplicativos externos aprovados",
+      display: "Tela",
+      keepAwake: {
+        label: "Manter a tela ligada",
+        description: "Impede que a tela desligue enquanto o Paseo estiver aberto",
       },
       browserData: {
         title: "Dados do navegador",

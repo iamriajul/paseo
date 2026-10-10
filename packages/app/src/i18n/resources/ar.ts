@@ -3146,6 +3146,10 @@ export const ar: TranslationResources = {
         resetSuccess: "تمت إعادة تعيين موافقات روابط التطبيقات الخارجية",
         loadFailed: "تعذر تحميل روابط التطبيقات الخارجية الموافق عليها",
         resetFailed: "تعذرت إعادة تعيين روابط التطبيقات الخارجية الموافق عليها",
+      display: "العرض",
+      keepAwake: {
+        label: "إبقاء الشاشة مضاءة",
+        description: "منع إطفاء الشاشة أثناء فتح Paseo",
       },
       browserData: {
         title: "بيانات المتصفح",

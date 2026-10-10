@@ -3122,6 +3122,10 @@ export const ja: TranslationResources = {
         resetSuccess: "外部アプリリンクの許可をリセットしました",
         loadFailed: "許可された外部アプリリンクを読み込めませんでした",
         resetFailed: "許可された外部アプリリンクをリセットできませんでした",
+      display: "表示",
+      keepAwake: {
+        label: "画面をオンのままにする",
+        description: "Paseoを開いている間、画面がオフにならないようにする",
       },
       browserData: {
         title: "ブラウザーデータ",

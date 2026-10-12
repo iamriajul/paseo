@@ -2673,6 +2673,8 @@ export class VoiceAssistantWebSocketServer {
         providerShownModels: true,
         // COMPAT(uploadedImageAttachments): added in v0.18.2, remove gate after 2027-06-01.
         uploadedImageAttachments: true,
+        // COMPAT(scheduledPrompt): added in v0.12.0, remove after 2027-04-12.
+        scheduledPrompt: true,
       },
     };
   }

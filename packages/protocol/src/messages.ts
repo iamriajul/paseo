@@ -4894,6 +4894,8 @@ export const ServerInfoStatusPayloadSchema = z
         // Older hosts strip `role: "image"` from `uploaded_file` attachments and render them
         // as plain file-path text instead of vision blocks.
         uploadedImageAttachments: z.boolean().optional(),
+        // COMPAT(scheduledPrompt): added in v0.12.0, remove after 2027-04-12.
+        scheduledPrompt: z.boolean().optional(),
       })
       .optional(),
   })

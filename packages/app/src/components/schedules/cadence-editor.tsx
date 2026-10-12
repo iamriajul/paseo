@@ -8,6 +8,9 @@ import { Field, FormTextInput } from "@/components/ui/form-field";
 import { SelectField, type SelectFieldOption } from "@/components/ui/select-field";
 import {
   CADENCE_PRESET_OPTIONS,
+  TIMER_PRESET_OPTIONS,
+  buildTimerPresetCadence,
+  isTimerPresetId,
   normalizeScheduleFormCadence,
   resolveCronPresetId,
 } from "@/schedules/schedule-cadence-options";
@@ -21,6 +24,8 @@ export interface CadenceEditorProps {
   onChange: (next: ScheduleCadence) => void;
   error?: string;
   size?: ControlSize;
+  includeTimers?: boolean;
+  onPresetSelect?: (presetId: string) => void;
 }
 
 function getCronPreview(expression: string, timezone: string, error: string | null): string | null {
@@ -34,17 +39,24 @@ function buildCronCadence(expression: string, timezone: string): CronCadence {
   return { type: "cron", expression, timezone };
 }
 
-export function CadenceEditor({ value, onChange, error, size = "md" }: CadenceEditorProps) {
+export function CadenceEditor({
+  value,
+  onChange,
+  error,
+  size = "md",
+  includeTimers = false,
+  onPresetSelect,
+}: CadenceEditorProps) {
   const { t } = useTranslation();
   const presetOptions = useMemo<SelectFieldOption<string>[]>(
     () =>
-      CADENCE_PRESET_OPTIONS.map((option) => ({
+      (includeTimers ? [...TIMER_PRESET_OPTIONS, ...CADENCE_PRESET_OPTIONS] : CADENCE_PRESET_OPTIONS).map((option) => ({
         id: option.id,
         value: option.id,
-        label: t(option.labelKey),
+        label: "label" in option ? option.label : t(option.labelKey),
         testID: `schedule-cadence-preset-${option.id}`,
       })),
-    [t],
+    [t, includeTimers],
   );
   const deviceTimeZone = useMemo(getDeviceTimeZone, []);
   const normalizedValue = normalizeScheduleFormCadence(value, deviceTimeZone);
@@ -70,6 +82,16 @@ export function CadenceEditor({ value, onChange, error, size = "md" }: CadenceEd
 
   const handlePresetChange = useCallback(
     (presetId: string) => {
+      onPresetSelect?.(presetId);
+      if (isTimerPresetId(presetId)) {
+        const timerCadence = buildTimerPresetCadence(presetId, cronTimeZone);
+        if (timerCadence) {
+          setCronText(timerCadence.expression);
+          bumpFieldResetKey();
+          onChange(timerCadence);
+        }
+        return;
+      }
       const preset = CADENCE_PRESET_OPTIONS.find((option) => option.id === presetId);
       if (!preset) {
         return;
@@ -78,7 +100,7 @@ export function CadenceEditor({ value, onChange, error, size = "md" }: CadenceEd
       bumpFieldResetKey();
       onChange(buildCronCadence(preset.expression, cronTimeZone));
     },
-    [cronTimeZone, onChange],
+    [cronTimeZone, onChange, onPresetSelect],
   );
 
   const handleCronChange = useCallback(

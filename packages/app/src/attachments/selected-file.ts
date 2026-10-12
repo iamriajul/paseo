@@ -16,6 +16,16 @@ export function selectedFileFromWebFile(file: File): SelectedFile {
   };
 }
 
+export function selectedFileFromDesktopPath(filePath: string): SelectedFile {
+  const segments = filePath.split(/[\\/]/).filter(Boolean);
+  const fileName = segments.length > 0 ? segments[segments.length - 1] : filePath;
+  return {
+    fileName,
+    mimeType: getMimeTypeFromPath(filePath),
+    readBytes: () => readDesktopFileBytes(filePath),
+  };
+}
+
 function base64ToUint8Array(base64: string): Uint8Array {
   const binaryString = atob(base64);
   const bytes = new Uint8Array(binaryString.length);

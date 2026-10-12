@@ -18,6 +18,16 @@ const defaultRuntime: DroppedAttachmentsRuntime = {
   readDesktopFileBytes,
 };
 
+interface DroppedItemsOptions {
+  runtime?: DroppedAttachmentsRuntime;
+  /**
+   * Keep raster images in the result. Consumers that handle raw bytes
+   * themselves (e.g. the file explorer uploading into the workspace) set this;
+   * the composer leaves images for its image-attachment path.
+   */
+  includeImages?: boolean;
+}
+
 function fileNameFromPath(path: string): string {
   const segments = path.split(/[/\\]/);
   for (let index = segments.length - 1; index >= 0; index -= 1) {
@@ -31,20 +41,22 @@ function fileNameFromPath(path: string): string {
 
 export function droppedItemsToSelectedFiles(
   items: DroppedItem[],
-  runtime: DroppedAttachmentsRuntime = defaultRuntime,
+  options: DroppedItemsOptions = {},
 ): SelectedFile[] {
+  const runtime = options.runtime ?? defaultRuntime;
+  const includeImages = options.includeImages ?? false;
   const files: SelectedFile[] = [];
 
   for (const item of items) {
     if (item.kind === "web-file") {
-      if (isRasterImageFile(item.file)) {
+      if (!includeImages && isRasterImageFile(item.file)) {
         continue;
       }
       files.push(selectedFileFromWebFile(item.file));
       continue;
     }
 
-    if (isRasterImagePath(item.path)) {
+    if (!includeImages && isRasterImagePath(item.path)) {
       continue;
     }
     const path = item.path;

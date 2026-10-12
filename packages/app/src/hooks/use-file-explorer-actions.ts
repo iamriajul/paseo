@@ -153,6 +153,32 @@ export function useFileExplorerActions({
     [client, normalizedWorkspaceRoot, requestDirectoryListing],
   );
 
+  const uploadEntry = useCallback(
+    async (input: {
+      parentPath: string;
+      name: string;
+      mimeType: string;
+      bytes: Uint8Array;
+      overwrite?: boolean;
+    }) => {
+      if (!client || !normalizedWorkspaceRoot) {
+        return null;
+      }
+      const payload = await client.uploadFileEntry({
+        cwd: normalizedWorkspaceRoot,
+        ...input,
+      });
+      if (payload.success) {
+        await requestDirectoryListing(input.parentPath, {
+          recordHistory: false,
+          setCurrentPath: false,
+        });
+      }
+      return payload;
+    },
+    [client, normalizedWorkspaceRoot, requestDirectoryListing],
+  );
+
   const invalidateDirectoryListings = useCallback(
     (retainedPaths: readonly string[]) =>
       invalidateExplorerDirectoryListings(updateExplorerState, retainedPaths),
@@ -168,6 +194,7 @@ export function useFileExplorerActions({
     renameEntry,
     duplicateEntry,
     deleteEntry,
+    uploadEntry,
     selectExplorerEntry,
   };
 }

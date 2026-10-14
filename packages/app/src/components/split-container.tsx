@@ -90,6 +90,7 @@ interface SplitContainerProps {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
+  onOpenAgentSettings?: (tab: WorkspaceTabDescriptor) => void;
   buildPaneContentModel: (input: {
     paneId: string;
     tab: WorkspaceTabDescriptor;
@@ -155,6 +156,7 @@ export function SplitContainer({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   buildPaneContentModel,
   focusModeEnabled,
   compact = false,
@@ -260,6 +262,7 @@ export function SplitContainer({
                 onCopyTerminalId={onCopyTerminalId}
                 onReloadAgent={onReloadAgent}
                 onRenameTab={onRenameTab}
+                onOpenAgentSettings={onOpenAgentSettings}
                 buildPaneContentModel={buildPaneContentModel}
                 activeDragTabId={activeDragTabId}
                 showDropZones={activeDragTabId !== null}
@@ -387,6 +390,7 @@ function SplitNodeView({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   buildPaneContentModel,
   activeDragTabId,
   showDropZones,
@@ -473,6 +477,7 @@ function SplitNodeView({
             onCopyTerminalId={onCopyTerminalId}
             onReloadAgent={onReloadAgent}
             onRenameTab={onRenameTab}
+            onOpenAgentSettings={onOpenAgentSettings}
             buildPaneContentModel={buildPaneContentModel}
             activeDragTabId={activeDragTabId}
             showDropZones={showDropZones}
@@ -529,7 +534,7 @@ function SplitNodeView({
                 onCopyAgentId={onCopyAgentId}
                 onCopyTerminalId={onCopyTerminalId}
                 onReloadAgent={onReloadAgent}
-                onRenameTab={onRenameTab}
+                onRenameTab={onRenameTab} onOpenAgentSettings={onOpenAgentSettings}
                 buildPaneContentModel={buildPaneContentModel}
                 activeDragTabId={activeDragTabId}
                 showDropZones={showDropZones}
@@ -595,6 +600,7 @@ const SplitPaneView = memo(function SplitPaneView({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   buildPaneContentModel,
   activeDragTabId,
   showDropZones,
@@ -789,7 +795,7 @@ const SplitPaneView = memo(function SplitPaneView({
                     onCopyAgentId={onCopyAgentId}
                     onCopyTerminalId={onCopyTerminalId}
                     onReloadAgent={onReloadAgent}
-                    onRenameTab={onRenameTab}
+                    onRenameTab={onRenameTab} onOpenAgentSettings={onOpenAgentSettings}
                     onCloseTabsToLeft={handleCloseTabsToLeft}
                     onCloseTabsToRight={handleCloseTabsToRight}
                     onCloseOtherTabs={handleCloseOtherTabs}

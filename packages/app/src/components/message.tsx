@@ -60,6 +60,7 @@ import Scissors from "lucide-react-native/icons/scissors";
 import TriangleAlertIcon from "lucide-react-native/icons/triangle-alert";
 import XCircle from "lucide-react-native/icons/circle-x";
 import Power from "lucide-react-native/icons/power";
+import Clock from "lucide-react-native/icons/clock";
 import type { ComponentType, ReactNode } from "react";
 import * as React from "react";
 import {
@@ -1615,7 +1616,7 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
 });
 
 interface ResumeMarkerProps {
-  reason: "power_cut" | "manual";
+  reason: "power_cut" | "manual" | "rate_limit_retry";
 }
 
 const resumeStylesheet = StyleSheet.create((theme) => ({
@@ -1645,12 +1646,13 @@ const resumeStylesheet = StyleSheet.create((theme) => ({
 
 export const ResumeMarker = memo(function ResumeMarker({ reason }: ResumeMarkerProps) {
   const label = getResumeMarkerLabel({ reason });
+  const Icon = reason === "rate_limit_retry" ? Clock : Power;
 
   return (
     <View style={resumeStylesheet.container}>
       <View style={resumeStylesheet.line} />
       <View style={resumeStylesheet.label}>
-        <Power size={12} color="#a1a1aa" />
+        <Icon size={12} color="#a1a1aa" />
         <Text style={resumeStylesheet.text}>{label}</Text>
       </View>
       <View style={resumeStylesheet.line} />

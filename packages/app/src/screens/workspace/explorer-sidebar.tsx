@@ -31,6 +31,7 @@ interface ExplorerSidebarDockProps extends Pick<
   | "onCopyTerminalId"
   | "onReloadAgent"
   | "onRenameTab"
+  | "onOpenAgentSettings"
   | "onExitFocusMode"
 > {
   hoveredCloseTabKey: string | null;
@@ -62,6 +63,7 @@ export function ExplorerSidebarDock({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   onExitFocusMode,
   buildPaneContentModel,
   headerAction,
@@ -131,7 +133,7 @@ export function ExplorerSidebarDock({
                   onCopyAgentId={onCopyAgentId}
                   onCopyTerminalId={onCopyTerminalId}
                   onReloadAgent={onReloadAgent}
-                  onRenameTab={onRenameTab}
+                  onRenameTab={onRenameTab} onOpenAgentSettings={onOpenAgentSettings}
                   onCloseTabsToLeft={handleCloseTabsToLeft}
                   onCloseTabsToRight={handleCloseTabsToRight}
                   onCloseOtherTabs={handleCloseOtherTabs}

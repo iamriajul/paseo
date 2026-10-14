@@ -43,6 +43,7 @@ type RouterClient = Parameters<typeof mountServerDataPushRouter>[0]["client"];
 type DiffFile = SubscribeCheckoutDiffResponseMessage["payload"]["files"][number];
 
 const daemonConfig: MutableDaemonConfig = {
+  autoResumeOnRateLimit: true,
   relay: { enabled: false },
   mcp: { injectIntoAgents: true },
   browserTools: { enabled: false },

@@ -152,6 +152,7 @@ export const DEFAULT_CLIENT_CAPABILITIES = {
   [CLIENT_CAPS.pluginTimelineItems]: true,
   [CLIENT_CAPS.timelineProviderSwitches]: true,
   [CLIENT_CAPS.resumeTimelineItems]: true,
+  [CLIENT_CAPS.rateLimitResumeReason]: true,
   [CLIENT_CAPS.workspaceSetupBlocked]: true,
   [CLIENT_CAPS.workspaceSetupObservation]: true,
   [CLIENT_CAPS.pluginBinaryPayloads]: true,

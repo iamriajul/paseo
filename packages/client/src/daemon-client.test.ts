@@ -1157,6 +1157,7 @@ test("advertises client capabilities in hello", async () => {
       plugin_timeline_items: true,
       plugin_binary_payloads: true,
       resume_timeline_items: true,
+      rate_limit_resume_reason: true,
       workspace_setup_blocked: true,
       workspace_setup_observation: true,
       hello_rejection: true,

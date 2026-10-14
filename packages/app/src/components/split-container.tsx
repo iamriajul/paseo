@@ -90,6 +90,7 @@ interface SplitContainerProps {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
+  onOpenAgentSettings?: (tab: WorkspaceTabDescriptor) => void;
   onCloseTabsToLeft: (tabId: string, paneTabs: WorkspaceTabDescriptor[]) => Promise<void> | void;
   onCloseTabsToRight: (tabId: string, paneTabs: WorkspaceTabDescriptor[]) => Promise<void> | void;
   onCloseOtherTabs: (tabId: string, paneTabs: WorkspaceTabDescriptor[]) => Promise<void> | void;
@@ -178,6 +179,7 @@ export function SplitContainer({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   onCloseTabsToLeft,
   onCloseTabsToRight,
   onCloseOtherTabs,
@@ -291,6 +293,7 @@ export function SplitContainer({
                 onCopyTerminalId={onCopyTerminalId}
                 onReloadAgent={onReloadAgent}
                 onRenameTab={onRenameTab}
+                onOpenAgentSettings={onOpenAgentSettings}
                 onCloseTabsToLeft={onCloseTabsToLeft}
                 onCloseTabsToRight={onCloseTabsToRight}
                 onCloseOtherTabs={onCloseOtherTabs}
@@ -428,6 +431,7 @@ function SplitNodeView({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   onCloseTabsToLeft,
   onCloseTabsToRight,
   onCloseOtherTabs,
@@ -521,6 +525,7 @@ function SplitNodeView({
             onCopyTerminalId={onCopyTerminalId}
             onReloadAgent={onReloadAgent}
             onRenameTab={onRenameTab}
+            onOpenAgentSettings={onOpenAgentSettings}
             onCloseTabsToLeft={onCloseTabsToLeft}
             onCloseTabsToRight={onCloseTabsToRight}
             onCloseOtherTabs={onCloseOtherTabs}
@@ -575,6 +580,7 @@ function SplitNodeView({
               onCopyTerminalId={onCopyTerminalId}
               onReloadAgent={onReloadAgent}
               onRenameTab={onRenameTab}
+              onOpenAgentSettings={onOpenAgentSettings}
               onCloseTabsToLeft={onCloseTabsToLeft}
               onCloseTabsToRight={onCloseTabsToRight}
               onCloseOtherTabs={onCloseOtherTabs}
@@ -648,6 +654,7 @@ const SplitPaneView = memo(function SplitPaneView({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   onCloseTabsToLeft,
   onCloseTabsToRight,
   onCloseOtherTabs,
@@ -845,6 +852,7 @@ const SplitPaneView = memo(function SplitPaneView({
                 onCopyTerminalId={onCopyTerminalId}
                 onReloadAgent={onReloadAgent}
                 onRenameTab={onRenameTab}
+                onOpenAgentSettings={onOpenAgentSettings}
                 onCloseTabsToLeft={handleCloseTabsToLeft}
                 onCloseTabsToRight={handleCloseTabsToRight}
                 onCloseOtherTabs={handleCloseOtherTabs}

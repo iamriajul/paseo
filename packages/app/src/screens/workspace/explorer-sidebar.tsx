@@ -25,6 +25,7 @@ interface ExplorerSidebarDockProps extends Pick<
   | "onCopyTerminalId"
   | "onReloadAgent"
   | "onRenameTab"
+  | "onOpenAgentSettings"
   | "onCreateNewTab"
   | "onExitFocusMode"
 > {
@@ -68,6 +69,7 @@ export function ExplorerSidebarDock({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onOpenAgentSettings,
   onCloseTabsToLeft,
   onCloseTabsToRight,
   onCloseOtherTabs,
@@ -135,6 +137,7 @@ export function ExplorerSidebarDock({
                 onCopyTerminalId={onCopyTerminalId}
                 onReloadAgent={onReloadAgent}
                 onRenameTab={onRenameTab}
+                onOpenAgentSettings={onOpenAgentSettings}
                 onCloseTabsToLeft={handleCloseTabsToLeft}
                 onCloseTabsToRight={handleCloseTabsToRight}
                 onCloseOtherTabs={handleCloseOtherTabs}

@@ -1811,6 +1811,22 @@ export class Session {
     return source ? this.supportsForSource(capability, source) : this.supports(capability);
   }
 
+  // COMPAT(rateLimitResumeReason): added in v0.11.2, remove after 2027-04-13 once client floor >= v0.11.2.
+  private normalizeTimelineItemForClient<T extends { type: string }>(item: T, source?: object): T {
+    if (
+      item.type === "resume" &&
+      (item as unknown as { reason?: string }).reason === "rate_limit_retry"
+    ) {
+      const supportsRateLimitResume = source
+        ? this.supportsForSource(CLIENT_CAPS.rateLimitResumeReason, source)
+        : this.supports(CLIENT_CAPS.rateLimitResumeReason);
+      if (!supportsRateLimitResume) {
+        return { ...item, reason: "manual" };
+      }
+    }
+    return item;
+  }
+
   private forwardAgentStream(
     event: Extract<AgentManagerEvent, { type: "agent_stream" }>,
     serializedEvent: Extract<SessionOutboundMessage, { type: "agent_stream" }>["payload"]["event"],
@@ -1829,16 +1845,31 @@ export class Session {
       });
     }
     const payload = this.buildAgentStreamPayload(event, serializedEvent);
-    const messageFor = (source?: object): SessionOutboundMessage => ({
-      type: "agent_stream",
-      payload:
+    const messageFor = (source?: object): SessionOutboundMessage => {
+      let nextPayload =
         payload.epoch === undefined
           ? payload
           : {
               ...payload,
               epoch: this.wireEpoch(payload.epoch, event.retirementCount ?? 0, source),
+            };
+      if (serializedEvent.type === "timeline") {
+        const normalizedItem = this.normalizeTimelineItemForClient(serializedEvent.item, source);
+        if (normalizedItem !== serializedEvent.item) {
+          nextPayload = {
+            ...nextPayload,
+            event: {
+              ...serializedEvent,
+              item: normalizedItem as unknown as typeof serializedEvent.item,
             },
-    });
+          };
+        }
+      }
+      return {
+        type: "agent_stream",
+        payload: nextPayload,
+      };
+    };
     for (const subscription of this.timelineSubscriptions.values()) {
       const source = subscription.owner.source;
       if (!subscription.agentIds.has(event.agentId)) continue;
@@ -6426,10 +6457,11 @@ export class Session {
       if (!this.supportsTimelineItem(row.item, source)) {
         continue;
       }
+      const item = this.normalizeTimelineItemForClient(row.item, source);
       const event = serializeAgentStreamEvent({
         type: "timeline",
         provider: row.provider ?? provider,
-        item: row.item,
+        item: item as unknown as typeof row.item,
         ...(row.turnId ? { turnId: row.turnId } : {}),
         timestamp: row.timestamp,
       });
@@ -9945,9 +9977,12 @@ export class Session {
         selectedTimeline.startSeq !== null ? { epoch, seq: selectedTimeline.startSeq } : null;
       const endCursor =
         selectedTimeline.endSeq !== null ? { epoch, seq: selectedTimeline.endSeq } : null;
-      const entries = selectedTimeline.entries.filter((entry) =>
-        this.supportsTimelineItem(entry.item, source),
-      );
+      const entries = selectedTimeline.entries
+        .filter((entry) => this.supportsTimelineItem(entry.item, source))
+        .map((entry) => {
+          const item = this.normalizeTimelineItemForClient(entry.item, source);
+          return item === entry.item ? entry : Object.assign({}, entry, { item });
+        });
 
       const response: SessionOutboundMessage = {
         type: "fetch_agent_timeline_response",
@@ -10696,7 +10731,12 @@ export class Session {
           limit: msg.limit ?? (direction === "after" ? 0 : 200),
         },
       );
-      const rows = timeline.rows.filter((row) => this.supportsTimelineItem(row.item, source));
+      const rows = timeline.rows
+        .filter((row) => this.supportsTimelineItem(row.item, source))
+        .map((row) => {
+          const item = this.normalizeTimelineItemForClient(row.item, source);
+          return item === row.item ? row : Object.assign({}, row, { item });
+        });
       this.emitForSource(
         {
           type: "agent.provider_subagents.timeline.get.response",

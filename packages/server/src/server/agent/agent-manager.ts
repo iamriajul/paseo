@@ -7,6 +7,8 @@ import { LaunchWrapUnsupportedError, ProviderOptionsValidationError } from "./pr
 import type { AgentToolResult } from "@getpaseo/plugin/server";
 import type { RuntimeCleanupCandidate } from "./idle-runtime-cleanup/index.js";
 import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
+import type { AgentRateLimitAutoResumeManager } from "./agent-rate-limit-auto-resume.js";
+import { AGENT_LABEL_RATE_LIMIT_AUTO_RESUME } from "@getpaseo/protocol/agent-labels";
 import { AgentTurnBusyError, AgentTurnChangedError } from "./agent-prompt.js";
 import { TimelineProjection } from "./timeline-projection.js";
 import { lastAssistantMessageText } from "./assistant-message.js";
@@ -608,6 +610,7 @@ export interface AgentManagerOptions {
     agentId: string;
     expectedTurnId: string;
   }) => Promise<void>;
+  rateLimitAutoResumeManager?: AgentRateLimitAutoResumeManager | null;
   logger: Logger;
 }
 
@@ -1248,6 +1251,18 @@ function extractSwitchSourceFromStored(storedRecord: StoredAgentRecord) {
   };
 }
 
+export const RATE_LIMIT_ERROR_HEURISTIC =
+  /(?:429|rate[_\s-]?limit|cooldown|cooling down|quota|too many requests)/i;
+
+function resolveRescueTimeouts(
+  timeouts?: AgentManagerRescueTimeouts,
+): Required<AgentManagerRescueTimeouts> {
+  return {
+    reloadSessionCloseMs: timeouts?.reloadSessionCloseMs ?? RELOAD_SESSION_CLOSE_TIMEOUT_MS,
+    interruptSessionMs: timeouts?.interruptSessionMs ?? INTERRUPT_SESSION_TIMEOUT_MS,
+  };
+}
+
 export class AgentManager {
   private readonly pluginLifecycle: PluginLifecycle | undefined;
   private readonly retiredInternalAgents = new Map<
@@ -1321,6 +1336,7 @@ export class AgentManager {
   private onAgentArchived?: AgentArchivedCallback;
   private onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
   private logger: Logger;
+  private rateLimitAutoResumeManager: AgentRateLimitAutoResumeManager | null = null;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
   private readonly beforeSteerUnavailableFallback?: AgentManagerOptions["beforeSteerUnavailableFallback"];
   private readonly resolveWorkspaceProjectResourceApproval:
@@ -1344,12 +1360,8 @@ export class AgentManager {
     this.resolveWorkspaceProjectResourceApproval = options.resolveWorkspaceProjectResourceApproval;
     this.appendSystemPrompt = options.appendSystemPrompt ?? "";
     this.logger = options.logger.child({ module: "agent", component: "agent-manager" });
-    this.rescueTimeouts = {
-      reloadSessionCloseMs:
-        options.rescueTimeouts?.reloadSessionCloseMs ?? RELOAD_SESSION_CLOSE_TIMEOUT_MS,
-      interruptSessionMs:
-        options.rescueTimeouts?.interruptSessionMs ?? INTERRUPT_SESSION_TIMEOUT_MS,
-    };
+    this.rateLimitAutoResumeManager = options.rateLimitAutoResumeManager ?? null;
+    this.rescueTimeouts = resolveRescueTimeouts(options.rescueTimeouts);
     this.beforeSteerUnavailableFallback = options.beforeSteerUnavailableFallback;
     this.agentStreamCoalescer = new AgentStreamCoalescer({
       windowMs: options.agentStreamCoalesceWindowMs ?? AGENT_STREAM_COALESCE_DEFAULT_WINDOW_MS,
@@ -1373,6 +1385,14 @@ export class AgentManager {
     this.paseoToolsEnabled = options.paseoToolsEnabled ?? true;
     this.paseoToolCatalogFactory = options.paseoToolCatalogFactory ?? null;
     this.hasActiveVoiceTools = options.hasActiveVoiceTools ?? (() => false);
+  }
+
+  setRateLimitAutoResumeManager(manager: AgentRateLimitAutoResumeManager | null): void {
+    this.rateLimitAutoResumeManager = manager;
+  }
+
+  getRateLimitAutoResumeManager(): AgentRateLimitAutoResumeManager | null {
+    return this.rateLimitAutoResumeManager;
   }
 
   registerClient(provider: AgentProvider, client: AgentClient): void {
@@ -3636,6 +3656,7 @@ export class AgentManager {
     );
     await this.drainSessionEvents(agentId);
     if (canClose && !canClose()) return null;
+    this.rateLimitAutoResumeManager?.cancel(agentId);
     // Retain ownership until shutdown succeeds. A failed close may still own a
     // native writer, so publishing a resumable closed snapshot would orphan it.
     await agent.session.close();
@@ -3859,6 +3880,7 @@ export class AgentManager {
     record: StoredAgentRecord,
     archivedAt = new Date().toISOString(),
   ): Promise<ArchivedStoredAgentRecord> {
+    this.rateLimitAutoResumeManager?.cancel(record.id);
     const archivedRecord = await this.persistArchivedRecord(record, {
       archivedAt: record.archivedAt ?? archivedAt,
       updatedAt: archivedAt,
@@ -4585,6 +4607,9 @@ export class AgentManager {
         await this.setTitle(agentId, updates.title);
       }
       if (updates.labels) {
+        if (updates.labels[AGENT_LABEL_RATE_LIMIT_AUTO_RESUME] === "false") {
+          this.rateLimitAutoResumeManager?.cancel(agentId);
+        }
         await this.writeLabels(agentId, updates.labels);
       }
       return;
@@ -4878,6 +4903,8 @@ export class AgentManager {
       this.runs.settleForegroundRun(agentId, pendingRun.token);
       return null;
     }
+    this.rateLimitAutoResumeManager?.cancel(agentId);
+    this.rateLimitAutoResumeManager?.resetConsecutiveResumes(agentId);
     let effectivePrompt = prompt;
     try {
       // A rewind still open from an earlier failure must settle before the conversation moves on.
@@ -5756,6 +5783,7 @@ export class AgentManager {
     agentId: string,
     cause: RunCancellationCause,
   ): Promise<AgentRunCancellationResult> {
+    this.rateLimitAutoResumeManager?.cancel(agentId);
     const agent = this.requireSessionAgent(agentId);
     const run =
       this.runs.getRun(agentId) ??
@@ -7573,6 +7601,18 @@ export class AgentManager {
     }
   }
 
+  private async checkRateLimitAutoResumeOnIdle(agentId: string): Promise<void> {
+    if (!this.rateLimitAutoResumeManager) return;
+    try {
+      const lastMessage = await this.getLastAssistantMessage(agentId);
+      if (lastMessage && RATE_LIMIT_ERROR_HEURISTIC.test(lastMessage)) {
+        this.rateLimitAutoResumeManager.scheduleIfNeeded(agentId, lastMessage);
+      }
+    } catch (error) {
+      this.logger.debug({ err: error, agentId }, "Failed to check rate limit auto resume on idle");
+    }
+  }
+
   /**
    * Decides what a completed turn shows and records it on the turn's footer row, so
    * the live event and a later timeline fetch agree.
@@ -7612,6 +7652,7 @@ export class AgentManager {
     ) {
       (agent as ActiveManagedAgent).lifecycle = agent.historySaveError ? "error" : "idle";
     }
+    void this.checkRateLimitAutoResumeOnIdle(agent.id);
     void this.refreshRuntimeInfo(agent);
   }
 
@@ -7645,16 +7686,19 @@ export class AgentManager {
     }
     agent.lastError = event.error;
     this.resolvePendingPermissionsForAgent(agent, event.provider, options, "Turn failed");
-    await this.appendSystemErrorTimelineMessage(
-      agent,
-      event.provider,
-      this.formatTurnFailedMessage(event),
-      options,
-    );
+    const failureMessage = this.formatTurnFailedMessage(event);
+    await this.appendSystemErrorTimelineMessage(agent, event.provider, failureMessage, options);
+    const failureCandidates = [event.error, event.diagnostic, failureMessage];
+    for (const text of failureCandidates) {
+      if (text && this.rateLimitAutoResumeManager?.scheduleIfNeeded(agent.id, text)) {
+        break;
+      }
+    }
   }
 
   private onStreamTurnCanceled(params: {
     agent: ActiveManagedAgent;
+
     event: Extract<AgentStreamEvent, { type: "turn_canceled" }>;
     eventTurnId: string | undefined;
     isForegroundEvent: boolean;
@@ -7679,6 +7723,7 @@ export class AgentManager {
       "agent.manager.turn.canceled",
     );
     if (terminalDisposition === "stale") return;
+    this.rateLimitAutoResumeManager?.cancel(agent.id);
     if (!isForegroundEvent && !agent.activeForegroundTurnId && !agent.pendingReplacement) {
       agent.lifecycle = agent.historySaveError ? "error" : "idle";
     }

@@ -62,6 +62,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDot,
+  Clock,
   Copy,
   FileSymlink,
   Info,
@@ -1708,7 +1709,7 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
 });
 
 interface ResumeMarkerProps {
-  reason: "power_cut" | "manual";
+  reason: "power_cut" | "manual" | "rate_limit_retry";
 }
 
 const resumeStylesheet = StyleSheet.create((theme) => ({
@@ -1738,12 +1739,13 @@ const resumeStylesheet = StyleSheet.create((theme) => ({
 
 export const ResumeMarker = memo(function ResumeMarker({ reason }: ResumeMarkerProps) {
   const label = getResumeMarkerLabel({ reason });
+  const Icon = reason === "rate_limit_retry" ? Clock : Power;
 
   return (
     <View style={resumeStylesheet.container}>
       <View style={resumeStylesheet.line} />
       <View style={resumeStylesheet.label}>
-        <Power size={12} color="#a1a1aa" />
+        <Icon size={12} color="#a1a1aa" />
         <Text style={resumeStylesheet.text}>{label}</Text>
       </View>
       <View style={resumeStylesheet.line} />

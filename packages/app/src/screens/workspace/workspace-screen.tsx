@@ -143,6 +143,10 @@ import {
   WorkspaceTabRenameModal,
 } from "@/screens/workspace/use-workspace-tab-rename";
 import {
+  useWorkspaceAgentSettings,
+  WorkspaceAgentSettingsModal,
+} from "@/screens/workspace/use-workspace-agent-settings";
+import {
   WorkspaceDesktopTabsRow,
   useWorkspaceNewTabKeyboardAction,
   type WorkspaceDesktopTabRowItem,
@@ -1843,6 +1847,11 @@ function WorkspaceScreenContent({
   });
 
   const [effectiveHoveredCloseTabKey, setHoveredCloseTabKey] = useHoveredCloseTabKey(uiTabs);
+  const { activeAgentSettings, handleOpenAgentSettings, handleCloseAgentSettings } =
+    useWorkspaceAgentSettings({
+      normalizedServerId,
+      isRouteFocused,
+    });
   const { handleRenameTab, renamingTab, handleRenameModalSubmit, handleRenameModalClose } =
     useWorkspaceTabRename({
       client,
@@ -2942,6 +2951,7 @@ function WorkspaceScreenContent({
           onCopyTerminalId={handleCopyTerminalId}
           onReloadAgent={handleReloadAgent}
           onRenameTab={handleRenameTab}
+          onOpenAgentSettings={handleOpenAgentSettings}
           onCloseTab={commands.tabs.close}
           onCloseTabsAbove={actions.closeAbove}
           onCloseTabsBelow={actions.closeBelow}
@@ -2960,6 +2970,7 @@ function WorkspaceScreenContent({
       handleCopyTerminalId,
       handleReloadAgent,
       handleRenameTab,
+      handleOpenAgentSettings,
     ],
   );
   // Without a pane's tabs (above a split) the header carries workspace controls only: split panes
@@ -3077,6 +3088,7 @@ function WorkspaceScreenContent({
         onCopyTerminalId={handleCopyTerminalId}
         onReloadAgent={handleReloadAgent}
         onRenameTab={handleRenameTab}
+        onOpenAgentSettings={handleOpenAgentSettings}
         buildPaneContentModel={buildDesktopPaneContentModel}
       />
     );
@@ -3101,6 +3113,7 @@ function WorkspaceScreenContent({
     handleCopyTerminalId,
     handleReloadAgent,
     handleRenameTab,
+    handleOpenAgentSettings,
     buildDesktopPaneContentModel,
   ]);
   const rendersDesktopSplitContent = desktopSplitContent !== null;
@@ -3154,7 +3167,7 @@ function WorkspaceScreenContent({
               onCopyAgentId={handleCopyAgentId}
               onCopyTerminalId={handleCopyTerminalId}
               onReloadAgent={handleReloadAgent}
-              onRenameTab={handleRenameTab}
+              onRenameTab={handleRenameTab} onOpenAgentSettings={handleOpenAgentSettings}
               onCloseTabsToLeft={commands.tabs.closeToLeft}
               onCloseTabsToRight={commands.tabs.closeToRight}
               onCloseOtherTabs={commands.tabs.closeOthers}
@@ -3232,6 +3245,7 @@ function WorkspaceScreenContent({
         onCopyTerminalId={handleCopyTerminalId}
         onReloadAgent={handleReloadAgent}
         onRenameTab={handleRenameTab}
+        onOpenAgentSettings={handleOpenAgentSettings}
         onExitFocusMode={toggleFocusMode}
         buildPaneContentModel={buildDesktopPaneContentModel}
         headerAction={explorerControls.dockAction}
@@ -3258,6 +3272,7 @@ function WorkspaceScreenContent({
     handleCopyTerminalId,
     handleReloadAgent,
     handleRenameTab,
+    handleOpenAgentSettings,
     toggleFocusMode,
     buildDesktopPaneContentModel,
     explorerControls.dockAction,
@@ -3353,6 +3368,13 @@ function WorkspaceScreenContent({
           renamingTab={isRouteFocused ? renamingTab : null}
           onSubmit={handleRenameModalSubmit}
           onClose={handleRenameModalClose}
+        />
+        <WorkspaceAgentSettingsModal
+          activeAgentSettings={activeAgentSettings}
+          client={client}
+          normalizedServerId={normalizedServerId}
+          queryClient={queryClient}
+          onClose={handleCloseAgentSettings}
         />
       </View>
     </RenderProfile>

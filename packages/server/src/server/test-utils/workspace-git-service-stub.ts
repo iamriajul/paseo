@@ -83,6 +83,7 @@ export function createNoopWorkspaceGitService(
     onWorkspaceStateMayHaveChanged: () => {},
     markUnwatchedStateStale: () => {},
     invalidateForge: () => {},
+    applyRemotePoll: () => {},
     getMetrics: () => ({
       workspaceTargetCount: 0,
       workspaceListenerCount: 0,

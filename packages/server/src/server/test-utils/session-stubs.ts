@@ -55,6 +55,7 @@ export function asAgentManager(stub: {
     getAgentBackgroundWorkSummary: () => undefined,
     getAgentWaitingOn: () => 0,
     getAgentLocalWaitingOn: () => 0,
+    getRateLimitAutoResumeManager: () => null,
     ...stub,
   });
 }

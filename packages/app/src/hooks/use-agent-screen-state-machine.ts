@@ -2,6 +2,7 @@ import { useRef } from "react";
 import type { AgentCapabilityFlags, AgentProvider } from "@getpaseo/protocol/agent-types";
 import type { Agent } from "@/stores/session-store";
 import type { ViewedTimelineStatus } from "@/timeline/viewed-timeline-sync";
+import type { AgentRateLimitCooldownPayload } from "@getpaseo/protocol/messages";
 
 export interface AgentScreenAgent {
   serverId: string;
@@ -22,6 +23,7 @@ export interface AgentScreenAgent {
   options?: Agent["options"];
   controls?: Agent["controls"];
   lastError?: string | null;
+  rateLimitCooldown?: AgentRateLimitCooldownPayload | null;
   projectPlacement?: {
     projectKey?: string;
     projectName?: string;

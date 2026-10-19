@@ -1177,6 +1177,14 @@ export const AgentBackgroundWorkSummarySchema = z.object({
 
 export type AgentBackgroundWorkSummary = z.infer<typeof AgentBackgroundWorkSummarySchema>;
 
+export const AgentRateLimitCooldownPayloadSchema = z.object({
+  scheduledFor: z.string(),
+  retryAfter: z.string(),
+  consecutiveResumes: z.number().optional(),
+});
+
+export type AgentRateLimitCooldownPayload = z.infer<typeof AgentRateLimitCooldownPayloadSchema>;
+
 export const AgentSnapshotPayloadSchema = z.object({
   id: z.string(),
   provider: AgentProviderSchema,
@@ -1232,6 +1240,7 @@ export const AgentSnapshotPayloadSchema = z.object({
   // Background agent: hidden from default discovery, tabs, tracks and notifications.
   // Fixed at creation. Effective background also includes the workspace's flag.
   background: z.boolean().optional(),
+  rateLimitCooldown: AgentRateLimitCooldownPayloadSchema.nullable().optional(),
 });
 
 export type AgentSnapshotPayload = z.infer<typeof AgentSnapshotPayloadSchema>;
@@ -1261,6 +1270,7 @@ export const AgentListItemPayloadSchema = z.object({
   attentionTimestamp: z.string().nullable().optional(),
   labels: z.record(z.string(), z.string()).default({}),
   providerUnavailable: z.boolean().optional(),
+  rateLimitCooldown: AgentRateLimitCooldownPayloadSchema.nullable().optional(),
 });
 
 export type AgentListItemPayload = z.infer<typeof AgentListItemPayloadSchema>;
@@ -2923,6 +2933,36 @@ export const AgentProviderSwitchRequestSchema = z.object({
   activeTurnBehavior: z.literal("queue").optional(),
 });
 
+export const AgentRateLimitCooldownResumeRequestMessageSchema = z.object({
+  type: z.literal("agent.rate_limit_cooldown.resume.request"),
+  requestId: z.string(),
+  agentId: z.string(),
+});
+
+export const AgentRateLimitCooldownResumeResponseMessageSchema = z.object({
+  type: z.literal("agent.rate_limit_cooldown.resume.response"),
+  payload: z.object({
+    requestId: z.string(),
+    accepted: z.boolean(),
+    error: z.string().nullable().optional(),
+  }),
+});
+
+export const AgentRateLimitCooldownCancelRequestMessageSchema = z.object({
+  type: z.literal("agent.rate_limit_cooldown.cancel.request"),
+  requestId: z.string(),
+  agentId: z.string(),
+});
+
+export const AgentRateLimitCooldownCancelResponseMessageSchema = z.object({
+  type: z.literal("agent.rate_limit_cooldown.cancel.response"),
+  payload: z.object({
+    requestId: z.string(),
+    accepted: z.boolean(),
+    error: z.string().nullable().optional(),
+  }),
+});
+
 export const UpdateAgentResponseMessageSchema = z.object({
   type: z.literal("update_agent_response"),
   payload: AgentActionResponsePayloadSchema,
@@ -4528,6 +4568,8 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   AgentConfigApplyRequestMessageSchema,
   AgentDetachRequestMessageSchema,
   AgentRewindRequestMessageSchema,
+  AgentRateLimitCooldownResumeRequestMessageSchema,
+  AgentRateLimitCooldownCancelRequestMessageSchema,
   AgentPermissionResponseMessageSchema,
   DiffSubscribeRequestSchema,
   DiffUnsubscribeRequestSchema,
@@ -5194,6 +5236,8 @@ export const ServerInfoStatusPayloadSchema = z
         uploadedImageAttachments: z.boolean().optional(),
         // COMPAT(scheduledPrompt): added in v0.12.0, remove after 2027-04-12.
         scheduledPrompt: z.boolean().optional(),
+        // COMPAT(rateLimitCooldownControls): added in v0.12.0, remove after 2027-04-18.
+        rateLimitCooldownControls: z.boolean().optional(),
       })
       .optional(),
   })
@@ -9494,6 +9538,8 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   AgentConfigApplyResponseMessageSchema,
   AgentDetachResponseMessageSchema,
   AgentRewindResponseMessageSchema,
+  AgentRateLimitCooldownResumeResponseMessageSchema,
+  AgentRateLimitCooldownCancelResponseMessageSchema,
   UpdateAgentResponseMessageSchema,
   ProjectRenameResponseSchema,
   ProjectIconSetResponseSchema,
@@ -9744,6 +9790,18 @@ export type SetAgentFeatureResponseMessage = z.infer<typeof SetAgentFeatureRespo
 export type AgentConfigApplyResponseMessage = z.infer<typeof AgentConfigApplyResponseMessageSchema>;
 export type AgentDetachResponseMessage = z.infer<typeof AgentDetachResponseMessageSchema>;
 export type AgentRewindResponseMessage = z.infer<typeof AgentRewindResponseMessageSchema>;
+export type AgentRateLimitCooldownResumeRequestMessage = z.infer<
+  typeof AgentRateLimitCooldownResumeRequestMessageSchema
+>;
+export type AgentRateLimitCooldownResumeResponseMessage = z.infer<
+  typeof AgentRateLimitCooldownResumeResponseMessageSchema
+>;
+export type AgentRateLimitCooldownCancelRequestMessage = z.infer<
+  typeof AgentRateLimitCooldownCancelRequestMessageSchema
+>;
+export type AgentRateLimitCooldownCancelResponseMessage = z.infer<
+  typeof AgentRateLimitCooldownCancelResponseMessageSchema
+>;
 export type UpdateAgentResponseMessage = z.infer<typeof UpdateAgentResponseMessageSchema>;
 export type ProjectRenameResponse = z.infer<typeof ProjectRenameResponseSchema>;
 export type ProjectIconSetResponse = z.infer<typeof ProjectIconSetResponseSchema>;

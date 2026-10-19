@@ -40,6 +40,7 @@ import type {
   AgentBackgroundWorkSummary,
   ServerInfoStatusPayload,
   ProjectPlacementPayload,
+  AgentRateLimitCooldownPayload,
   ServerCapabilities,
   WorkspaceDescriptorPayload,
   WorkspaceProjectDescriptorPayload,
@@ -115,6 +116,7 @@ export interface Agent {
   parentAgentId: string | null;
   labels: Record<string, string>;
   metadata?: Record<string, JsonValue>;
+  rateLimitCooldown?: AgentRateLimitCooldownPayload | null;
   projectPlacement?: ProjectPlacementPayload | null;
 }
 

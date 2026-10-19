@@ -120,6 +120,7 @@ import { derivePendingPermissionKey, normalizeAgentSnapshot } from "@/utils/agen
 import { applyLegacyDaemonWorkspaceOwnership } from "@/workspace/legacy-daemon-workspaces";
 import type { WorkspaceFileOpenRequest } from "@/workspace/file-open";
 import { buildDraftAgentSetup, type ClientSlashCommand } from "@/client-slash-commands";
+import { useIsRateLimitCooldownActive } from "@/rate-limit-cooldown/use-rate-limit-cooldown";
 
 interface ChatAgentStateShape {
   serverId: string | null;
@@ -136,6 +137,7 @@ interface ChatAgentStateShape {
   options?: Agent["options"];
   controls?: Agent["controls"];
   lastError?: Agent["lastError"] | null;
+  rateLimitCooldown?: Agent["rateLimitCooldown"] | null;
 }
 
 interface ChatAgentSelectedState extends ChatAgentStateShape {
@@ -172,6 +174,7 @@ const EMPTY_CHAT_AGENT_STATE: ChatAgentSelectedState = {
   archivedAt: null,
   requiresAttention: false,
   attentionReason: null,
+  rateLimitCooldown: null,
 };
 
 function selectChatAgentState(
@@ -199,6 +202,7 @@ function selectChatAgentState(
     archivedAt: agent.archivedAt ?? null,
     requiresAttention: agent.requiresAttention ?? false,
     attentionReason: agent.attentionReason ?? null,
+    rateLimitCooldown: agent.rateLimitCooldown ?? null,
   };
 }
 
@@ -224,6 +228,7 @@ function buildChatAgentFromState(
     options: state.options,
     controls: state.controls,
     lastError: state.lastError ?? null,
+    rateLimitCooldown: state.rateLimitCooldown ?? null,
     projectPlacement,
   };
 }

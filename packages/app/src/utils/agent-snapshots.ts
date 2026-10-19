@@ -83,6 +83,7 @@ export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
     ...(agent.lastUsage ? { lastUsage: agent.lastUsage } : {}),
     ...(agent.sessionMetrics ? { sessionMetrics: agent.sessionMetrics } : {}),
     ...(agent.lastError ? { lastError: agent.lastError } : {}),
+    ...(agent.rateLimitCooldown ? { rateLimitCooldown: agent.rateLimitCooldown } : {}),
     title: agent.title,
     labels: agent.labels,
     ...(agent.metadata ? { metadata: agent.metadata } : {}),
@@ -147,5 +148,6 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
     parentAgentId,
     labels: snapshot.labels,
     metadata: snapshot.metadata,
+    rateLimitCooldown: snapshot.rateLimitCooldown ?? null,
   };
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/shallow";
 import { useTranslation } from "react-i18next";
 import { i18n } from "@/i18n/i18next";
@@ -5,6 +6,7 @@ import { useProviderIcon } from "@/components/provider-icons";
 import type { PanelDescriptor } from "@/panels/panel-registry";
 import { resolveAgentLabel } from "@/panels/tab-labels";
 import { useSessionStore, selectAgentTurnPresentation, type Agent } from "@/stores/session-store";
+import { useIsRateLimitCooldownActive } from "@/rate-limit-cooldown/use-rate-limit-cooldown";
 import { deriveSidebarStateBucket } from "@/utils/sidebar-agent-state";
 
 export { resolveAgentLabel };
@@ -39,11 +41,19 @@ export function useAgentDescriptor(
         requiresAttention: agent?.requiresAttention ?? false,
         attentionReason: agent?.attentionReason ?? null,
         isTurnActive: selectAgentTurnPresentation(session, target.agentId).isActive,
+        rateLimitCooldown: agent?.rateLimitCooldown ?? null,
       };
     }),
   );
+  const { t } = useTranslation();
   const icon = useProviderIcon(descriptorState.provider, context.serverId);
-  return buildAgentDescriptor({ ...descriptorState, icon });
+  const isCooldown = useIsRateLimitCooldownActive(descriptorState.rateLimitCooldown);
+  const { rateLimitCooldown: _rateLimitCooldown, ...state } = descriptorState;
+  return buildAgentDescriptor({
+    ...state,
+    icon,
+    cooldownTitle: isCooldown ? t("rateLimitCooldown.title") : null,
+  });
 }
 
 export function buildAgentDescriptor(input: {
@@ -56,26 +66,33 @@ export function buildAgentDescriptor(input: {
   attentionReason: Agent["attentionReason"];
   isTurnActive: boolean;
   icon: PanelDescriptor["icon"];
+  /** Set while a rate-limit cooldown is active; the tab reads as waiting on the cooldown. */
+  cooldownTitle?: string | null;
 }): PanelDescriptor {
   const provider = input.provider;
   const label = resolveAgentLabel(input.title);
+  const providerLabel = formatProviderLabel(provider);
+  const cooldownTitle = input.cooldownTitle ?? null;
   const statusBucket = input.status
     ? deriveSidebarStateBucket({
         status: input.isTurnActive ? "running" : input.status,
         backgroundWork: input.backgroundWork,
         pendingPermissionCount: input.pendingPermissionCount,
-        requiresAttention: input.requiresAttention,
-        attentionReason: input.attentionReason,
+        requiresAttention: input.requiresAttention || cooldownTitle !== null,
+        attentionReason: cooldownTitle ? null : input.attentionReason,
       })
     : null;
 
   return {
     label: label ?? "",
     subtitle:
-      statusBucket === "running" && !input.isTurnActive && input.status !== "running"
+      cooldownTitle ??
+      (statusBucket === "running" && !input.isTurnActive && input.status !== "running"
         ? i18n.t("message.backgroundWork.running")
-        : `${formatProviderLabel(provider)} agent`,
-    tooltip: label ?? `${formatProviderLabel(provider)} agent`,
+        : `${providerLabel} agent`),
+    tooltip: cooldownTitle
+      ? `${label ?? providerLabel} · ${cooldownTitle}`
+      : (label ?? `${providerLabel} agent`),
     titleState: label ? "ready" : "loading",
     icon: input.icon,
     statusBucket,

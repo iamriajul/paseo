@@ -1183,6 +1183,7 @@ export const AgentSnapshotPayloadSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   lastUserMessageAt: z.string().nullable(),
+  lastResponseAt: z.string().nullable().optional(),
   status: AgentStatusSchema,
   backgroundWork: AgentBackgroundWorkSummarySchema.optional(),
   /**
@@ -1217,6 +1218,7 @@ export const AgentSnapshotPayloadSchema = z.object({
   // Fixed at creation. Effective background also includes the workspace's flag.
   background: z.boolean().optional(),
   rateLimitCooldown: AgentRateLimitCooldownPayloadSchema.nullable().optional(),
+  consecutiveWarmPings: z.number().optional(),
 });
 
 export type AgentSnapshotPayload = z.infer<typeof AgentSnapshotPayloadSchema>;
@@ -1240,6 +1242,7 @@ export const AgentListItemPayloadSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   lastUserMessageAt: z.string().nullable(),
+  lastResponseAt: z.string().nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   requiresAttention: z.boolean().optional(),
   attentionReason: z.enum(["finished", "error", "permission"]).nullable().optional(),

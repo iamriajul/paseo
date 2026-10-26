@@ -9,8 +9,11 @@ import type { AgentToolResult } from "@getpaseo/plugin/server";
 import type { RuntimeCleanupCandidate } from "./idle-runtime-cleanup/index.js";
 import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
 import type { AgentRateLimitAutoResumeManager } from "./agent-rate-limit-auto-resume.js";
+import type { AgentCacheWarmManager } from "./agent-cache-warm.js";
+import { CLAUDE_CACHE_WARM_FEATURE_ID } from "./providers/claude/feature-definitions.js";
 import type { AgentRateLimitCooldownPayload } from "@getpaseo/protocol/messages";
 import { AGENT_LABEL_RATE_LIMIT_AUTO_RESUME } from "@getpaseo/protocol/agent-labels";
+import { isCacheWarmPrompt } from "@getpaseo/protocol/agent-cache-warm";
 import { AgentTurnBusyError, AgentTurnChangedError } from "./agent-prompt.js";
 import { TimelineProjection } from "./timeline-projection.js";
 import { lastAssistantMessageText } from "./assistant-message.js";
@@ -360,6 +363,7 @@ interface ResumeAgentOptions {
   createdAt?: Date;
   updatedAt?: Date;
   lastUserMessageAt?: Date | null;
+  lastResponseAt?: Date | null;
   labels?: Record<string, string>;
   metadata?: AgentMetadata;
   workspaceId?: string;
@@ -468,7 +472,7 @@ export type UsageObservedListener = (
 ) => void;
 
 export type AgentManagerEvent =
-  | { type: "agent_state"; agent: ManagedAgent }
+  | { type: "agent_state"; agent: ManagedAgent; isWarmPing?: boolean }
   | { type: "agent_removed"; agentId: string; workspaceId?: string; internal: boolean }
   | { type: "provider_subagent"; event: ProviderSubagentStoreEvent }
   | {
@@ -646,6 +650,7 @@ export interface AgentManagerOptions {
     expectedTurnId: string;
   }) => Promise<void>;
   rateLimitAutoResumeManager?: AgentRateLimitAutoResumeManager | null;
+  cacheWarmManager?: AgentCacheWarmManager | null;
   logger: Logger;
 }
 
@@ -823,8 +828,11 @@ interface ManagedAgentBase {
   pendingTurnClaim: "replacement" | "queued_follow_up" | null;
   persistence: AgentPersistenceHandle | null;
   lastUserMessageAt: Date | null;
+  lastResponseAt: Date | null;
   activeTurnId: string | null;
   activeTurnStartedAt: Date | null;
+  activeTurnIsWarmPing?: boolean;
+  consecutiveWarmPings?: number;
   lastUsage?: AgentUsage;
   /** Provider-owned session metrics, replaced whole on every provider update. */
   sessionMetrics?: AgentMetric[];
@@ -1440,6 +1448,7 @@ export class AgentManager {
   private onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
   private logger: Logger;
   private rateLimitAutoResumeManager: AgentRateLimitAutoResumeManager | null = null;
+  private cacheWarmManager: AgentCacheWarmManager | null = null;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
   private readonly beforeSteerUnavailableFallback?: AgentManagerOptions["beforeSteerUnavailableFallback"];
   private readonly resolveWorkspaceProjectResourceApproval:
@@ -1464,6 +1473,7 @@ export class AgentManager {
     this.appendSystemPrompt = options.appendSystemPrompt ?? "";
     this.logger = options.logger.child({ module: "agent", component: "agent-manager" });
     this.rateLimitAutoResumeManager = options.rateLimitAutoResumeManager ?? null;
+    this.cacheWarmManager = options.cacheWarmManager ?? null;
     this.rescueTimeouts = resolveRescueTimeouts(options.rescueTimeouts);
     this.beforeSteerUnavailableFallback = options.beforeSteerUnavailableFallback;
     this.agentStreamCoalescer = new AgentStreamCoalescer({
@@ -1496,6 +1506,14 @@ export class AgentManager {
 
   getRateLimitAutoResumeManager(): AgentRateLimitAutoResumeManager | null {
     return this.rateLimitAutoResumeManager;
+  }
+
+  setCacheWarmManager(manager: AgentCacheWarmManager | null): void {
+    this.cacheWarmManager = manager;
+  }
+
+  getCacheWarmManager(): AgentCacheWarmManager | null {
+    return this.cacheWarmManager;
   }
 
   setRateLimitCooldown(agentId: string, cooldown: AgentRateLimitCooldownPayload | null): void {
@@ -3757,6 +3775,7 @@ export class AgentManager {
         createdAt: existing.createdAt,
         updatedAt: existing.updatedAt,
         lastUserMessageAt: existing.lastUserMessageAt,
+        lastResponseAt: existing.lastResponseAt,
         lastUsage: preservedLastUsage,
         sessionMetrics: preservedSessionMetrics,
         lastError: preservedLastError,
@@ -4067,6 +4086,7 @@ export class AgentManager {
     await this.drainSessionEvents(agentId);
     if (canClose && !canClose()) return null;
     this.rateLimitAutoResumeManager?.cancel(agentId);
+    this.cacheWarmManager?.cancel(agentId);
     // Retain ownership until shutdown succeeds. A failed close may still own a
     // native writer, so publishing a resumable closed snapshot would orphan it.
     await agent.session.close();
@@ -4293,6 +4313,7 @@ export class AgentManager {
     archivedAt = new Date().toISOString(),
   ): Promise<ArchivedStoredAgentRecord> {
     this.rateLimitAutoResumeManager?.cancel(record.id);
+    this.cacheWarmManager?.cancel(record.id);
     const archivedRecord = await this.persistArchivedRecord(record, {
       archivedAt: record.archivedAt ?? archivedAt,
       updatedAt: archivedAt,
@@ -4401,6 +4422,8 @@ export class AgentManager {
         unsubscribeSession: null,
         persistence: record.persistence ?? null,
         lastUserMessageAt: record.lastUserMessageAt ? new Date(record.lastUserMessageAt) : null,
+        lastResponseAt: record.lastResponseAt ? new Date(record.lastResponseAt) : null,
+        consecutiveWarmPings: record.consecutiveWarmPings ?? undefined,
         lastUsage: undefined,
         sessionMetrics: record.sessionMetrics,
         lastError: record.lastError ?? undefined,
@@ -4589,6 +4612,12 @@ export class AgentManager {
           }
           this.storeOptionsPatch({ agent, patch: { ...patch, ...ended } });
           this.updateEffectiveOptions({ agent, sent, reported: ended });
+          if (CLAUDE_CACHE_WARM_FEATURE_ID in patch) {
+            this.cacheWarmManager?.onFeatureToggled(
+              agentId,
+              agent.effectiveOptions[CLAUDE_CACHE_WARM_FEATURE_ID] === true,
+            );
+          }
           this.touchUpdatedAt(agent);
           this.emitState(agent);
         },
@@ -5395,6 +5424,7 @@ export class AgentManager {
     }
     this.rateLimitAutoResumeManager?.cancel(agentId);
     this.rateLimitAutoResumeManager?.resetConsecutiveResumes(agentId);
+    this.cacheWarmManager?.cancel(agentId);
     let effectivePrompt = prompt;
     try {
       // A rewind still open from an earlier failure must settle before the conversation moves on.
@@ -5652,6 +5682,7 @@ export class AgentManager {
       agent.pendingTurnClaim = null;
       const turnStartedAt = new Date();
       agent.activeForegroundTurnId = turnId;
+      agent.activeTurnIsWarmPing = options?.isWarmPing ?? false;
       this.openActiveTurn(agent, turnId, turnStartedAt);
       agent.attention = { requiresAttention: false };
       agent.lifecycle = "running";
@@ -5694,17 +5725,29 @@ export class AgentManager {
           yield event;
         }
       } finally {
-        if (turnStream) {
-          this.runs.deleteWaiter(agent, turnStream.waiter);
-        }
-        this.runs.settleForegroundRun(agentId, pendingRun.token);
-        if (!agent.activeForegroundTurnId) {
-          await this.refreshRuntimeInfo(agent);
-        }
+        await this.settleStreamForwarder(agent, pendingRun, turnStream);
       }
     }.call(this);
 
     return streamForwarder;
+  }
+
+  private async settleStreamForwarder(
+    agent: ActiveManagedAgent,
+    pendingRun: PendingForegroundRun,
+    turnStream: ReturnType<AgentRunState["createTurnStream"]> | null,
+  ): Promise<void> {
+    if (turnStream) {
+      this.runs.deleteWaiter(agent, turnStream.waiter);
+    }
+    this.runs.settleForegroundRun(agent.id, pendingRun.token);
+    if (!agent.activeForegroundTurnId) {
+      await this.refreshRuntimeInfo(agent);
+    }
+    const currentAgent = this.getAgent(agent.id);
+    if (currentAgent?.lifecycle === "idle") {
+      this.cacheWarmManager?.schedule(agent.id);
+    }
   }
 
   private publishAcceptedForegroundStart(params: {
@@ -5869,6 +5912,8 @@ export class AgentManager {
   /** Returns true when a ready queued follow-up should be woken after `turn_completed` broadcasts. */
   private finalizeForegroundTurn(agent: ActiveManagedAgent, turnId?: string): boolean {
     const mutableAgent = agent;
+    const isWarmPingTurn = Boolean(mutableAgent.activeTurnIsWarmPing);
+    mutableAgent.activeTurnIsWarmPing = false;
     if (turnId) {
       this.runs.rememberFinalizedTurn(mutableAgent, turnId);
     }
@@ -5924,7 +5969,10 @@ export class AgentManager {
     );
     if (!mutableAgent.pendingTurnClaim) {
       this.touchUpdatedAt(mutableAgent);
-      this.emitState(mutableAgent, { finishedTurnId: turnId });
+      this.emitState(mutableAgent, { finishedTurnId: turnId, isWarmPing: isWarmPingTurn });
+      if (nextLifecycle === "idle") {
+        this.cacheWarmManager?.schedule(mutableAgent.id);
+      }
       return false;
     }
     return hasQueuedFollowUpClaim;
@@ -6486,6 +6534,7 @@ export class AgentManager {
     stopEntry?: ActiveStopCancellation;
   }): Promise<AgentRunCancellationResult> {
     this.rateLimitAutoResumeManager?.cancel(agentId);
+    this.cacheWarmManager?.cancel(agentId);
     const agent = this.requireSessionAgent(agentId);
     const run =
       this.runs.getRun(agentId) ??
@@ -7315,6 +7364,7 @@ export class AgentManager {
       createdAt?: Date;
       updatedAt?: Date;
       lastUserMessageAt?: Date | null;
+      lastResponseAt?: Date | null;
       labels?: Record<string, string>;
       metadata?: AgentMetadata;
       providerHistory?: readonly TimelineEntry[];
@@ -7434,6 +7484,8 @@ export class AgentManager {
       }
       await this.drainSessionEvents(managed.id);
       this.assertAgentRegistrationActive(managed);
+      this.cacheWarmManager?.onAgentRegistered(managed.id, managed.consecutiveWarmPings);
+      this.cacheWarmManager?.schedule(managed.id);
       return { ...managed };
     } catch (error) {
       if (!registered) {
@@ -7654,6 +7706,7 @@ export class AgentManager {
           createdAt?: Date;
           updatedAt?: Date;
           lastUserMessageAt?: Date | null;
+          lastResponseAt?: Date | null;
           labels?: Record<string, string>;
           historyPrimed?: boolean;
           lastUsage?: AgentUsage;
@@ -7671,6 +7724,7 @@ export class AgentManager {
       updatedAt: options?.updatedAt ?? now,
       historyPrimed: options?.historyPrimed ?? durableTimelineHasRows,
       lastUserMessageAt: options?.lastUserMessageAt ?? null,
+      lastResponseAt: options?.lastResponseAt ?? null,
       lastUsage: options?.lastUsage,
       lastError: options?.lastError,
       attention: resolveInitialAttention(options?.attention),
@@ -7690,6 +7744,7 @@ export class AgentManager {
           createdAt?: Date;
           updatedAt?: Date;
           lastUserMessageAt?: Date | null;
+          lastResponseAt?: Date | null;
           labels?: Record<string, string>;
           metadata?: AgentMetadata;
           lastUsage?: AgentUsage;
@@ -7755,6 +7810,7 @@ export class AgentManager {
     cancelReason: string,
   ): Promise<ManagedAgentClosed> {
     this.agentStreamCoalescer.flushAndDiscard(agent.id);
+    this.cacheWarmManager?.cancel(agent.id);
     // The flushed output belongs before the closed state.
     await this.timeline.settled({ agentId: agent.id });
     this.agents.delete(agent.id);
@@ -7789,6 +7845,7 @@ export class AgentManager {
   }
 
   private async discardRetainedAgentState(agentId: string): Promise<void> {
+    this.cacheWarmManager?.deleteAgent(agentId);
     const removed = await this.providerSubagents.deleteParent(agentId);
     this.discardRuntimeState(agentId);
     for (const event of removed) this.publishProviderSubagent(event);
@@ -8627,6 +8684,8 @@ export class AgentManager {
     );
     if (terminalDisposition === "stale") return;
     this.rateLimitAutoResumeManager?.resetConsecutiveResumes(agent.id);
+    agent.lastResponseAt = new Date();
+    this.cacheWarmManager?.onTurnCompleted(agent.id, agent.lastResponseAt);
     if (event.usage) {
       agent.lastUsage = { ...agent.lastUsage, ...event.usage };
     }
@@ -8706,6 +8765,7 @@ export class AgentManager {
     );
     if (terminalDisposition === "stale") return;
     this.rateLimitAutoResumeManager?.cancel(agent.id);
+    this.cacheWarmManager?.cancel(agent.id);
     if (
       !isForegroundEvent &&
       !agent.activeForegroundTurnId &&
@@ -8735,6 +8795,7 @@ export class AgentManager {
       },
       "agent.manager.turn.started",
     );
+    this.cacheWarmManager?.onTurnStarted(agent.id);
     if (isForegroundEvent) {
       flags.shouldDispatchEvent = false;
       flags.shouldNotifyWaiters = false;
@@ -8932,7 +8993,7 @@ export class AgentManager {
           options?.onRecorded?.();
           this.publishTimelineEvent(agentId, event, commit);
           if (options?.notifyWaiters) this.notifyForegroundTurnWaiters(agentId, event);
-          if (item.type === "user_message") {
+          if (item.type === "user_message" && !isCacheWarmPrompt(item.text)) {
             const agent = this.agents.get(agentId);
             if (agent) {
               agent.lastUserMessageAt = new Date();
@@ -9106,6 +9167,7 @@ export class AgentManager {
       ...(options?.rejected ? { rejected: true } : {}),
       onRecorded: () => {
         this.touchUpdatedAt(agent);
+        this.cacheWarmManager?.onMessageActivity(agent.id);
       },
     });
   }
@@ -9190,15 +9252,23 @@ export class AgentManager {
 
   private emitState(
     agent: ManagedAgent,
-    options?: { persist?: boolean; finishedTurnId?: string },
+    options?: { persist?: boolean; isWarmPing?: boolean; finishedTurnId?: string },
   ): void {
     // Keep attention as an edge-triggered unread signal, not a level signal.
-    this.checkAndSetAttention(agent, options?.finishedTurnId);
+    this.checkAndSetAttention(agent, options?.finishedTurnId, options?.isWarmPing);
     if (options?.persist !== false) {
       this.enqueueBackgroundPersist(agent);
     }
 
     this.syncControls(agent);
+
+    if (
+      agent.lifecycle === "idle" &&
+      !this.hasInFlightRun(agent.id) &&
+      (!agent.pendingPermissions || agent.pendingPermissions.size === 0)
+    ) {
+      this.cacheWarmManager?.schedule(agent.id);
+    }
 
     this.logger.trace(
       {
@@ -9217,6 +9287,7 @@ export class AgentManager {
     this.dispatch({
       type: "agent_state",
       agent: { ...agent },
+      isWarmPing: options?.isWarmPing,
     });
   }
 
@@ -9226,14 +9297,15 @@ export class AgentManager {
     }
   }
 
-  private checkAndSetAttention(agent: ManagedAgent, finishedTurnId?: string): void {
+  private checkAndSetAttention(agent: ManagedAgent, finishedTurnId?: string, isWarmPing = false): void {
     const previousStatus = this.previousStatuses.get(agent.id);
     const currentStatus = agent.lifecycle;
 
     // Track the new status
     this.previousStatuses.set(agent.id, currentStatus);
 
-    if (!raisesAttention(agent)) {
+    // Skip attention tracking for internal agents or daemon-initiated cache warm pings
+    if (!raisesAttention(agent) || isWarmPing) {
       return;
     }
 

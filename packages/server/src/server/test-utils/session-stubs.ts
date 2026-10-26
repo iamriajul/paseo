@@ -43,6 +43,8 @@ export function asAgentManager(stub: {
     effectiveOptionsFor: (_provider: string, own?: Record<string, unknown>) => own ?? {},
     getAgentBackgroundWorkSummary: () => undefined,
     getRateLimitAutoResumeManager: () => null,
+    resolveStoredAgentLastResponseAt: (record: { lastResponseAt?: string | null }) =>
+      record.lastResponseAt ?? null,
     ...stub,
   });
 }

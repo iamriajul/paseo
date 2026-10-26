@@ -3,6 +3,7 @@ import type {
   AgentOptionSelectControl,
   AgentOptionToggleControl,
 } from "../../agent-sdk-types.js";
+import { isClaudeModel } from "@getpaseo/protocol/agent-cache-warm";
 import {
   claudeManifestModelSupportsFastMode,
   claudeManifestModelSupportsUltracode,
@@ -70,8 +71,9 @@ export function buildClaudeControls(
     ...(independentUltracode && claudeManifestModelSupportsUltracode(modelId)
       ? [{ ...CLAUDE_ULTRACODE_CONTROL }]
       : []),
-    { ...CLAUDE_PROMPT_CACHE_TTL_CONTROL },
-    { ...CLAUDE_CACHE_WARM_CONTROL },
+    ...(isClaudeModel(modelId)
+      ? [{ ...CLAUDE_PROMPT_CACHE_TTL_CONTROL }, { ...CLAUDE_CACHE_WARM_CONTROL }]
+      : []),
   ];
 }
 

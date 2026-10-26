@@ -286,7 +286,10 @@ export function buildStoredAgentPayload(
   validProviders: Iterable<AgentProvider>,
   effectiveOptionsFor: EffectiveOptionsResolver,
   backgroundWork?: AgentSnapshotPayload["backgroundWork"],
-  options?: { rateLimitCooldown?: AgentRateLimitCooldownPayload | null },
+  options?: {
+    rateLimitCooldown?: AgentRateLimitCooldownPayload | null;
+    lastResponseAt?: string | null;
+  },
 ): AgentSnapshotPayload {
   const createdAt = new Date(record.createdAt);
   const updatedAt = new Date(resolveStoredAgentUpdatedAt(record));
@@ -311,7 +314,7 @@ export function buildStoredAgentPayload(
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     lastUserMessageAt: record.lastUserMessageAt ?? null,
-    lastResponseAt: record.lastResponseAt ?? null,
+    lastResponseAt: options?.lastResponseAt ?? record.lastResponseAt ?? null,
     status: record.lastStatus,
     backgroundWork: visibleStoredBackgroundWork(record, backgroundWork),
     capabilities: defaultCapabilities,

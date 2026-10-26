@@ -3075,13 +3075,14 @@ export class Session {
               ?.getConsecutiveResumes?.(record.id) ?? 0,
         }
       : undefined;
+    const lastResponseAt = this.agentManager.resolveStoredAgentLastResponseAt?.(record);
     return buildStoredAgentPayload(
       record,
       registeredProviderIds,
       (provider, own) => this.agentManager.effectiveOptionsFor(provider, own),
       this.agentManager.getAgentBackgroundWorkSummary(record.id),
       this.agentManager.getAgentWaitingOn(record.id),
-      { rateLimitCooldown },
+      { rateLimitCooldown, lastResponseAt },
     );
   }
 

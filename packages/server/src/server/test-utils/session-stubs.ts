@@ -53,6 +53,8 @@ export function asAgentManager(stub: {
     getAgentBackgroundWorkSummary: () => undefined,
     getAgentWaitingOn: () => 0,
     getRateLimitAutoResumeManager: () => null,
+    resolveStoredAgentLastResponseAt: (record: { lastResponseAt?: string | null }) =>
+      record.lastResponseAt ?? null,
     ...stub,
   });
 }

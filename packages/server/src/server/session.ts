@@ -3391,6 +3391,7 @@ export class Session {
               ?.getConsecutiveResumes?.(record.id) ?? 0,
         }
       : undefined;
+    const lastResponseAt = this.agentManager.resolveStoredAgentLastResponseAt?.(record);
     return buildStoredAgentPayload(
       record,
       registeredProviderIds,
@@ -3400,7 +3401,7 @@ export class Session {
       typeof this.agentManager.getAgentLocalWaitingOn === "function"
         ? this.agentManager.getAgentLocalWaitingOn(record.id)
         : this.agentManager.getAgentWaitingOn(record.id),
-      { rateLimitCooldown },
+      { rateLimitCooldown, lastResponseAt },
     );
   }
 

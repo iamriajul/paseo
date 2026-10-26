@@ -5,6 +5,7 @@ import { isLikelyExternalToolName } from "@getpaseo/protocol/tool-name-normaliza
 import { legacyAgentNotificationToolCall } from "@getpaseo/protocol/paseo-tool-presentation/index";
 import { isTimelineTurnTrigger } from "@getpaseo/protocol/timeline-turn";
 import { buildToolCallDisplayModel } from "@getpaseo/protocol/tool-call-display";
+import { isCacheWarmPrompt, isCacheWarmReply } from "@getpaseo/protocol/agent-cache-warm";
 import { projectTimelineRows, selectItemsByProjectedLimit } from "./timeline-projection.js";
 
 const DEFAULT_MAX_ITEMS = 0;
@@ -154,6 +155,21 @@ function appendToolCallEntries(
     appendBody(entries, call.detail.text);
 }
 
+function isWarmPingItem(item: AgentTimelineItem, prevItem: AgentTimelineItem | undefined): boolean {
+  if (item.type === "user_message" && isCacheWarmPrompt(item.text)) {
+    return true;
+  }
+  if (
+    item.type === "assistant_message" &&
+    isCacheWarmReply(item.text) &&
+    prevItem?.type === "user_message" &&
+    isCacheWarmPrompt(prevItem.text)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function curateProjectedActivityEntries(
   items: readonly AgentTimelineItem[],
   options?: ActivityCuratorOptions,
@@ -166,8 +182,15 @@ export function curateProjectedActivityEntries(
   const recentItems = maxItems > 0 && items.length > maxItems ? items.slice(-maxItems) : items;
 
   const entries: ActivityEntry[] = [];
+  let prevItem: AgentTimelineItem | undefined;
 
   for (const item of recentItems) {
+    if (isWarmPingItem(item, prevItem)) {
+      prevItem = item;
+      continue;
+    }
+    prevItem = item;
+
     if (!shouldIncludeItem(item, options)) {
       continue;
     }

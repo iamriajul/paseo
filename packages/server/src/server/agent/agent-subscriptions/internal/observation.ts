@@ -91,7 +91,13 @@ export function createSubscriptionObservation(input: {
           waitingOn: agentManager.getAgentWaitingOn(agentId),
           localWaitingOn: agentManager.getAgentLocalWaitingOn(agentId),
         });
+        let inWarmPingTurn = false;
         const handleStreamEvent = (streamEvent: AgentStreamEvent) => {
+          if (streamEvent.type === "turn_started") inWarmPingTurn = agentManager.getAgent(agentId)?.activeTurnIsWarmPing === true;
+          if (inWarmPingTurn) {
+            if (isTerminalTurnStreamEvent(streamEvent)) inWarmPingTurn = false;
+            return;
+          }
           if (
             streamEvent.type === "timeline" &&
             streamEvent.item.type === "tool_call" &&
@@ -126,6 +132,7 @@ export function createSubscriptionObservation(input: {
         const unsubscribe = agentManager.subscribe(
           (event) => {
             if (event.type === "agent_state") {
+              if (event.isWarmPing || event.agent.activeTurnIsWarmPing) return;
               if (event.agent.lifecycle === "running" || event.agent.lifecycle === "initializing") {
                 publish(snapshotWithWaiting(event.agent));
               } else if (event.agent.lifecycle === "error") {
@@ -288,9 +295,18 @@ export function createSubscriptionObservation(input: {
     },
 
     subscribeLocalActivity(listener) {
+      const warming = new Set<string>();
       const unsubManager = agentManager.subscribe(
         (event) => {
+          if (event.type === "agent_stream") {
+            if (event.event.type === "turn_started" && agentManager.getAgent(event.agentId)?.activeTurnIsWarmPing) warming.add(event.agentId);
+            if (warming.has(event.agentId)) {
+              if (isTerminalTurnStreamEvent(event.event)) warming.delete(event.agentId);
+              return;
+            }
+          }
           if (event.type === "agent_state") {
+              if (event.isWarmPing || event.agent.activeTurnIsWarmPing) return;
             listener(event.agent.id);
           } else if (event.type === "background_work" || event.type === "waiting_on") {
             listener(event.agentId, "settled");

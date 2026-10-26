@@ -66,7 +66,7 @@ function toSubmissionOptions(
   return { ...runOptions, uploadedImages };
 }
 
-export type PromptDispatchDisposition = "out_of_band" | "steered" | "turn_started";
+export type PromptDispatchDisposition = "out_of_band" | "steered" | "turn_started" | "skipped";
 
 /** A dispatched prompt. A started turn carries its sender's start outcome. */
 export type PromptDispatchResult =
@@ -231,6 +231,13 @@ async function startAgentRunInner(
   options: StartAgentRunOptions | undefined,
   promptStart: ForegroundPromptStart,
 ): Promise<PromptDispatchResult> {
+  if (options?.replaceRunning === false && agentManager.hasInFlightRun(agentId)) {
+    logger.debug(
+      { agentId },
+      "Skipping prompt dispatch: in-flight run active and replaceRunning is false",
+    );
+    return { disposition: "skipped" };
+  }
   const snapshot = agentManager.getAgent(agentId);
   const steered = options?.idleOnly
     ? null
@@ -558,6 +565,21 @@ export async function sendPreparedPromptToAgent(
   await params.beforeDispatch?.();
   if (!params.idleOnly && params.admit?.() === false) {
     throw new Error("Queued agent message was withdrawn");
+  }
+  if (params.replaceRunning === false) {
+    const liveAgent = params.agentManager.getAgent(params.agentId);
+    if (
+      !liveAgent ||
+      liveAgent.lifecycle !== "idle" ||
+      params.agentManager.hasInFlightRun(params.agentId) ||
+      (liveAgent.pendingPermissions && liveAgent.pendingPermissions.size > 0)
+    ) {
+      params.logger?.debug(
+        { agentId: params.agentId },
+        "Skipping prompt dispatch: agent is not idle and replaceRunning is false",
+      );
+      return { disposition: "skipped" };
+    }
   }
   return await startAgentRun(params.agentManager, params.agentId, params.prompt, params.logger, {
     replaceRunning: params.replaceRunning ?? !params.idleOnly,

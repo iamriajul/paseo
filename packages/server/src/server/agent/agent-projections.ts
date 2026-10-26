@@ -94,6 +94,7 @@ export function toStoredAgentRecord(
     updatedAt: agent.updatedAt.toISOString(),
     lastActivityAt: agent.updatedAt.toISOString(),
     lastUserMessageAt: agent.lastUserMessageAt ? agent.lastUserMessageAt.toISOString() : null,
+    lastResponseAt: agent.lastResponseAt ? agent.lastResponseAt.toISOString() : null,
     title: options?.title ?? null,
     labels: agent.labels,
     metadata: agent.metadata,
@@ -114,6 +115,7 @@ export function toStoredAgentRecord(
     internal: options?.internal,
     ...(agent.background ? { background: true } : {}),
     owner: agent.owner,
+    consecutiveWarmPings: agent.consecutiveWarmPings ?? undefined,
   } satisfies StoredAgentRecord;
 }
 
@@ -146,6 +148,7 @@ export function toAgentPayload(
     createdAt: agent.createdAt.toISOString(),
     updatedAt: agent.updatedAt.toISOString(),
     lastUserMessageAt: agent.lastUserMessageAt ? agent.lastUserMessageAt.toISOString() : null,
+    lastResponseAt: agent.lastResponseAt ? agent.lastResponseAt.toISOString() : null,
     status: agent.lifecycle,
     activeTurn: agent.activeTurnId
       ? {
@@ -170,6 +173,9 @@ export function toAgentPayload(
     archivedAt: options?.archivedAt ?? null,
     ...visibilityFlags(agent),
     ...projectSessionMetrics(agent.sessionMetrics),
+    ...(agent.consecutiveWarmPings !== undefined
+      ? { consecutiveWarmPings: agent.consecutiveWarmPings }
+      : {}),
   };
 
   const usageScopeKey = projectUsageScopeKey(agent);
@@ -282,23 +288,8 @@ export function buildStoredAgentPayload(
   backgroundWork?: AgentSnapshotPayload["backgroundWork"],
   options?: { rateLimitCooldown?: AgentRateLimitCooldownPayload | null },
 ): AgentSnapshotPayload {
-  const defaultCapabilities = {
-    supportsStreaming: false,
-    supportsSessionPersistence: true,
-    supportsDynamicModes: false,
-    supportsMcpServers: false,
-    supportsReasoningStream: false,
-    supportsToolInvocations: true,
-    supportsRewindConversation: false,
-    supportsRewindFiles: false,
-    supportsRewindBoth: false,
-    supportsNativeFork: false,
-    supportsSteer: false,
-  } as const;
-
   const createdAt = new Date(record.createdAt);
   const updatedAt = new Date(resolveStoredAgentUpdatedAt(record));
-  const lastUserMessageAt = record.lastUserMessageAt ? new Date(record.lastUserMessageAt) : null;
 
   const runtimeInfo = buildStoredRuntimeInfo(record);
   const optionControls = buildStoredOptionControls(record, effectiveOptionsFor);
@@ -306,6 +297,7 @@ export function buildStoredAgentPayload(
   const persistence = projectPersistenceHandleForWire(
     buildStoredPersistenceHandle(record, validProviders),
   );
+  const thinking = resolveStoredAgentThinking(record, runtimeInfo);
 
   return {
     id: record.id,
@@ -313,15 +305,13 @@ export function buildStoredAgentPayload(
     cwd: record.cwd,
     ...(record.workspaceId ? { workspaceId: record.workspaceId } : {}),
     model: record.config?.model ?? null,
-    thinkingOptionId: record.config?.thinkingOptionId ?? null,
-    effectiveThinkingOptionId: resolveEffectiveThinkingOptionId({
-      runtimeInfo,
-      configuredThinkingOptionId: record.config?.thinkingOptionId ?? null,
-    }),
+    thinkingOptionId: thinking.thinkingOptionId,
+    effectiveThinkingOptionId: thinking.effectiveThinkingOptionId,
     ...(runtimeInfo ? { runtimeInfo } : {}),
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
-    lastUserMessageAt: lastUserMessageAt ? lastUserMessageAt.toISOString() : null,
+    lastUserMessageAt: record.lastUserMessageAt ?? null,
+    lastResponseAt: record.lastResponseAt ?? null,
     status: record.lastStatus,
     backgroundWork: visibleStoredBackgroundWork(record, backgroundWork),
     capabilities: defaultCapabilities,
@@ -340,6 +330,9 @@ export function buildStoredAgentPayload(
     metadata: record.metadata,
     ...(typeof record.lastError === "string" ? { lastError: record.lastError } : {}),
     ...projectSessionMetrics(record.sessionMetrics),
+    ...(record.consecutiveWarmPings !== undefined
+      ? { consecutiveWarmPings: record.consecutiveWarmPings }
+      : {}),
     ...(options?.rateLimitCooldown ? { rateLimitCooldown: options.rateLimitCooldown } : {}),
     ...(providerAvailable ? {} : { providerUnavailable: true }),
   };
@@ -360,6 +353,7 @@ export function toAgentListItemPayload(agent: AgentSnapshotPayload): AgentListIt
     createdAt: agent.createdAt,
     updatedAt: agent.updatedAt,
     lastUserMessageAt: agent.lastUserMessageAt,
+    lastResponseAt: agent.lastResponseAt,
     archivedAt: agent.archivedAt ?? null,
     requiresAttention: agent.requiresAttention ?? false,
     attentionReason: agent.attentionReason ?? null,

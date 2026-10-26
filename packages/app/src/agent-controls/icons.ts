@@ -11,6 +11,7 @@ import ShieldOff from "lucide-react-native/icons/shield-off";
 import ShieldPlus from "lucide-react-native/icons/shield-plus";
 import ShieldQuestionMark from "lucide-react-native/icons/shield-question-mark";
 import Zap from "lucide-react-native/icons/zap";
+import Flame from "lucide-react-native/icons/flame";
 import { isLucideIconName, pluginIconComponent } from "@/plugins/icons";
 import { getModeVisuals, type AgentProviderDefinition } from "@getpaseo/protocol/provider-manifest";
 
@@ -37,6 +38,7 @@ const MODE_ICONS: Record<string, AgentControlIcon> = {
 };
 
 const FEATURE_ICONS: Record<string, AgentControlIcon> = {
+  flame: Flame,
   "list-todo": ListTodo,
   "shield-check": ShieldCheck,
   zap: Zap,

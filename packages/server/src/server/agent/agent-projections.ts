@@ -307,7 +307,10 @@ export function buildStoredAgentPayload(
   backgroundWork?: AgentSnapshotPayload["backgroundWork"],
   waitingOn?: number,
   localWaitingOn?: number,
-  options?: { rateLimitCooldown?: AgentRateLimitCooldownPayload | null },
+  options?: {
+    rateLimitCooldown?: AgentRateLimitCooldownPayload | null;
+    lastResponseAt?: string | null;
+  },
 ): AgentSnapshotPayload {
   const defaultCapabilities = {
     supportsStreaming: false,
@@ -346,7 +349,7 @@ export function buildStoredAgentPayload(
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     lastUserMessageAt: record.lastUserMessageAt ?? null,
-    lastResponseAt: record.lastResponseAt ?? null,
+    lastResponseAt: options?.lastResponseAt ?? record.lastResponseAt ?? null,
     status: record.lastStatus,
     ...visibleStoredActivity(record, { backgroundWork, waitingOn, localWaitingOn }),
     capabilities: defaultCapabilities,

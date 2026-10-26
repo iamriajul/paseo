@@ -56,6 +56,8 @@ export function asAgentManager(stub: {
     getAgentWaitingOn: () => 0,
     getAgentLocalWaitingOn: () => 0,
     getRateLimitAutoResumeManager: () => null,
+    resolveStoredAgentLastResponseAt: (record: { lastResponseAt?: string | null }) =>
+      record.lastResponseAt ?? null,
     ...stub,
   });
 }

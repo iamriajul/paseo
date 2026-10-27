@@ -3,7 +3,7 @@ import type {
   AgentOptionSelectControl,
   AgentOptionToggleControl,
 } from "../../agent-sdk-types.js";
-import { isClaudeModel } from "@getpaseo/protocol/agent-cache-warm";
+import { isClaudeModel, resolvePromptCacheWindows } from "@getpaseo/protocol/agent-cache-warm";
 import {
   claudeManifestModelSupportsFastMode,
   claudeManifestModelSupportsUltracode,
@@ -44,7 +44,7 @@ export const CLAUDE_PROMPT_CACHE_TTL_CONTROL: AgentOptionSelectControl = {
   type: "select",
   key: CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
   label: "Cache window",
-  description: "Cache write duration for this conversation and its subagents",
+  description: "Cache write duration for this conversation",
   tooltip: "Shorter windows cost less on cache writes; longer windows keep the cache warm",
   icon: "clock",
   options: [
@@ -65,14 +65,19 @@ export function claudeModelSupportsFastMode(modelId: string | null | undefined):
 export function buildClaudeControls(
   modelId: string | null | undefined,
   independentUltracode: boolean,
+  promptCacheTtl?: unknown,
 ): AgentOptionControl[] {
+  const ttl = resolveClaudePromptCacheTtl(promptCacheTtl) ?? "default";
   return [
     ...(claudeModelSupportsFastMode(modelId) ? [{ ...CLAUDE_FAST_MODE_CONTROL }] : []),
     ...(independentUltracode && claudeManifestModelSupportsUltracode(modelId)
       ? [{ ...CLAUDE_ULTRACODE_CONTROL }]
       : []),
     ...(isClaudeModel(modelId)
-      ? [{ ...CLAUDE_PROMPT_CACHE_TTL_CONTROL }, { ...CLAUDE_CACHE_WARM_CONTROL }]
+      ? [
+          { ...CLAUDE_PROMPT_CACHE_TTL_CONTROL },
+          ...(resolvePromptCacheWindows(ttl) !== null ? [{ ...CLAUDE_CACHE_WARM_CONTROL }] : []),
+        ]
       : []),
   ];
 }

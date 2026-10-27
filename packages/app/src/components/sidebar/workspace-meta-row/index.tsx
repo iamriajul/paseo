@@ -9,6 +9,7 @@ import GitBranch from "lucide-react-native/icons/git-branch";
 import Globe from "lucide-react-native/icons/globe";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import ListTodo from "lucide-react-native/icons/list-todo";
+import Flame from "lucide-react-native/icons/flame";
 import {
   workspaceLabelKey,
   type WorkspaceLabelDefinition,
@@ -55,6 +56,7 @@ const ThemedGitBranch = withUnistyles(GitBranch);
 const ThemedGlobe = withUnistyles(Globe);
 const ThemedListTodo = withUnistyles(ListTodo);
 const ThemedCalendarClock = withUnistyles(CalendarClock);
+const ThemedFlame = withUnistyles(Flame);
 
 /** Stable identity so a row without labels doesn't re-select its items on every render. */
 const EMPTY_LABELS: readonly WorkspaceLabelDefinition[] = [];
@@ -84,6 +86,7 @@ export function WorkspaceMetaRow({
   labels = EMPTY_LABELS,
   workspace = null,
   heartbeatText = null,
+  cacheWarmText = null,
 }: {
   currentBranch: string | null;
   projectName: string | null;
@@ -97,6 +100,8 @@ export function WorkspaceMetaRow({
   /** The real workspace behind the row; previews leave it out and get no plugin items. */
   workspace?: { serverId: string; workspaceId: string } | null;
   heartbeatText?: string | null;
+  /** Countdown to the active agent's next prompt-cache warm-up, when one is armed. */
+  cacheWarmText?: string | null;
 }) {
   const { rowItems, checksDisplay } = useSidebarMetaPreferences();
   const items = selectMetaRowItems({
@@ -111,6 +116,7 @@ export function WorkspaceMetaRow({
     visible: rowItems,
     checksDisplay,
     heartbeatText,
+    cacheWarmText,
   });
   return <WorkspaceMetaLine items={items} hostBadge={hostBadge} workspace={workspace} />;
 }
@@ -192,6 +198,9 @@ function MetaItemNode({
   }
   if (item.kind === "labels") {
     return <LabelsItem labels={item.labels} leading={leading} />;
+  }
+  if (item.kind === "cacheWarm") {
+    return <CacheWarmItem text={item.text} />;
   }
   if (item.kind === "heartbeat") {
     return <HeartbeatItem text={item.text} />;
@@ -383,6 +392,22 @@ const CHECK_STATE_ACCESSIBLE_KEYS = {
   failed: "workspace.git.pr.checksSummary.failedAccessible",
   running: "workspace.git.pr.checksSummary.runningAccessible",
 } as const;
+
+function CacheWarmItem({ text }: { text: string }) {
+  const { t } = useTranslation();
+  return (
+    <View
+      style={styles.item}
+      accessibilityLabel={t("workspace.cacheWarm.accessibilityLabel", { countdown: text })}
+      testID="sidebar-workspace-cache-warm"
+    >
+      <ThemedFlame size={META_ICON_SIZE} uniProps={warningMapping} />
+      <Text style={styles.heartbeatText} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
+  );
+}
 
 function HeartbeatItem({ text }: { text: string }) {
   return (

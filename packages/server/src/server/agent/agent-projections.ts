@@ -116,6 +116,8 @@ export function toStoredAgentRecord(
     ...(agent.background ? { background: true } : {}),
     owner: agent.owner,
     consecutiveWarmPings: agent.consecutiveWarmPings ?? undefined,
+    totalWarmPings: agent.totalWarmPings ?? undefined,
+    promptCache: agent.promptCache,
   } satisfies StoredAgentRecord;
 }
 
@@ -173,9 +175,7 @@ export function toAgentPayload(
     archivedAt: options?.archivedAt ?? null,
     ...visibilityFlags(agent),
     ...projectSessionMetrics(agent.sessionMetrics),
-    ...(agent.consecutiveWarmPings !== undefined
-      ? { consecutiveWarmPings: agent.consecutiveWarmPings }
-      : {}),
+    ...projectCacheWarmState(agent),
   };
 
   const usageScopeKey = projectUsageScopeKey(agent);
@@ -281,6 +281,21 @@ function visibleStoredBackgroundWork(
   return record.internal || record.archivedAt ? undefined : summary;
 }
 
+type CacheWarmState = Pick<
+  AgentSnapshotPayload,
+  "consecutiveWarmPings" | "totalWarmPings" | "promptCache"
+>;
+
+function projectCacheWarmState(source: CacheWarmState): CacheWarmState {
+  return {
+    ...(source.consecutiveWarmPings !== undefined
+      ? { consecutiveWarmPings: source.consecutiveWarmPings }
+      : {}),
+    ...(source.totalWarmPings !== undefined ? { totalWarmPings: source.totalWarmPings } : {}),
+    ...(source.promptCache ? { promptCache: source.promptCache } : {}),
+  };
+}
+
 export function buildStoredAgentPayload(
   record: StoredAgentRecord,
   validProviders: Iterable<AgentProvider>,
@@ -333,9 +348,7 @@ export function buildStoredAgentPayload(
     metadata: record.metadata,
     ...(typeof record.lastError === "string" ? { lastError: record.lastError } : {}),
     ...projectSessionMetrics(record.sessionMetrics),
-    ...(record.consecutiveWarmPings !== undefined
-      ? { consecutiveWarmPings: record.consecutiveWarmPings }
-      : {}),
+    ...projectCacheWarmState(record),
     ...(options?.rateLimitCooldown ? { rateLimitCooldown: options.rateLimitCooldown } : {}),
     ...(providerAvailable ? {} : { providerUnavailable: true }),
   };
@@ -604,7 +617,7 @@ function projectSessionMetrics(metrics: AgentMetric[] | undefined): {
   return metrics?.length ? { sessionMetrics: metrics.map((metric) => ({ ...metric })) } : {};
 }
 
-type UsageNumericField = Exclude<keyof AgentUsage, never>;
+type UsageNumericField = Exclude<keyof AgentUsage, "requestCache">;
 
 function assignFiniteNumber(
   source: { [key: string]: JsonValue },

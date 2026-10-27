@@ -44,6 +44,7 @@ type DiffFile = SubscribeCheckoutDiffResponseMessage["payload"]["files"][number]
 
 const daemonConfig: MutableDaemonConfig = {
   autoResumeOnRateLimit: true,
+  cacheWarmSubagents: true,
   relay: { enabled: false },
   mcp: { injectIntoAgents: true },
   browserTools: { enabled: false },

@@ -390,6 +390,7 @@ export const MutableDaemonConfigSchema = z
     resumePrompt: z.string().optional(),
     appendSystemPrompt: z.string().default(""),
     autoResumeOnRateLimit: z.boolean().default(true),
+    cacheWarmSubagents: z.boolean().default(true),
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
     skills: z.object({ selection: AgentSkillSelectionSchema.optional() }).optional(),
@@ -442,6 +443,7 @@ export const MutableDaemonConfigPatchSchema = z
     resumePrompt: z.string().optional(),
     appendSystemPrompt: z.string().optional(),
     autoResumeOnRateLimit: z.boolean().optional(),
+    cacheWarmSubagents: z.boolean().optional(),
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
     pluginsEnabled: z.boolean().optional(),
@@ -1132,6 +1134,20 @@ export const AgentBackgroundWorkSummarySchema = z.object({
 
 export type AgentBackgroundWorkSummary = z.infer<typeof AgentBackgroundWorkSummarySchema>;
 
+const PromptCacheRequestSampleSchema = z.object({
+  at: z.string(),
+  turnId: z.string().nullable(),
+  isWarmPing: z.boolean(),
+  readTokens: z.number(),
+  writeTokens: z.number(),
+  uncachedTokens: z.number(),
+});
+
+export const AgentPromptCacheStateSchema = z.object({
+  lastRequest: PromptCacheRequestSampleSchema,
+  turnFirstRequest: PromptCacheRequestSampleSchema,
+});
+
 export const AgentRateLimitCooldownPayloadSchema = z.object({
   scheduledFor: z.string(),
   retryAfter: z.string(),
@@ -1186,6 +1202,8 @@ export const AgentSnapshotPayloadSchema = z.object({
   background: z.boolean().optional(),
   rateLimitCooldown: AgentRateLimitCooldownPayloadSchema.nullable().optional(),
   consecutiveWarmPings: z.number().optional(),
+  totalWarmPings: z.number().optional(),
+  promptCache: AgentPromptCacheStateSchema.optional(),
 });
 
 export type AgentSnapshotPayload = z.infer<typeof AgentSnapshotPayloadSchema>;

@@ -9,6 +9,7 @@ import {
   AgentFeatureSchema,
   AgentMetricSchema,
   AgentOptionControlSchema,
+  AgentPromptCacheStateSchema,
   AgentStatusSchema,
 } from "../messages.js";
 import { toStoredAgentRecord } from "./agent-projections.js";
@@ -93,6 +94,8 @@ const RAW_STORED_AGENT_SCHEMA = z.object({
   archivedAt: z.string().nullable().optional(),
   owner: AgentOwnerSchema.optional(),
   consecutiveWarmPings: z.number().optional(),
+  totalWarmPings: z.number().optional(),
+  promptCache: AgentPromptCacheStateSchema.optional(),
 });
 
 export type SerializableAgentConfig = Pick<

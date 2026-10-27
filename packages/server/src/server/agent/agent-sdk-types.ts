@@ -791,6 +791,7 @@ export interface AgentLaunchContext {
   paseoTools?: PaseoToolCatalog;
   /** True while Paseo voice mode is active for this session launch (never persisted). */
   voiceToolsEnabled?: boolean;
+  isSubagent?: boolean;
 }
 
 export interface AgentCreateSessionOptions {

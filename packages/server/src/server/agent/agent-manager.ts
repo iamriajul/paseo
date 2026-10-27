@@ -10,7 +10,10 @@ import type { RuntimeCleanupCandidate } from "./idle-runtime-cleanup/index.js";
 import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
 import type { AgentRateLimitAutoResumeManager } from "./agent-rate-limit-auto-resume.js";
 import type { AgentCacheWarmManager } from "./agent-cache-warm.js";
-import { CLAUDE_CACHE_WARM_FEATURE_ID } from "./providers/claude/feature-definitions.js";
+import {
+  CLAUDE_CACHE_WARM_FEATURE_ID,
+  CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
+} from "./providers/claude/feature-definitions.js";
 import type { AgentRateLimitCooldownPayload } from "@getpaseo/protocol/messages";
 import { AGENT_LABEL_RATE_LIMIT_AUTO_RESUME } from "@getpaseo/protocol/agent-labels";
 import { isCacheWarmPrompt } from "@getpaseo/protocol/agent-cache-warm";
@@ -2869,6 +2872,7 @@ export class AgentManager {
       provider: storedConfig.provider,
     });
     this.paseoToolPolicies.set(resolvedAgentId, paseoToolPolicy);
+    const isSubagent = getParentAgentIdFromLabels(options?.labels) !== null;
     const { launchContext, paseoToolsDelivery } = await this.buildLaunchContext(
       resolvedAgentId,
       client,
@@ -2885,6 +2889,7 @@ export class AgentManager {
         metadata: options.metadata ?? {},
         approveProjectResources: options.approveProjectResources === true,
         internal: storedConfig.internal === true,
+        isSubagent,
       },
     );
     const providerLaunchConfig = this.resolveProviderLaunchConfig(
@@ -3000,6 +3005,7 @@ export class AgentManager {
       recheckIfUnavailable: true,
     });
     this.paseoToolPolicies.set(resolvedAgentId, paseoToolPolicy);
+    const isSubagent = getParentAgentIdFromLabels(options?.labels ?? record?.labels) !== null;
     const { launchContext, paseoToolsDelivery } = await this.buildLaunchContext(
       resolvedAgentId,
       client,
@@ -3015,6 +3021,7 @@ export class AgentManager {
         ...agentEntityData(record ?? options),
         approveProjectResources: options?.approveProjectResources === true,
         internal: isInternalResume(storedConfig, record, options),
+        isSubagent,
       },
     );
     const providerLaunchConfig = this.resolveProviderLaunchConfig(
@@ -3100,6 +3107,7 @@ export class AgentManager {
       { resolveDefaultModel: false },
     );
     this.paseoToolPolicies.set(resolvedAgentId, paseoToolPolicy);
+    const isSubagent = getParentAgentIdFromLabels(input.labels) !== null;
     const { launchContext, paseoToolsDelivery } = await this.buildLaunchContext(
       resolvedAgentId,
       client,
@@ -3112,6 +3120,7 @@ export class AgentManager {
         workspaceId: input.workspaceId,
         labels: input.labels ?? {},
         approveProjectResources: true,
+        isSubagent,
       },
     );
     const providerLaunchConfig = this.resolveProviderLaunchConfig(
@@ -3827,6 +3836,7 @@ export class AgentManager {
     );
     const hadPreviousPaseoToolPolicy = this.paseoToolPolicies.has(agentId);
     const previousPaseoToolPolicy = this.paseoToolPolicies.get(agentId);
+    const isSubagent = getParentAgentIdFromLabels(existing.labels) !== null;
     const { launchContext, paseoToolsDelivery } = await this.buildLaunchContext(
       agentId,
       client,
@@ -3843,6 +3853,7 @@ export class AgentManager {
         metadata: existing.metadata,
         approveProjectResources: !existing.internal,
         internal: existing.internal === true,
+        isSubagent,
       },
     );
     const providerLaunchConfig = this.resolveReloadLaunchConfig(
@@ -4860,6 +4871,9 @@ export class AgentManager {
               agentId,
               agent.effectiveOptions[CLAUDE_CACHE_WARM_FEATURE_ID] === true,
             );
+          }
+          if (CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID in patch) {
+            this.cacheWarmManager?.onTtlChanged(agentId);
           }
           this.touchUpdatedAt(agent);
           this.emitState(agent);
@@ -10013,6 +10027,7 @@ export class AgentManager {
       metadata?: AgentMetadata;
       approveProjectResources?: boolean;
       internal?: boolean;
+      isSubagent?: boolean;
     },
   ): Promise<{ launchContext: AgentLaunchContext; paseoToolsDelivery: PaseoToolsDelivery }> {
     const { cwd } = storedConfig;
@@ -10072,6 +10087,7 @@ export class AgentManager {
         ...env,
         ...agentIdentityEnv({ agentId, cwd, opening }),
       },
+      ...(opening?.isSubagent ? { isSubagent: true } : {}),
     };
     await this.attachLaunchPaseoTools({
       context: launchContext,

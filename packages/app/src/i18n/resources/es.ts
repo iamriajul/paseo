@@ -442,6 +442,7 @@ export const es: TranslationResources = {
     fallbackTitle: "Nueva sesión",
     badges: {
       archived: "Archivado",
+      questionClosed: "Pregunta cerrada mientras no estabas",
     },
   },
   message: {

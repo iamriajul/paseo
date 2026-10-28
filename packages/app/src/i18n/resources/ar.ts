@@ -444,6 +444,7 @@ export const ar: TranslationResources = {
     fallbackTitle: "جلسة جديدة",
     badges: {
       archived: "مؤرشف",
+      questionClosed: "أُغلق السؤال أثناء غيابك",
     },
   },
   message: {

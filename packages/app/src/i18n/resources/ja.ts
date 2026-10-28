@@ -442,6 +442,7 @@ export const ja: TranslationResources = {
     fallbackTitle: "新しいセッション",
     badges: {
       archived: "アーカイブ済み",
+      questionClosed: "不在中に質問が閉じられました",
     },
   },
   message: {

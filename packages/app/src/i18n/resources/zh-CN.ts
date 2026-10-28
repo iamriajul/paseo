@@ -364,6 +364,7 @@ export const zhCN: TranslationResources = {
     fallbackTitle: "新会话",
     badges: {
       archived: "已归档",
+      questionClosed: "你离开时问题已关闭",
     },
   },
   message: {

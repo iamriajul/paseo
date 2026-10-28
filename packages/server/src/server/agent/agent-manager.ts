@@ -4923,6 +4923,24 @@ export class AgentManager {
     }
   }
 
+  /** Warm-up closed the user's unanswered question; the agent shows it until the user writes. */
+  markQuestionClosed(agentId: string): void {
+    const agent = this.agents.get(agentId);
+    if (!agent?.promptCache) {
+      return;
+    }
+    agent.promptCache = { ...agent.promptCache, questionClosedAt: new Date().toISOString() };
+    this.emitState(agent);
+  }
+
+  private noteUserMessage(agent: ActiveManagedAgent): void {
+    agent.lastUserMessageAt = new Date();
+    if (agent.promptCache?.questionClosedAt) {
+      const { questionClosedAt: _cleared, ...promptCache } = agent.promptCache;
+      agent.promptCache = promptCache;
+    }
+  }
+
   notifyAgentState(agentId: string): void {
     const agent = this.agents.get(agentId);
     if (!agent || agent.internal) {
@@ -8778,6 +8796,7 @@ export class AgentManager {
           ? previous.turnFirstRequest
           : sample,
       observedTtl: tokens.writeTtl ?? previous?.observedTtl,
+      questionClosedAt: previous?.questionClosedAt,
     };
   }
 
@@ -9121,7 +9140,7 @@ export class AgentManager {
           if (item.type === "user_message" && !isCacheWarmPrompt(item.text)) {
             const agent = this.agents.get(agentId);
             if (agent) {
-              agent.lastUserMessageAt = new Date();
+              this.noteUserMessage(agent);
               this.cacheWarmManager?.resetConsecutivePings(agent.id);
               this.emitState(agent);
             }

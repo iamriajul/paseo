@@ -365,6 +365,7 @@ export const ko: TranslationResources = {
     fallbackTitle: "새 세션",
     badges: {
       archived: "보관됨",
+      questionClosed: "자리를 비운 동안 질문이 닫혔습니다",
     },
   },
   message: {

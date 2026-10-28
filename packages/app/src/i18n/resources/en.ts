@@ -363,6 +363,7 @@ export const en = {
     fallbackTitle: "New session",
     badges: {
       archived: "Archived",
+      questionClosed: "Question closed while you were away",
     },
   },
   message: {

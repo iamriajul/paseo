@@ -444,6 +444,7 @@ export const ru: TranslationResources = {
     fallbackTitle: "Новая сессия",
     badges: {
       archived: "В архиве",
+      questionClosed: "Вопрос закрыт, пока вас не было",
     },
   },
   message: {

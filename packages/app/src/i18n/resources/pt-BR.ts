@@ -441,6 +441,7 @@ export const ptBR: TranslationResources = {
     fallbackTitle: "Nova sessão",
     badges: {
       archived: "Arquivado",
+      questionClosed: "Pergunta fechada enquanto você estava ausente",
     },
   },
   message: {

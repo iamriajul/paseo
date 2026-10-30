@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getFeatureHighlightColor,
   getAgentControlHintKey,
+  isCacheWindowFeature,
   normalizeModelId,
   resolveAgentModelSelection,
   shortModelLabel,
@@ -23,6 +24,12 @@ describe("feature metadata helpers", () => {
     expect(getFeatureHighlightColor("plan_mode")).toBe("blue");
     expect(getFeatureHighlightColor("ultracode")).toBe("purple");
     expect(getFeatureHighlightColor("other")).toBe("default");
+  });
+
+  it("gives the Cache window notice only to the Cache window select", () => {
+    expect(isCacheWindowFeature({ id: "prompt_cache_ttl" })).toBe(true);
+    expect(isCacheWindowFeature({ id: "cache_warm" })).toBe(false);
+    expect(isCacheWindowFeature({ id: "service_tier" })).toBe(false);
   });
 });
 

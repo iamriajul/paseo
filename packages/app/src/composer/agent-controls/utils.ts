@@ -1,4 +1,5 @@
 import type { AgentModelDefinition, ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
+import { PROMPT_CACHE_TTL_FEATURE_ID } from "@getpaseo/protocol/agent-cache-warm";
 import { i18n } from "@/i18n/i18next";
 import { formatThinkingOptionLabel } from "@/agent-controls/labels";
 import {
@@ -40,6 +41,10 @@ export function normalizeModelId(modelId: string | null | undefined): string | n
 // A namespace segment has no spaces, so slashes inside a display name ("52/56") survive.
 export function shortModelLabel(label: string): string {
   return label.replace(/^(?:[^\s/]+\/)+(?=\S)/, "");
+}
+
+export function isCacheWindowFeature(feature: Pick<AgentFeature, "id">): boolean {
+  return feature.id === PROMPT_CACHE_TTL_FEATURE_ID;
 }
 
 export function getFeatureHighlightColor(featureId: string): FeatureHighlightColor {

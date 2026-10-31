@@ -165,28 +165,49 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     [draftKey],
   );
 
+  // Fork composer-draft-sync: every user edit mirrors to the host, so the draft follows the
+  // user to another device. Typing goes through editText/replaceText, not saveDraft, since
+  // upstream isolated typing updates; remote records land through the store and never call
+  // these, so a synced edit does not echo back.
+  const syncDraftToHost = useCallback(
+    (draft: { text: string; attachments: UserComposerAttachment[] }) => {
+      if (!supportsUiState || !hostServerId) {
+        return;
+      }
+      const client = getHostRuntimeStore().getClient(hostServerId);
+      if (!client) {
+        return;
+      }
+      if (!hasDraftContent(draft)) {
+        void clearComposerOnHost({ client, clientDraftKey: draftKey });
+        return;
+      }
+      scheduleComposerHostUpsert({
+        client,
+        clientDraftKey: draftKey,
+        text: draft.text,
+        attachments: draft.attachments,
+      });
+    },
+    [draftKey, hostServerId, supportsUiState],
+  );
+
+  const syncTextToHost = useCallback(
+    (nextText: string) => {
+      const current = useDraftStore.getState().getDraftInput(draftKey);
+      syncDraftToHost({ text: nextText, attachments: current?.attachments ?? [] });
+    },
+    [draftKey, syncDraftToHost],
+  );
+
   const saveDraft = useCallback(
     (update: (draft: DraftInput) => DraftInput) => {
       const store = useDraftStore.getState();
       store.updateDraftInput({ draftKey, update });
-      if (supportsUiState && hostServerId) {
-        const client = getHostRuntimeStore().getClient(hostServerId);
-        if (client) {
-          const next = store.getDraftInput(draftKey);
-          if (!next) {
-            void clearComposerOnHost({ client, clientDraftKey: draftKey });
-          } else {
-            scheduleComposerHostUpsert({
-              client,
-              clientDraftKey: draftKey,
-              text: next.text,
-              attachments: next.attachments,
-            });
-          }
-        }
-      }
+      const next = store.getDraftInput(draftKey);
+      syncDraftToHost(next ?? { text: "", attachments: [] });
     },
-    [draftKey, hostServerId, supportsUiState],
+    [draftKey, syncDraftToHost],
   );
 
   // Text another module put in the draft (a plugin writing to a composer that is not on screen)
@@ -209,16 +230,18 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
       } else {
         useDraftStore.getState().editDraftText({ draftKey, text: nextText });
       }
+      syncTextToHost(nextText);
     },
-    [draftKey],
+    [draftKey, syncTextToHost],
   );
 
   const replaceText = useCallback(
     (nextText: string) => {
       useDraftStore.getState().editDraftText({ draftKey, text: nextText });
       publishTextReplacement("replace", nextText);
+      syncTextToHost(nextText);
     },
-    [draftKey, publishTextReplacement],
+    [draftKey, publishTextReplacement, syncTextToHost],
   );
 
   const setAttachments = useCallback(

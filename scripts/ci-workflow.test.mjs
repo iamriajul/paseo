@@ -264,7 +264,12 @@ test("ordinary CI keeps app tests without prebuilding Android modules", () => {
   const app = jobBlocks(source).get("app-tests").join("\n");
   assert.match(app, /npm run build:app-deps/);
   assert.match(app, /npm run test --workspace=@getpaseo\/app/);
-  assert.doesNotMatch(source, /test:android|expo prebuild|gradlew|actions\/setup-java/);
+  // Fork: android-browser-native builds the Browser proxy module, only when its paths change.
+  const ordinaryJobs = [...jobBlocks(source)]
+    .filter(([name]) => name !== "android-browser-native")
+    .map(([, lines]) => lines.join("\n"))
+    .join("\n");
+  assert.doesNotMatch(ordinaryJobs, /test:android|expo prebuild|gradlew|actions\/setup-java/);
 });
 
 test("server builds exclude test utilities at every domain depth", () => {
@@ -671,10 +676,10 @@ test("website tests run in their own website-gated job without blocking typechec
   assert.match(website, /name: website-playwright-results/);
 });
 
-test("eight Playwright shards share three-worker coverage", () => {
+test("eight Playwright shards run one worker each", () => {
   const source = readFileSync(ciWorkflowPath, "utf8");
   const jobs = jobBlocks(source);
-  assert.equal(jobs.size, 24);
+  assert.equal(jobs.size, 27);
   const webBundle = jobs.get("web-bundle")?.join("\n") ?? "";
   assert.match(webBundle, /^    needs: changes$/m);
   assert.match(
@@ -699,7 +704,7 @@ test("eight Playwright shards share three-worker coverage", () => {
   }
   const shared = jobs.get("playwright-1").join("\n");
   assert.match(shared, /if: \$\{\{ needs\.web-bundle\.result != 'success' \}\}/);
-  assert.match(shared, /E2E_WORKERS: "3"/);
+  assert.match(shared, /E2E_WORKERS: "1"/);
   assert.match(shared, /E2E_WEB_DIST_DIR: packages\/app\/dist/);
   const weights = /PWTEST_SHARD_WEIGHTS: "([\d:]+)"/.exec(shared)[1].split(":").map(Number);
   assert.equal(weights.length, 8);

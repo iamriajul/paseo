@@ -11,7 +11,7 @@ import type { ActiveTurnBehavior, AgentAttachment } from "@getpaseo/protocol/mes
 import type { AgentPromptInput, AgentRunOptions } from "./agent-sdk-types.js";
 import type { AgentManager, AgentPromptSubmissionOptions, ManagedAgent } from "./agent-manager.js";
 import { ForegroundPromptStart } from "./agent-run-state.js";
-import type { AgentStorage, StoredAgentRecord } from "./agent-storage.js";
+import type { AgentStorage } from "./agent-storage.js";
 import { ensureAgentLoaded } from "./agent-loading.js";
 import { isStaleProviderSessionError } from "./stale-provider-session-error.js";
 

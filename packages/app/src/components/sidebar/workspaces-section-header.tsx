@@ -1,3 +1,5 @@
+import { useContainerWidthBelow } from "@/hooks/use-container-width";
+import { SidebarGroupModeControl } from "./sidebar-group-mode-control";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import {
@@ -20,8 +22,9 @@ export function WorkspacesSectionHeader({ ruled, peek }: { ruled: boolean; peek:
   const isCompact = useIsCompactFormFactor();
   const collapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedWorkspaces);
   const toggle = useSidebarCollapsedSectionsStore((state) => state.toggleWorkspacesCollapsed);
+  const {onLayout,isBelow} = useContainerWidthBelow(300,{initialIsBelow:true});
   return (
-    <SidebarSectionHeader
+    <View onLayout={onLayout}><SidebarSectionHeader
       title="Workspaces"
       collapsed={collapsed}
       onToggle={toggle}
@@ -29,8 +32,8 @@ export function WorkspacesSectionHeader({ ruled, peek }: { ruled: boolean; peek:
       showRule={false}
       peek={peek}
       testID="sidebar-workspaces-section-header"
-      actions={isCompact ? undefined : displayMenuAction}
-    />
+      actions={isCompact ? undefined : <><SidebarGroupModeControl visible={!isBelow}/>{displayMenuAction}</>}
+    /></View>
   );
 }
 

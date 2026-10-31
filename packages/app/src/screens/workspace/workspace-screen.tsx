@@ -1652,6 +1652,11 @@ function WorkspaceScreenContent({
     if (!hasHydratedWorkspaceLayoutStore) {
       return;
     }
+    // Fork: a pending open (a deep link or `?open=`) is revealed once the workspace hydrates.
+    // Auto-opening agent tabs first activates whichever comes first, and that tab stays mounted.
+    if (pendingOpenTarget) {
+      return;
+    }
 
     const hasActivePendingDraftCreateInWorkspace = uiTabs.some((tab) => {
       if (tab.target.kind !== "draft") {
@@ -1683,6 +1688,7 @@ function WorkspaceScreenContent({
     isRouteFocused,
     normalizedServerId,
     pendingByDraftId,
+    pendingOpenTarget,
     workspaceKey,
     reconcileWorkspaceTabs,
     knownTerminalIds,

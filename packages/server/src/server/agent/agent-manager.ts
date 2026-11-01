@@ -9,6 +9,7 @@ import type { RuntimeCleanupCandidate } from "./idle-runtime-cleanup/index.js";
 import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
 import type { AgentRateLimitAutoResumeManager } from "./agent-rate-limit-auto-resume.js";
 import type { AgentCacheWarmManager } from "./agent-cache-warm.js";
+import type { PromptCacheJournal, PromptCacheJournalHistory } from "./prompt-cache-journal.js";
 import {
   CLAUDE_CACHE_WARM_FEATURE_ID,
   CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
@@ -18,6 +19,10 @@ import { AGENT_LABEL_RATE_LIMIT_AUTO_RESUME } from "@getpaseo/protocol/agent-lab
 import {
   isCacheWarmPrompt,
   recordPromptCacheRequest,
+  recordPromptCacheCompaction,
+  latestPromptCacheEntry,
+  CACHE_AUTO_COMPACT_FEATURE_ID,
+  type PromptCacheCompaction,
   type AgentPromptCacheState,
   type PromptCacheRequestSample,
 } from "@getpaseo/protocol/agent-cache-warm";
@@ -1368,6 +1373,7 @@ export class AgentManager {
   private logger: Logger;
   private rateLimitAutoResumeManager: AgentRateLimitAutoResumeManager | null = null;
   private cacheWarmManager: AgentCacheWarmManager | null = null;
+  private promptCacheJournal: PromptCacheJournal | null = null;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
   private readonly beforeSteerUnavailableFallback?: AgentManagerOptions["beforeSteerUnavailableFallback"];
   private readonly resolveWorkspaceProjectResourceApproval:
@@ -1429,6 +1435,25 @@ export class AgentManager {
 
   setCacheWarmManager(manager: AgentCacheWarmManager | null): void {
     this.cacheWarmManager = manager;
+  }
+
+  setPromptCacheJournal(journal: PromptCacheJournal | null): void {
+    this.promptCacheJournal = journal;
+  }
+
+  /**
+   * The agent's whole cache history for the insights view: the journal, or the snapshot window
+   * for an agent nothing was journaled for yet.
+   */
+  async readPromptCacheHistory(agentId: string): Promise<PromptCacheJournalHistory> {
+    const journaled = await this.promptCacheJournal?.read(agentId);
+    if (journaled) return journaled;
+    const promptCache =
+      this.agents.get(agentId)?.promptCache ?? (await this.registry?.get(agentId))?.promptCache;
+    return {
+      requests: promptCache?.history ?? [],
+      compactions: promptCache?.compactions ?? [],
+    };
   }
 
   getCacheWarmManager(): AgentCacheWarmManager | null {
@@ -4252,6 +4277,9 @@ export class AgentManager {
           if (CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID in patch) {
             this.cacheWarmManager?.onTtlChanged(agentId);
           }
+          if (CACHE_AUTO_COMPACT_FEATURE_ID in patch) {
+            this.cacheWarmManager?.schedule(agentId);
+          }
           this.touchUpdatedAt(agent);
           this.emitState(agent);
         },
@@ -6381,6 +6409,7 @@ export class AgentManager {
 
   async deleteAgentState(agentId: string): Promise<void> {
     await this.discardRetainedAgentState(agentId);
+    await this.promptCacheJournal?.delete(agentId);
   }
 
   notifyAgentRemoved(agent: Pick<StoredAgentRecord, "id" | "workspaceId" | "internal">): void {
@@ -7821,6 +7850,9 @@ export class AgentManager {
       }
 
       await this.recordAndDispatchTimelineItem(agent.id, item, event.provider, event.turnId);
+      if (item.type === "compaction" && item.status === "completed") {
+        this.recordPromptCacheCompaction(agent, item);
+      }
       if (item.type === "user_message" && !isCacheWarmPrompt(item.text)) {
         this.noteUserMessage(agent);
         this.emitState(agent);
@@ -7861,7 +7893,32 @@ export class AgentManager {
       turnId: agent.activeTurnId,
       isWarmPing: Boolean(agent.activeTurnIsWarmPing),
     };
-    agent.promptCache = recordPromptCacheRequest(agent.promptCache, sample);
+    const before = agent.promptCache;
+    agent.promptCache = recordPromptCacheRequest(before, sample);
+    const entry = latestPromptCacheEntry(agent.promptCache);
+    if (entry) {
+      void this.promptCacheJournal?.appendRequest({ agentId: agent.id, entry, before });
+    }
+  }
+
+  private recordPromptCacheCompaction(
+    agent: ActiveManagedAgent,
+    item: Extract<AgentTimelineItem, { type: "compaction" }>,
+  ): void {
+    const trigger = item.trigger ?? "auto";
+    const compaction: PromptCacheCompaction = {
+      at: new Date().toISOString(),
+      trigger,
+      ...(item.preTokens === undefined ? {} : { preTokens: item.preTokens }),
+      // Only the idle-cap compaction sends /compact inside a warm-up turn.
+      ...(agent.activeTurnIsWarmPing && trigger === "manual" ? { atIdleCap: true } : {}),
+    };
+    const before = agent.promptCache;
+    const next = recordPromptCacheCompaction(before, compaction);
+    if (!next) return;
+    agent.promptCache = next;
+    void this.promptCacheJournal?.appendCompaction({ agentId: agent.id, compaction, before });
+    this.emitState(agent);
   }
 
   /**

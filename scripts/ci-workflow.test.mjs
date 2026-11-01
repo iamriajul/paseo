@@ -553,7 +553,7 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
   assert.equal(unitTests.status, 0, `${unitTests.stdout}\n${unitTests.stderr}`);
 });
 
-test("eight Playwright shards run one worker each", () => {
+test("eight Playwright shards share two-worker coverage", () => {
   const source = readFileSync(ciWorkflowPath, "utf8");
   const jobs = jobBlocks(source);
   // Fork adds fork-decisions.
@@ -568,8 +568,7 @@ test("eight Playwright shards run one worker each", () => {
     );
   }
   const shared = jobs.get("playwright-1").join("\n");
-  // Fork: playwright-eight-shards-one-worker in docs/fork-decisions.md.
-  assert.match(shared, /E2E_WORKERS: "1"/);
+  assert.match(shared, /E2E_WORKERS: "2"/);
   const weights = /PWTEST_SHARD_WEIGHTS: "([\d:]+)"/.exec(shared)[1].split(":").map(Number);
   assert.equal(weights.length, 8);
   assert.ok(weights.every((weight) => weight > 0));

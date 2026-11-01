@@ -671,7 +671,7 @@ test("website tests run in their own website-gated job without blocking typechec
   assert.match(website, /name: website-playwright-results/);
 });
 
-test("eight Playwright shards run one worker each", () => {
+test("eight Playwright shards share three-worker coverage", () => {
   const source = readFileSync(ciWorkflowPath, "utf8");
   const jobs = jobBlocks(source);
   assert.equal(jobs.size, 25);
@@ -699,7 +699,7 @@ test("eight Playwright shards run one worker each", () => {
   }
   const shared = jobs.get("playwright-1").join("\n");
   assert.match(shared, /if: \$\{\{ needs\.web-bundle\.result != 'success' \}\}/);
-  assert.match(shared, /E2E_WORKERS: "1"/);
+  assert.match(shared, /E2E_WORKERS: "3"/);
   assert.match(shared, /E2E_WEB_DIST_DIR: packages\/app\/dist/);
   const weights = /PWTEST_SHARD_WEIGHTS: "([\d:]+)"/.exec(shared)[1].split(":").map(Number);
   assert.equal(weights.length, 8);

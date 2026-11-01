@@ -231,12 +231,7 @@ test("ordinary CI keeps app tests without prebuilding Android modules", () => {
   const app = jobBlocks(source).get("app-tests").join("\n");
   assert.match(app, /npm run build:app-deps/);
   assert.match(app, /npm run test --workspace=@getpaseo\/app/);
-  // Fork: android-browser-native builds the Browser proxy module, only when its paths change.
-  const ordinaryJobs = [...jobBlocks(source)]
-    .filter(([name]) => name !== "android-browser-native")
-    .map(([, lines]) => lines.join("\n"))
-    .join("\n");
-  assert.doesNotMatch(ordinaryJobs, /test:android|expo prebuild|gradlew|actions\/setup-java/);
+  assert.doesNotMatch(source, /test:android|expo prebuild|gradlew|actions\/setup-java/);
 });
 
 test("server builds exclude test utilities at every domain depth", () => {
@@ -561,8 +556,8 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
 test("eight Playwright shards run one worker each", () => {
   const source = readFileSync(ciWorkflowPath, "utf8");
   const jobs = jobBlocks(source);
-  // Fork adds android-browser-changes, android-browser-native and fork-decisions.
-  assert.equal(jobs.size, 25);
+  // Fork adds fork-decisions.
+  assert.equal(jobs.size, 23);
   for (let shard = 1; shard <= 8; shard++) {
     const job = jobs.get(`playwright-${shard}`).join("\n");
     assert.match(job, new RegExp(`PLAYWRIGHT_SHARD: "${shard}/8"`));

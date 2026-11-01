@@ -280,6 +280,7 @@ const StoredAgentSnapshotSchema = z.strictObject({
   consecutiveWarmPings: z.number().optional(),
   totalWarmPings: z.number().optional(),
   promptCache: AgentPromptCacheStateSchema.optional(),
+  cacheAutoCompact: z.boolean().optional(),
   status: AgentStatusSchema,
   backgroundWork: AgentBackgroundWorkSummarySchema.optional(),
   waitingOn: z.number().int().nonnegative().optional(),
@@ -809,7 +810,10 @@ function serializeAgentCapabilities(
 }
 
 function serializeCacheWarmState(
-  agent: Pick<Agent, "consecutiveWarmPings" | "totalWarmPings" | "promptCache">,
+  agent: Pick<
+    Agent,
+    "consecutiveWarmPings" | "totalWarmPings" | "promptCache" | "cacheAutoCompact"
+  >,
 ) {
   return {
     ...(agent.consecutiveWarmPings !== undefined
@@ -817,6 +821,7 @@ function serializeCacheWarmState(
       : {}),
     ...(agent.totalWarmPings !== undefined ? { totalWarmPings: agent.totalWarmPings } : {}),
     ...(agent.promptCache ? { promptCache: agent.promptCache } : {}),
+    ...(agent.cacheAutoCompact !== undefined ? { cacheAutoCompact: agent.cacheAutoCompact } : {}),
   };
 }
 

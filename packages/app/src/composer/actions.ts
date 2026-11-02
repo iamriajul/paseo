@@ -57,6 +57,12 @@ export interface AttachmentPersister {
   deleteAttachments: (metadata: AttachmentMetadata[]) => Promise<void> | void;
 }
 
+/** Compact the agent on this model before the message is sent. */
+export interface ComposerCompactFirst {
+  model: string;
+  thinkingOptionId?: string;
+}
+
 export interface ComposerSendClient {
   sendAgentMessage: (
     agentId: string,
@@ -66,6 +72,7 @@ export interface ComposerSendClient {
       activeTurnBehavior?: AgentActiveTurnBehavior;
       images?: Array<{ data: string; mimeType: string }>;
       attachments: ReturnType<typeof splitComposerAttachmentsForSubmit>["attachments"];
+      compactFirst?: ComposerCompactFirst;
     },
   ) => Promise<unknown>;
   switchAgentProvider?: (
@@ -219,6 +226,7 @@ export interface DispatchComposerAgentMessageInput {
   stagedProviderSwitch?: StagedProviderSwitch | null;
   onProviderSwitchCommitted?: (agent: AgentSnapshotPayload | undefined) => void | Promise<void>;
   onProviderSwitchQueued?: () => void;
+  compactFirst?: ComposerCompactFirst;
 }
 
 function buildPendingProviderSwitch(
@@ -327,6 +335,7 @@ export async function dispatchComposerAgentMessage(
       ...(input.activeTurnBehavior ? { activeTurnBehavior: input.activeTurnBehavior } : {}),
       ...(imagePayload.images ? { images: imagePayload.images } : {}),
       attachments: [...wirePayload.attachments, ...(imagePayload.attachments ?? [])],
+      ...(input.compactFirst ? { compactFirst: input.compactFirst } : {}),
     });
     if (isQueuedDeliveryResult(result)) {
       input.submission.reject(input.agentId, clientMessageId);

@@ -50,7 +50,10 @@ Settled resumable runtimes (`idle` or `error`) without pending work are collecte
 without activity, checked once a minute. Collection releases the process and preserves the agent's
 persisted record, error attention and details, timeline, relationships, and resumable provider
 session. The next prompt resumes that session. Set `agents.idleRuntimeCleanup: false` in host
-config to disable automatic collection. The host setting applies immediately; config-file edits apply
+config to disable the one-hour collection. A Claude agent with a 5m or 1h Cache window is
+also collected as soon as its prompt cache expires, under the separate `daemon.cacheExpiryStop`
+setting, because its own timers would otherwise wake it and write the whole context again (see
+`claude-prompt-cache-warming` in [fork-decisions.md](fork-decisions.md)). The host setting applies immediately; config-file edits apply
 on reload. Disabling invalidates pending safety checks and close admission. A close already started
 finishes. Re-enabling keeps the existing idle timestamps.
 

@@ -1769,6 +1769,13 @@ async function assemblePaseoDaemon({
         activity: terminal.getActivity(),
       })),
   });
+  cacheWarmManager.setIdleCapCompactionHandler(async (agentId) => {
+    for (const schedule of await scheduleService.list()) {
+      if (schedule.target.type !== "agent" || schedule.target.agentId !== agentId) continue;
+      if (schedule.status !== "active") continue;
+      await scheduleService.pause(schedule.id);
+    }
+  });
   // Only occurrences before recovery count as downtime. Later slots wait for plugin startup.
   await scheduleService.recover();
 

@@ -115,7 +115,9 @@ import {
   toggleForgeAttachmentFromPicker,
   uploadFileAttachments,
   type AttachmentPersister,
+  type ComposerCompactFirst,
 } from "@/composer/actions";
+import { useColdSendGuard } from "@/prompt-cache/use-cold-send-guard";
 import { useVoiceOptional } from "@/contexts/voice-context";
 import { useToast } from "@/contexts/toast-context";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -1311,6 +1313,7 @@ function ComposerContentImpl({
         text: string,
         attachments: ComposerAttachment[],
         activeTurnBehavior: "interrupt" | "steer",
+        compactFirst?: ComposerCompactFirst,
       ) => Promise<void>)
     | null
   >(null);
@@ -1373,7 +1376,11 @@ function ComposerContentImpl({
   }, [focusInput, onFocusInput]);
 
   const submitMessage = useCallback(
-    async (text: string, submitAttachments: ComposerAttachment[]) => {
+    async (
+      text: string,
+      submitAttachments: ComposerAttachment[],
+      compactFirst?: ComposerCompactFirst,
+    ) => {
       onMessageSent?.();
       if (onSubmitMessageRef.current) {
         await onSubmitMessageRef.current({ text, attachments: submitAttachments, cwd });
@@ -1387,6 +1394,7 @@ function ComposerContentImpl({
         text,
         submitAttachments,
         appSettings.sendBehavior === "steer" ? "steer" : "interrupt",
+        compactFirst,
       );
     },
     [appSettings.sendBehavior, cwd, onMessageSent, t],
@@ -1402,6 +1410,7 @@ function ComposerContentImpl({
       text: string,
       sendAttachments: ComposerAttachment[],
       activeTurnBehavior: "interrupt" | "steer",
+      compactFirst?: ComposerCompactFirst,
     ) => {
       if (!client) {
         throw new Error(t("workspace.terminal.hostDisconnected"));
@@ -1454,6 +1463,7 @@ function ComposerContentImpl({
             }
           },
           activeTurnBehavior,
+          compactFirst,
         });
       } finally {
         if (stagedProviderSwitch) {
@@ -1526,6 +1536,7 @@ function ComposerContentImpl({
       outgoingMessage: string,
       outgoingAttachments: ComposerAttachment[],
       forceSend?: boolean,
+      compactFirst?: ComposerCompactFirst,
     ) => {
       const result = await submitAgentInput({
         message: outgoingMessage,
@@ -1548,7 +1559,7 @@ function ComposerContentImpl({
           if (submitBehavior !== "preserve-and-lock") {
             beginSubmit(submitAttachments);
           }
-          await submitMessage(submitText, submitAttachments);
+          await submitMessage(submitText, submitAttachments, compactFirst);
         },
         clearDraft,
         getDraftRevision,
@@ -1587,10 +1598,34 @@ function ComposerContentImpl({
     ],
   );
 
+  const { intercept: interceptColdSend, element: coldSendDialog } = useColdSendGuard({
+    serverId,
+    agentId,
+    enabled: !onSubmitMessage,
+    send: (message, compactFirst) => {
+      void sendMessageWithContent(
+        message.text,
+        message.attachments,
+        message.forceSend,
+        compactFirst,
+      );
+    },
+  });
+
   const handleSubmit = useCallback(
     (payload: MessagePayload) => {
       const outgoingAttachments = buildOutgoingAttachments(attachments);
       if (runComposerClientCommand(payload.text, outgoingAttachments.length > 0)) return;
+
+      if (
+        interceptColdSend({
+          text: payload.text,
+          attachments: outgoingAttachments,
+          forceSend: payload.forceSend,
+        })
+      ) {
+        return;
+      }
 
       if (blurOnSubmit) {
         messageInputRef.current?.blur();
@@ -1601,6 +1636,7 @@ function ComposerContentImpl({
       attachments,
       blurOnSubmit,
       buildOutgoingAttachments,
+      interceptColdSend,
       runComposerClientCommand,
       sendMessageWithContent,
     ],
@@ -2404,6 +2440,7 @@ function ComposerContentImpl({
         }
       >
         <AttachmentLightbox source={lightboxSource} onClose={handleLightboxClose} />
+        {coldSendDialog}
         {hasAgent && (
           <ScheduleFormSheet
             serverId={serverId}

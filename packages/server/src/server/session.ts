@@ -107,6 +107,7 @@ import {
   ensureUnarchivedAgentLoaded,
   loadAgentHistory,
 } from "./agent/agent-loading.js";
+import { compactWithModel } from "./agent/compact-with-model.js";
 import {
   sendPromptToAgent,
   waitForAgentRunStartWithTimeout,
@@ -11020,6 +11021,7 @@ export class Session {
         boundaryMessageId: msg.boundaryMessageId,
         boundaryCursor: msg.boundaryCursor,
         target: msg.target,
+        model: msg.model,
       });
       this.emit({
         type: "agent.native_fork.response",
@@ -11378,6 +11380,18 @@ export class Session {
         });
       };
       const send = async (beforeDispatch: () => Promise<void>): Promise<"queued" | void> => {
+        if (msg.compactFirst) {
+          // The compaction can take minutes: the message is admitted now and sent after it.
+          await beforeDispatch();
+          await compactWithModel({
+            agentManager: this.agentManager,
+            agentStorage: this.agentStorage,
+            logger: this.sessionLogger,
+            agentId,
+            model: msg.compactFirst.model,
+            thinkingOptionId: msg.compactFirst.thinkingOptionId ?? null,
+          });
+        }
         if (!msg.sourceAgentId) await this.prepareAgentMessage(agentId, msg.text);
         const result = await sendPromptToAgent({
           agentMessages: this.agentMessages,
@@ -11396,7 +11410,7 @@ export class Session {
             requested === "steer" || msg.steer === true ? "steer" : "interrupt",
           sessionMode: msg.sessionMode,
           clearPendingPermissions: true,
-          beforeDispatch,
+          beforeDispatch: msg.compactFirst ? async () => {} : beforeDispatch,
           logger: this.sessionLogger,
         });
         if (result.disposition === "queued") {
@@ -11408,7 +11422,7 @@ export class Session {
           await this.agentQueue.flush({ agentId });
           return "queued";
         }
-        if (result.disposition === "turn_started") {
+        if (result.disposition === "turn_started" && !msg.compactFirst) {
           await waitForAgentRunStartWithTimeout(
             this.agentManager,
             agentId,

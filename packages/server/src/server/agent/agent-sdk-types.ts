@@ -908,6 +908,8 @@ export interface AgentSession {
    * background task that reports back when it ends. Recurring triggers do not count.
    */
   hasPendingWakeup?(): boolean;
+  /** Whether the provider process is running now; a session starts it lazily. */
+  hasLiveRuntime?(): boolean;
   /** Stop a provider-owned background shell task (Claude `stopTask`). */
   stopBackgroundTask?(taskId: string): Promise<void>;
   /** Read a capped slice of a background task output file. */

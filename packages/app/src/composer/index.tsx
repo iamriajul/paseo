@@ -83,6 +83,7 @@ import {
   type DraftAgentControlsProps,
 } from "@/composer/agent-controls";
 import { ContextWindowMeter } from "@/components/context-window-meter";
+import { resolveSessionCostUsd } from "@/prompt-cache/prompt-cache-cost";
 import { useImageAttachmentPicker } from "@/hooks/use-image-attachment-picker";
 import {
   selectAgentOptimisticSteerContext,
@@ -353,7 +354,7 @@ function buildAgentStateSelector(serverId: string, agentId: string) {
       status: agent.status ?? null,
       contextWindowMaxTokens: usage?.contextWindowMaxTokens ?? null,
       contextWindowUsedTokens: usage?.contextWindowUsedTokens ?? null,
-      totalCostUsd: usage?.totalCostUsd ?? null,
+      totalCostUsd: resolveSessionCostUsd(agent),
       sessionMetrics: agent.sessionMetrics ?? EMPTY_METRICS,
       model: agent.model ?? null,
     };

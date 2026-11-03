@@ -75,6 +75,26 @@ const noRawPressable = {
   },
 };
 
+export const NO_TO_SORTED_MESSAGE =
+  "Hermes has no Array.prototype.toSorted, so the call throws `undefined is not a function` on " +
+  "iOS and Android. Sort a copy instead: `[...items].sort(compare)`.";
+
+const noToSorted = {
+  create(context) {
+    return {
+      MemberExpression(node) {
+        if (
+          !node.computed &&
+          node.property.type === "Identifier" &&
+          node.property.name === "toSorted"
+        ) {
+          context.report({ node: node.property, message: NO_TO_SORTED_MESSAGE });
+        }
+      },
+    };
+  },
+};
+
 const SYNC_IO_MODULES = new Set(["fs", "node:fs", "child_process", "node:child_process"]);
 const FS_MODULES = new Set(["fs", "node:fs", "fs/promises", "node:fs/promises"]);
 const ALWAYS_BANNED_TEMP_FS = new Set(["mkdtemp", "mkdtempSync", "rmdir", "rmdirSync"]);
@@ -852,5 +872,6 @@ export default {
     "no-raw-text-input": noRawTextInput,
     "no-sync-io": noSyncIo,
     "require-poll-timeout": requirePollTimeout,
+    "no-to-sorted": noToSorted,
   },
 };

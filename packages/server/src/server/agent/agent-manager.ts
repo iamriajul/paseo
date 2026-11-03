@@ -2997,6 +2997,7 @@ export class AgentManager {
       promptCache: record?.promptCache,
       consecutiveWarmPings: record?.consecutiveWarmPings,
       totalWarmPings: record?.totalWarmPings,
+      lastUsage: record?.lastUsage,
     });
     this.syncAgentMcpTokenAfterLaunch(resolvedAgentId, providerLaunchConfig);
     return await this.settleStoredRewind(registered);
@@ -4522,7 +4523,7 @@ export class AgentManager {
         lastResponseAt,
         consecutiveWarmPings: record.consecutiveWarmPings ?? undefined,
         totalWarmPings: record.totalWarmPings ?? undefined,
-        lastUsage: undefined,
+        lastUsage: record.lastUsage,
         sessionMetrics: record.sessionMetrics,
         lastError: record.lastError ?? undefined,
         attention,

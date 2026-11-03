@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import type { AgentMetric } from "@getpaseo/protocol/agent-types";
 import { AgentUsage } from "@/usage";
+import { NextMessageCostSection } from "@/prompt-cache/next-message-cost-section";
 import { formatTokenCount } from "./context-window-meter.utils";
 import { MetricsList } from "./metrics-list";
 
@@ -64,6 +65,7 @@ export function ContextWindowDetails({
         ) : null}
       </View>
       {sessionMetrics.length > 0 ? <MetricsList metrics={sessionMetrics} /> : null}
+      <NextMessageCostSection serverId={serverId} agentId={agentId} />
       <AgentUsage serverId={serverId} agentId={agentId} refreshable={refreshable} />
     </>
   );

@@ -1,6 +1,7 @@
 import {
   resolveCacheExpiryStopPolicy,
   resolveChildReportExpiredCachePolicy,
+  resolveCacheWarmMode,
 } from "@getpaseo/protocol/agent-cache-warm";
 import { configurationEnvironment } from "./config-environment.js";
 import { DEFAULT_DAEMON_PORT } from "./daemon-config-layout.js";
@@ -671,6 +672,7 @@ function resolveMcpConfigSettings(
     childReportExpiredCache: resolveChildReportExpiredCachePolicy(
       persisted.daemon?.childReportExpiredCache,
     ),
+    cacheWarmMode: resolveCacheWarmMode(persisted.daemon?.cacheWarmMode),
     appendSystemPrompt: resolveAppendSystemPrompt(persisted),
     ...resolveProfileLists(persisted),
     hostnames: mergeHostnames([
@@ -707,6 +709,7 @@ export type ResolvedDaemonSettings = Pick<
   | "cacheAutoCompact"
   | "cacheExpiryStop"
   | "childReportExpiredCache"
+  | "cacheWarmMode"
   | "agentGateway"
   | "enableTerminalAgentHooks"
   | "appendSystemPrompt"

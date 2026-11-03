@@ -69,6 +69,11 @@ interface Dependencies extends FinishObservation {
   store: FinishSubscriptionStore;
   messages(): FinishMessages;
   callerIsActive(agentId: string): Promise<boolean>;
+  /**
+   * Resolves once a report may reach the caller; the host can hold it while the caller's cache is
+   * cold. True when it held the report, so the caller's state is checked again before delivery.
+   */
+  untilDeliverable?(callerAgentId: string, signal: AbortSignal): Promise<boolean>;
   serverId: string;
   logger: Logger;
   retryDelayMs?: number;
@@ -476,6 +481,9 @@ export function createFinishSubscriptions(deps: Dependencies): FinishSubscriptio
       }
       const { notice, done } = decision;
       if (notice && !current.sent) {
+        // A held report rechecks the caller and supersession before it is delivered.
+        if (await deps.untilDeliverable?.(record.callerAgentId, signal)) return false;
+        signal.throwIfAborted();
         await deliver(record, notice, permissions, signal);
         signal.throwIfAborted();
         current.sent = true;

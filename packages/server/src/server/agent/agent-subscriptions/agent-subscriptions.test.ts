@@ -167,7 +167,7 @@ function createHarness(options?: {
     },
   };
 
-  function makeSubscriptions(existingStore = store): AgentSubscriptions {
+  function makeSubscriptions(existingStore = store, untilDeliverable?: (id: string, signal: AbortSignal) => Promise<boolean>): AgentSubscriptions {
     return createAgentSubscriptions({
       store: existingStore,
       serverId,
@@ -175,6 +175,7 @@ function createHarness(options?: {
       retryDelayMs: options?.retryDelayMs ?? 10,
       maxRetryDelayMs: 50,
       messages: () => messages,
+      untilDeliverable,
       callerIsActive: async (agentId) => activeCallers.has(agentId),
       async open(record) {
         const key = `${record.subscriberAgentId}->${record.targetAgentId}@${record.targetServerId ?? ""}`;
@@ -828,6 +829,25 @@ describe("AgentSubscriptions durable lifecycle", () => {
     );
     await vi.waitFor(() => expect(h.delivered).toHaveLength(2));
     expect(h.delivered[1]?.text).toContain("Host srv_remote was removed.");
+  });
+
+  test.each([true,false])("rechecks a held report before delivery when caller active is %s", async (active) => {
+    const h = createHarness();
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const gate = vi.fn(async () => {await held; return true;});
+    const subs = h.makeSubscriptions(undefined,gate);
+    activeInstances.push(subs);
+    await subs.start();
+    await subs.subscribe({subscriberAgentId:"peer",targetAgentId:"b",initiallyActive:true});
+    await vi.waitFor(() => h.streamFor("peer","b"));
+    h.streamFor("peer","b").push({kind:"outcome",status:"idle",final:makeSnapshot("b",{status:"idle"}),lastMessage:"Ready",error:null,turnId:"t1"});
+    await vi.waitFor(() => expect(gate).toHaveBeenCalled());
+    expect(h.delivered).toHaveLength(0);
+    if(!active) h.activeCallers.delete("peer");
+    release();
+    await vi.waitFor(() => expect(subs.hasPendingForCaller("peer")).toBe(false));
+    expect(h.delivered).toHaveLength(active ? 1 : 0);
   });
 
   test("delivers live turn_completed even if a fast turn settled before activity was processed", async () => {

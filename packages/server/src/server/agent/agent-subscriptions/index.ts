@@ -129,6 +129,7 @@ export interface QueuedMessageDroppedInput {
 export interface AgentSubscriptionsDependencies extends SubscriptionObservation {
   store: AgentSubscriptionStore;
   messages(): SubscriptionMessages;
+  untilDeliverable?(agentId: string, signal: AbortSignal): Promise<boolean>;
   callerIsActive(agentId: string): Promise<boolean>;
   serverId: string;
   logger: Logger;
@@ -794,6 +795,15 @@ export function createAgentSubscriptions(deps: AgentSubscriptionsDependencies): 
       const title =
         input.snapshot?.title ?? watch.latestSnapshot?.title ?? watch.record.targetAgentId;
       const lastMessage = input.lastMessage ?? watch.latestMessage;
+      if (await deps.untilDeliverable?.(watch.record.subscriberAgentId, signal)) {
+        signal.throwIfAborted();
+        if (!(await deps.callerIsActive(watch.record.subscriberAgentId))) {
+          await removeSubscriptionAndStop(watch);
+          return;
+        }
+        if (await shouldSuppressSettledIdle({ ...input, token })) return;
+      }
+      signal.throwIfAborted();
       const deliveryToken = token ?? `settled:${Date.now()}`;
       await deliverNotification({
         watch,

@@ -4936,6 +4936,7 @@ export class AgentManager {
     if (options?.clientMessageId) {
       await this.recordSubmittedPrompt(agent, prompt, options.clientMessageId, "accepted", {
         uploadedImages: options.uploadedImages,
+        resume: options.resume,
       });
       this.emitState(agent);
     }
@@ -5175,6 +5176,7 @@ export class AgentManager {
             {
               messageId: options.clientMessageId,
               uploadedImages: options.uploadedImages,
+              resume: options.resume,
             },
           );
         }
@@ -5396,6 +5398,7 @@ export class AgentManager {
           clientMessageId,
           "accepted",
           {
+            resume: options.resume,
             messageId: clientMessageId,
             turnId,
             uploadedImages: options.uploadedImages,
@@ -8437,6 +8440,7 @@ export class AgentManager {
       providerPromptText?: string;
       turnId?: string;
       uploadedImages?: readonly UploadedImage[];
+      resume?: { reason: string };
     },
   ): Promise<void> {
     const images = options?.uploadedImages ? [...options.uploadedImages] : [];
@@ -8452,10 +8456,14 @@ export class AgentManager {
       // Human attempts stay in history on rejection; delivery notifications require acceptance.
       if (outcome === "rejected" && item.type !== "user_message") continue;
       // Give each projected user row its own submitted display ID rather than cloning one shared outer ID.
-      const submittedItem =
+      const withId =
         item.type === "user_message" && options?.messageId
           ? { ...item, messageId: item.clientMessageId ?? options.messageId }
           : item;
+      const submittedItem =
+        withId.type === "user_message" && options?.resume
+          ? { ...withId, resume: options.resume }
+          : withId;
       writes.push(
         this.recordSubmittedPromptItem(agent, submittedItem, {
           ...options,

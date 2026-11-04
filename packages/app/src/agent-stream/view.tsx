@@ -1267,6 +1267,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         switch (item.kind) {
           case "user_message":
             if (isWarmPingRow(item, layoutItem.aboveItem)) return null;
+            if (item.resume) return <ResumeMarker reason={item.resume.reason} prompt={item.text} />;
             return renderUserMessageItem(layoutItem, item);
 
           case "assistant_message":
@@ -1308,9 +1309,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 context={item.context}
               />
             );
-
-          case "resume":
-            return <ResumeMarker reason={item.reason} />;
 
           case "plugin":
             return (

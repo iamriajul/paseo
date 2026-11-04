@@ -143,6 +143,7 @@ import {
 } from "./agent/timeline/index.js";
 import { openDaemonDatabase, type DaemonDatabase } from "./database/index.js";
 import { AgentStorage } from "./agent/agent-storage.js";
+import { isRestartResumeEligible } from "./agent/restart-recovery/eligibility.js";
 import { attachAgentStoragePersistence } from "./persistence-hooks.js";
 import { createAgentMcpServer } from "./agent/mcp-server.js";
 import { TaskStore } from "./tasks/task-store.js";
@@ -277,15 +278,6 @@ import { ManagedPluginSources } from "./plugins/managed-source.js";
 const MCP_DEBUG_BATCH_LIMIT = 10;
 const MCP_DEBUG_SECRET = "[redacted]";
 
-/**
- * How long boot waits for provider catalogs before resuming agents anyway.
- *
- * A missing provider binary is the common slow case, and the catalog only has to be
- * warm before auto-resume fires. Two seconds covers a same-network gateway on a cold
- * start; anything slower resumes against a partial catalog, which is degraded but
- * never blocked.
- */
-const BOOT_CATALOG_WARMUP_TIMEOUT_MS = 2_000;
 const DOWNLOAD_OPEN_FLAGS =
   process.platform === "win32" ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW;
 
@@ -504,8 +496,12 @@ export interface PaseoDaemon {
   scriptRuntimeStore: WorkspaceScriptRuntimeStore;
   browserToolsBroker: BrowserToolsBroker;
   start(): Promise<void>;
-  /** Stops the daemon. Terminals keep running for the next daemon only with keepTerminals. */
-  stop(options?: { keepTerminals?: boolean }): Promise<void>;
+  /**
+   * Stops the daemon. Terminals keep running for the next daemon only with keepTerminals. An
+   * intentional stop leaves nothing to resume on the next start; any other stop records the
+   * running agents for restart recovery.
+   */
+  stop(options?: { keepTerminals?: boolean; intentional?: boolean }): Promise<void>;
   getListenTarget(): ListenTarget | null;
   getServerId(): string;
 }
@@ -1270,7 +1266,14 @@ async function assemblePaseoDaemon({
       prompt: daemonConfigStore.get().resumePrompt ?? "Resume working.",
     }),
     eligible: async (record) =>
-      !record.workspaceId || !(await workspaceRegistry?.get(record.workspaceId))?.archivedAt,
+      isRestartResumeEligible({
+        record,
+        liveWarmPing: Boolean(agentManager.getAgent(record.id)?.activeTurnIsWarmPing),
+        workspaceArchived: Boolean(
+          record.workspaceId && (await workspaceRegistry?.get(record.workspaceId))?.archivedAt,
+        ),
+        nowMs: Date.now(),
+      }),
     dispatch: (agentId, prompt) => {
       if (!wsServer) throw new Error("Daemon is not accepting agent messages");
       return sendPromptToAgent({
@@ -1282,6 +1285,7 @@ async function assemblePaseoDaemon({
         logger,
         unarchive: false,
         resumesTurn: true,
+        runOptions: { resume: { reason: "restart" } },
       });
     },
     report: (agentId, err) => logger.error({ agentId, err }, "Agent restart recovery failed"),
@@ -1783,6 +1787,21 @@ async function assemblePaseoDaemon({
     "Voice mode configured for agent-scoped resume flow (no dedicated voice assistant provider)",
   );
   logger.info({ elapsed: elapsed() }, "Preparing voice and MCP runtime");
+
+  // Only a gateway-routed model reads its context window from the provider catalog, so only a
+  // configured gateway waits for the catalog before a resumed session starts. Without one, resumes
+  // do not wait. The wait is bounded: a timeout resumes against a partial catalog. Concurrent with
+  // listen either way.
+  const bootCatalogWarmup: Promise<void> =
+    resolveGatewayConfig(config.agentGateway) === null
+      ? Promise.resolve()
+      : withTimeout({
+          promise: providerSnapshotManager.refreshSettingsSnapshot(),
+          timeoutMs: BOOT_CATALOG_WARMUP_TIMEOUT_MS,
+          label: "Boot provider catalog warm-up",
+        }).catch((error: unknown) => {
+          logger.warn({ err: error }, "Boot provider catalog warm-up did not complete");
+        });
 
   const finishSubscriptions = createFinishSubscriptions({
     store: createJsonFinishSubscriptionStore(config.paseoHome),
@@ -2288,7 +2307,16 @@ async function assemblePaseoDaemon({
               waitForResume: (agentId) =>
                 restartRecovery.waitForResume(agentId, new AbortController().signal),
             });
-            restartRecovery.resumePending();
+            void bootCatalogWarmup
+              .then(() => restartRecovery.resumePending())
+              .then(() => rateLimitAutoResumeManager.bootstrap())
+              .catch((error: unknown) => {
+                logger.warn({ err: error }, "Restart resume or rate-limit bootstrap failed");
+              })
+              .then(() => cacheWarmManager.bootstrap())
+              .catch((error: unknown) => {
+                logger.warn({ err: error }, "Cache warm bootstrap failed");
+              });
             await finishSubscriptions.start();
             await changeRequestWatches.start();
             await listeners.apply(config.listen);
@@ -2370,7 +2398,7 @@ async function assemblePaseoDaemon({
     }
   };
 
-  const stop = async (options?: { keepTerminals?: boolean }) => {
+  const stop = async (options?: { keepTerminals?: boolean; intentional?: boolean }) => {
     gitRemotePollGate?.stop();
     try {
       const keepTerminals = options?.keepTerminals === true;
@@ -2402,7 +2430,12 @@ async function assemblePaseoDaemon({
         logger.warn({ err: error }, "Agent message dispatches did not finish before shutdown"),
       );
       agentManager.prepareForShutdown();
-      await restartRecovery.captureRunningAgents();
+      const liveAgentIds = new Set(
+        agentManager.listAgents({ includeInternal: true }).map((agent) => agent.id),
+      );
+      // A manual stop does not resume: a rate-limit retry still pending would fire after restart.
+      if (options?.intentional) await rateLimitAutoResumeManager.cancelAll();
+      if (!options?.intentional) await restartRecovery.captureRunningAgents();
       await closeAllAgents(logger, agentManager);
       await withTimeout({
         promise: pluginRuntime.drainEvents(),
@@ -2419,6 +2452,7 @@ async function assemblePaseoDaemon({
         logger.warn({ err: error }, "Agent shutdown tasks did not finish before provider shutdown");
       });
       detachAgentStoragePersistence();
+      if (options?.intentional) await markStoppedByUser(agentStorage, liveAgentIds);
       await agentStorage.flush().catch(() => undefined);
       await agentProviderRuntime.shutdown();
       if (shutdownFlushTimedOut) {
@@ -2509,6 +2543,37 @@ async function assemblePaseoDaemon({
  * shutdown runs next and rejects the request that was still pending.
  */
 const AGENT_CLOSE_TIMEOUT_MS = 5_000;
+
+/**
+ * How long a configured gateway's resume waits for provider catalogs before it starts anyway.
+ *
+ * A same-network gateway answers within two seconds on a cold start; anything slower resumes against
+ * a partial catalog, which is degraded but never blocked.
+ */
+const BOOT_CATALOG_WARMUP_TIMEOUT_MS = 2_000;
+
+/**
+ * A stop a person asked for: nothing the daemon was running comes back on the next start, and boot
+ * warm-up leaves every agent that was live at the stop dormant (`stoppedByUser`). A close that
+ * never answered (abandoned after AGENT_CLOSE_TIMEOUT_MS) leaves its record running, so the running
+ * records are closed here. Runs after the persistence hook is detached, so no late snapshot writes
+ * a running status back over it.
+ */
+async function markStoppedByUser(
+  agentStorage: AgentStorage,
+  liveAgentIds: ReadonlySet<string>,
+): Promise<void> {
+  for (const record of await agentStorage.list()) {
+    const running = record.lastStatus === "running" || record.lastStatus === "initializing";
+    if (!running && !record.resumeOnStartup && !liveAgentIds.has(record.id)) continue;
+    await agentStorage.upsert({
+      ...record,
+      lastStatus: running ? "closed" : record.lastStatus,
+      resumeOnStartup: false,
+      stoppedByUser: true,
+    });
+  }
+}
 
 async function closeAllAgents(logger: Logger, agentManager: AgentManager): Promise<void> {
   const agents = agentManager.listAgents({ includeInternal: true });

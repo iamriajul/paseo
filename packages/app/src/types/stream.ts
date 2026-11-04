@@ -92,7 +92,6 @@ export type StreamItem =
   | NotificationItem
   | CompactionItem
   | ProviderSwitchItem
-  | ResumeItem
   | PluginTimelineStreamItem
   | TurnSummaryItem;
 
@@ -161,12 +160,15 @@ export interface UserMessageItem {
   turnId?: string;
   timelineCursor?: TimelinePosition;
   text: string;
+  /** Set on the daemon-sent prompt that resumed the agent; rendered as a marker in place of the bubble. */
+  resume?: { reason: string };
   timestamp: Date;
   images?: UserMessageImageAttachment[];
   attachments?: AgentAttachment[];
 }
 
 export interface UserMessageInput {
+  resume?: { reason: string };
   id?: string;
   clientMessageId?: string;
   messageId?: string;
@@ -190,6 +192,7 @@ export function createUserMessage(input: UserMessageInput): UserMessageItem {
     ...(input.messageId ? { messageId: input.messageId } : {}),
     ...(input.turnId ? { turnId: input.turnId } : {}),
     ...(input.timelineCursor ? { timelineCursor: input.timelineCursor } : {}),
+    ...(input.resume ? { resume: input.resume } : {}),
     text: input.text,
     timestamp: input.timestamp,
     ...(input.images && input.images.length > 0 ? { images: input.images } : {}),
@@ -969,16 +972,6 @@ export interface CompactionItem {
   preTokens?: number;
 }
 
-export interface ResumeItem {
-  kind: "resume";
-  id: string;
-  timelineCursor?: TimelinePosition;
-  turnId?: string;
-  timestamp: Date;
-  reason: "power_cut" | "manual" | "rate_limit_retry";
-  interruptedAt?: string;
-}
-
 export interface PluginTimelineStreamItem {
   kind: "plugin";
   id: string;
@@ -1096,6 +1089,7 @@ function appendUserMessage(
   timelineCursor?: TimelinePosition,
   turnId?: string,
   images?: UserMessageImageAttachment[],
+  resume?: { reason: string },
 ): StreamItem[] {
   const { chunk, hasContent } = normalizeChunk(text);
   const hasImages = Boolean(images && images.length > 0);
@@ -1110,6 +1104,7 @@ function appendUserMessage(
     messageId,
     timelineCursor,
     turnId,
+    resume,
     text: chunk,
     images,
     timestamp,
@@ -1855,6 +1850,7 @@ function reduceTimelineEvent(
         timelineCursor,
         event.turnId,
         toDaemonUploadedImageAttachments(item.images),
+        item.resume,
       );
     case "assistant_message":
       return appendAssistantMessage(
@@ -1909,17 +1905,6 @@ function reduceTimelineEvent(
       return reduceTimelineCompaction(state, item, timestamp, timelineCursor);
     case "provider_switch":
       return reduceTimelineProviderSwitch(state, item, timestamp, timelineCursor);
-    case "resume": {
-      const resume: ResumeItem = {
-        kind: "resume",
-        id: createUniqueTimelineId(state, "resume", item.reason, timestamp),
-        ...(timelineCursor ? { timelineCursor } : {}),
-        timestamp,
-        reason: item.reason,
-        interruptedAt: item.interruptedAt,
-      };
-      return [...state, resume];
-    }
     case "plugin":
       return appendPluginTimelineItem(state, item, timestamp, timelineCursor);
     default:

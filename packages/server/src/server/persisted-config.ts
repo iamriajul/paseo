@@ -457,13 +457,6 @@ export const PersistedConfigSchema = z
         mcpServer: DaemonMcpServerConfigSchema.optional().describe(
           "MCP Server: Paseo's tools over HTTP at /mcp for clients outside Paseo.",
         ),
-        autoResumeRunningAgents: z
-          .object({
-            enabled: z.boolean().optional(),
-            prompt: z.string().min(1).optional(),
-          })
-          .strict()
-          .optional(),
       })
       .strict()
       .transform(({ allowedHosts, ...daemon }) => {

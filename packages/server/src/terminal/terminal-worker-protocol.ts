@@ -12,6 +12,7 @@ export interface WorkerTerminalState {
 }
 import type { TerminalActivity, TerminalActivityState } from "@getpaseo/protocol/terminal-activity";
 import type { CaptureTerminalLinesResult } from "./terminal-capture.js";
+import type { TerminalGatewayRouting } from "./harness-routing.js";
 
 export interface WorkerTerminalInfo {
   id: string;
@@ -36,6 +37,12 @@ export interface WorkerCreateTerminalOptions {
   cols?: number;
   activityToken?: string;
   activityUrl?: string | null;
+  /**
+   * Resolved in the parent and shipped to the worker, because the shims are written to disk in
+   * the parent. `gatewayRouting.env` carries the gateway key across the worker IPC boundary; that
+   * channel is local to this machine.
+   */
+  gatewayRouting?: TerminalGatewayRouting;
   // The worker outlives the daemon that started it, so the controlling daemon
   // sends its own environment and Paseo CLI path with every create instead of
   // letting the worker reuse whatever it inherited at launch.

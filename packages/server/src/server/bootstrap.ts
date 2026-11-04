@@ -197,6 +197,7 @@ import { wrapSessionMessage, type SessionOutboundMessage } from "./messages.js";
 import type { TerminalManager } from "../terminal/terminal-manager.js";
 import { startWorkerTerminalManager } from "../terminal/worker-terminal-manager.js";
 import { withTerminalCreateHook } from "../terminal/terminal-create-hook.js";
+import { buildTerminalGatewayRouting } from "../terminal/harness-routing.js";
 import { applyTerminalAgentHookSetting } from "../terminal/agent-hooks/terminal-agent-hook-setting.js";
 import { daemonKeyFingerprint, loadOrCreateDaemonKeyPair } from "./daemon-keypair.js";
 import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
@@ -878,6 +879,16 @@ async function assemblePaseoDaemon({
       logger,
       getTerminalActivityUrl: () => loopbackAgentEndpoint?.getTerminalActivityUrl() ?? null,
       eagerLaunch: !dependencies.lazyTerminalWorker,
+      // Resolved per terminal create, not once here, so editing the gateway in config.json reaches
+      // new terminals without a daemon restart.
+      resolveGatewayRouting: () =>
+        buildTerminalGatewayRouting({
+          paseoHome: config.paseoHome,
+          gateway: resolveGatewayConfig(config.agentGateway),
+        }),
+      onGatewayRoutingError: (error) => {
+        logger.warn({ err: error }, "Failed to apply CLIProxyAPI routing to a terminal");
+      },
     }),
     pluginRuntime,
   );

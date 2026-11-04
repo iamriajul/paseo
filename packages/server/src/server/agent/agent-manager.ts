@@ -5399,6 +5399,7 @@ export class AgentManager {
       await this.recordSubmittedPrompt(agent, prompt, options.clientMessageId, "accepted", {
         uploadedImages: options.uploadedImages,
         uploadedImagesByMessageId: options.uploadedImagesByMessageId,
+        resume: options.resume,
       });
       this.emitState(agent);
     }
@@ -5656,6 +5657,7 @@ export class AgentManager {
               messageId: options.clientMessageId,
               uploadedImages: options.uploadedImages,
               uploadedImagesByMessageId: options.uploadedImagesByMessageId,
+              resume: options.resume,
             },
           );
         }
@@ -6001,6 +6003,7 @@ export class AgentManager {
         turnId,
         uploadedImages: options.uploadedImages,
         uploadedImagesByMessageId: options.uploadedImagesByMessageId,
+        resume: options.resume,
         providerMessageId: echoItem?.messageId,
         providerPromptText: echoItem ? echoItem.text : renderProviderPromptText(effectivePrompt),
       },
@@ -6046,6 +6049,7 @@ export class AgentManager {
         turnId,
         uploadedImages: options.uploadedImages,
         uploadedImagesByMessageId: options.uploadedImagesByMessageId,
+        resume: options.resume,
         providerMessageId: echoItem?.messageId,
         providerPromptText: echoItem ? echoItem.text : renderProviderPromptText(effectivePrompt),
       },
@@ -9402,6 +9406,7 @@ export class AgentManager {
       turnId?: string;
       uploadedImages?: readonly UploadedImage[];
       uploadedImagesByMessageId?: ReadonlyMap<string, readonly UploadedImage[]>;
+      resume?: { reason: string };
     },
   ): Promise<void> {
     const images = options?.uploadedImages ? [...options.uploadedImages] : [];
@@ -9417,12 +9422,16 @@ export class AgentManager {
     for (const item of items) {
       // Human attempts stay in history on rejection; delivery notifications require acceptance.
       if (outcome === "rejected" && item.type !== "user_message") continue;
-      const submittedItem = formatSubmittedTimelineItem({
+      const withId = formatSubmittedTimelineItem({
         item,
         clientMessageId,
         messageId: options?.messageId,
         perMessageImages,
       });
+      const submittedItem =
+        withId.type === "user_message" && options?.resume
+          ? { ...withId, resume: options.resume }
+          : withId;
       writes.push(
         this.recordSubmittedPromptItem(agent, submittedItem, {
           ...options,

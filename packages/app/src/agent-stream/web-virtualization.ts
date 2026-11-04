@@ -81,8 +81,6 @@ export function estimateStreamItemHeight({
     case "compaction":
     case "provider_switch":
       return 72;
-    case "resume":
-      return 72;
     default:
       return 120;
   }

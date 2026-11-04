@@ -136,6 +136,7 @@ const StoredTimelineItemSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     ...TimelineItemBaseShape,
     kind: z.literal("user_message"),
+    resume: z.strictObject({ reason: z.string() }).optional(),
     clientMessageId: z.string().optional(),
     messageId: z.string().optional(),
     text: z.string(),
@@ -190,12 +191,6 @@ const StoredTimelineItemSchema = z.discriminatedUnion("kind", [
       budgetChars: z.number().int().positive(),
       omittedReasons: z.array(z.string()).optional(),
     }),
-  }),
-  z.strictObject({
-    ...TimelineItemBaseShape,
-    kind: z.literal("resume"),
-    reason: z.enum(["power_cut", "manual", "rate_limit_retry"]),
-    interruptedAt: z.string().optional(),
   }),
   z.strictObject({
     ...TimelineItemBaseShape,
@@ -564,6 +559,7 @@ function serializeTimelineItem(item: StreamItem): StoredTimelineItem | null {
         kind: item.kind,
         ...(item.clientMessageId ? { clientMessageId: item.clientMessageId } : {}),
         ...(item.messageId ? { messageId: item.messageId } : {}),
+        ...(item.resume ? { resume: item.resume } : {}),
         text: item.text,
       };
     case "assistant_message":
@@ -601,13 +597,6 @@ function serializeTimelineItem(item: StreamItem): StoredTimelineItem | null {
       };
     case "provider_switch":
       return serializeProviderSwitchItem(base, item);
-    case "resume":
-      return {
-        ...base,
-        kind: item.kind,
-        reason: item.reason,
-        ...(item.interruptedAt ? { interruptedAt: item.interruptedAt } : {}),
-      };
     case "tool_call":
       if (item.payload.source !== "agent") return null;
       return {
@@ -703,6 +692,7 @@ function deserializeBuiltinTimelineItem(
         kind: item.kind,
         ...(item.clientMessageId ? { clientMessageId: item.clientMessageId } : {}),
         ...(item.messageId ? { messageId: item.messageId } : {}),
+        ...(item.resume ? { resume: item.resume } : {}),
         text: item.text,
       };
     case "assistant_message":
@@ -740,13 +730,6 @@ function deserializeBuiltinTimelineItem(
       };
     case "provider_switch":
       return deserializeProviderSwitchItem(base, item);
-    case "resume":
-      return {
-        ...base,
-        kind: item.kind,
-        reason: item.reason,
-        ...(item.interruptedAt ? { interruptedAt: item.interruptedAt } : {}),
-      };
     case "tool_call":
       return {
         ...base,

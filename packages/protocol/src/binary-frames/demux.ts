@@ -57,6 +57,14 @@ function decodeExistingBinaryFrame(bytes: Uint8Array): BinaryFrame | null {
       const frame = decodePluginFrame(bytes);
       return frame ? { kind: "plugin", frame } : null;
     }
+    default:
+      return decodeTcpTunnelBinaryFrame(bytes);
+  }
+}
+
+// Kept out of decodeBinaryFrame's switch, which is at the complexity limit.
+function decodeTcpTunnelBinaryFrame(bytes: Uint8Array): BinaryFrame | null {
+  switch (bytes[0]) {
     case TcpTunnelOpcode.Open:
     case TcpTunnelOpcode.OpenResult:
     case TcpTunnelOpcode.Data:

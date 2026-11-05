@@ -6,7 +6,6 @@ import { loadConfig } from "./config.js";
 import { resolvePaseoHome } from "./paseo-home.js";
 import { createRootLogger } from "./logger.js";
 import type { DaemonLifecycleIntent } from "./bootstrap.js";
-import { isAutomaticDaemonStopReason } from "./lifecycle-reasons.js";
 import { getProcessDiagnostics } from "./process-diagnostics.js";
 import { publishWorkerOwnerEndpoint } from "./worker-owner-endpoint.js";
 
@@ -153,8 +152,6 @@ async function main() {
   let withdrawOwnerEndpoint: (() => Promise<void>) | null = null;
   let shutdownPromise: Promise<number> | null = null;
   let exitHookInstalled = false;
-  // Set by a client stop or restart request: the stop that follows is one a person asked for.
-  let pendingIntentionalStop = false;
 
   applyCliFlagOverrides(config);
 
@@ -174,19 +171,11 @@ async function main() {
       reason?: string;
       successExitCode?: number;
       keepTerminals?: boolean;
-      intentional?: boolean;
     },
   ) => {
     const reason = options?.reason ?? `worker_received_${signal}`;
     // Signals mean "stop and close terminals"; only an explicit keep request keeps them.
     const keepTerminals = options?.keepTerminals === true;
-    // A stop a person asked for: a client stop or restart, or Ctrl-C. Other stops (SIGTERM from
-    // the OS or a UPS, a supervisor stop) leave their running agents to resume on the next start.
-    const intentional =
-      options?.intentional ??
-      (pendingIntentionalStop ||
-        signal === "SIGINT" ||
-        options?.reason === "supervisor_received_SIGINT");
     if (!shutdownPromise) {
       logger.info(
         { signal, reason, keepTerminals, ...getProcessDiagnostics() },
@@ -209,7 +198,7 @@ async function main() {
             return 1;
           }
           try {
-            await daemon.stop({ keepTerminals, intentional });
+            await daemon.stop({ keepTerminals });
           } finally {
             // Withdrawn only once the owner listener is closed, as paseo.pid keeps
             // ownerEndpoint until the worker exits under a supervisor that publishes it.
@@ -272,7 +261,6 @@ async function main() {
       });
       return;
     }
-    pendingIntentionalStop = !isAutomaticDaemonStopReason(intent.reason);
     const fields = {
       clientId: intent.clientId,
       requestId: intent.requestId,

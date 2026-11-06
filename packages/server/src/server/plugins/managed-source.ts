@@ -585,6 +585,7 @@ async function checkout({
       envOverlay,
       timeout: GIT_TIMEOUT_MS,
     });
+    if (!existsSync(path.join(checkoutRoot, ".gitmodules"))) return;
     await runGitCommand(["submodule", "update", "--init", "--recursive"], {
       cwd: checkoutRoot,
       envOverlay,

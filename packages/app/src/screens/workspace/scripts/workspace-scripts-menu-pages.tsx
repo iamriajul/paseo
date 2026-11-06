@@ -1,4 +1,5 @@
 import { useCallback, useMemo, type ReactElement } from "react";
+import { resolveServiceBrowserUrl } from "@/utils/workspace-script-links";
 import { View } from "react-native";
 import Copy from "lucide-react-native/icons/copy";
 import ExternalLink from "lucide-react-native/icons/external-link";
@@ -423,9 +424,10 @@ function RunningScriptPage({
     if (!localLink) return;
     void openServiceUrl(localLink.url, {
       openInApp: onOpenUrlInBrowserTab,
+      inAppUrl: resolveServiceBrowserUrl({ script, selected: localLink }),
       serverId: actions.serverId,
     });
-  }, [actions.serverId, localLink, onOpenUrlInBrowserTab]);
+  }, [actions.serverId, localLink, onOpenUrlInBrowserTab, script]);
   const handleViewTerminal = useCallback(() => {
     if (liveTerminalId) onViewTerminal(liveTerminalId);
   }, [liveTerminalId, onViewTerminal]);

@@ -1,3 +1,4 @@
+import { withNewAgentPromptCacheTtl } from "./feature-definitions.js";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -1437,4 +1438,12 @@ describe("Claude SDK env", () => {
       ]);
     });
   });
+});
+
+test("Claude cache defaults preserve MCP feature choices and a child agent's shorter window", () => {
+  const modelId = "claude-sonnet-4-6";
+  expect(withNewAgentPromptCacheTtl({modelId, featureValues:{test_feature:true}}))
+    .toEqual({test_feature:true, prompt_cache_ttl:"1h"});
+  const child = {test_feature:true, prompt_cache_ttl:"5m"};
+  expect(withNewAgentPromptCacheTtl({modelId, featureValues:child})).toEqual(child);
 });

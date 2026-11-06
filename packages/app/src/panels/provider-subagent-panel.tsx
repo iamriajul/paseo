@@ -210,7 +210,7 @@ function useProviderSubagentTimelineState(input: {
 
 function ProviderSubagentPanel() {
   const { t } = useTranslation();
-  const { workspace, tabId, target, openFileInWorkspace, openTab } = usePaneContext();
+  const { workspace, tabId, target, openFileInWorkspace, openTab, openUrlInBrowserTab } = usePaneContext();
   const { serverId, workspaceId } = workspace;
   invariant(target.kind === "provider_subagent", "ProviderSubagentPanel requires provider target");
   const key = providerSubagentKey(serverId, target.parentAgentId, target.subagentId);
@@ -315,6 +315,7 @@ function ProviderSubagentPanel() {
           isAuthoritativeHistoryReady
           onOpenWorkspaceFile={openFileInWorkspace}
           onOpenWorkspaceDirectory={openWorkspaceDirectory}
+          onOpenUrlInBrowserTab={openUrlInBrowserTab}
           readOnly
           historyPagination={historyPagination}
           bottomOverlayTailClearance={childTrackClearance.tail}

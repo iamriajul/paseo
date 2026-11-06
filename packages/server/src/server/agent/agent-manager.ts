@@ -5127,7 +5127,10 @@ export class AgentManager {
     }
     this.rateLimitAutoResumeManager?.cancel(agentId);
     this.rateLimitAutoResumeManager?.resetConsecutiveResumes(agentId);
-    this.cacheWarmManager?.cancel(agentId);
+    // A warm-up turn keeps the idle stretch's warm-up count, which cancelling the watchdog resets.
+    // It is marked before the provider starts it, so anything the start triggers sees a warm-up.
+    agent.activeTurnIsWarmPing = options?.isWarmPing === true;
+    if (!agent.activeTurnIsWarmPing) this.cacheWarmManager?.cancel(agentId);
     let effectivePrompt = prompt;
     try {
       // A rewind still open from an earlier failure must settle before the conversation moves on.
@@ -5183,6 +5186,7 @@ export class AgentManager {
       agent.pendingReplacement = false;
       const errorMsg = error instanceof Error ? error.message : "Failed to start turn";
       this.runs.settleForegroundStart(pendingRun, { status: "failed", error: errorMsg });
+      agent.activeTurnIsWarmPing = false;
       try {
         // A terminal rejection belongs after the submitted prompt even though no provider turn exists.
         if (options?.clientMessageId) {

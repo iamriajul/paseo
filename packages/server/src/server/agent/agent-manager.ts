@@ -25,6 +25,8 @@ import {
   latestPromptCacheEntry,
   promptCacheInputTokens,
   CACHE_AUTO_COMPACT_FEATURE_ID,
+  CACHE_WARM_MAX_PINGS_FEATURE_ID,
+  isCacheWarmMaxPingsValue,
   type PromptCacheCompaction,
   type AgentPromptCacheState,
   type PromptCacheRequestSample,
@@ -4310,7 +4312,10 @@ export class AgentManager {
           if (CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID in patch) {
             this.cacheWarmManager?.onTtlChanged(agentId);
           }
-          if (CACHE_AUTO_COMPACT_FEATURE_ID in patch) {
+          if (
+            CACHE_AUTO_COMPACT_FEATURE_ID in patch ||
+            CACHE_WARM_MAX_PINGS_FEATURE_ID in patch
+          ) {
             this.cacheWarmManager?.schedule(agentId);
           }
           this.touchUpdatedAt(agent);

@@ -52,6 +52,7 @@ import {
   type WarmUpStretches,
 } from "@/prompt-cache/warm-up-stretches";
 import { useWarmUpTimes } from "@/prompt-cache/use-warm-up-times";
+import { PromptCacheMoneyProvider } from "@/prompt-cache/money-stats-context";
 import { PlanCard } from "@/components/plan-card";
 import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import type { PendingPermission } from "@/types/shared";
@@ -1652,6 +1653,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         <ToolCallSheetProvider>
           <AssistantSelectionCopySurface style={stylesheet.container}>
             <MessageOuterSpacingProvider disableOuterSpacing>
+              <PromptCacheMoneyProvider serverId={resolvedServerId} agentId={agentId}>
               <ToolCallExpansionContext.Provider value={toolCallExpansion}>
                 <UserMessageExpansionContext.Provider value={userMessageExpansion}>
                   {streamRenderStrategy.render({
@@ -1687,6 +1689,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                   })}
                 </UserMessageExpansionContext.Provider>
               </ToolCallExpansionContext.Provider>
+              </PromptCacheMoneyProvider>
             </MessageOuterSpacingProvider>
             {outlineInset > 0 && chatOutline.prompts.length >= 2 ? (
               <ChatOutlineRail

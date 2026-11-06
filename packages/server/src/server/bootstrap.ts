@@ -150,6 +150,7 @@ import { openDaemonDatabase, type DaemonDatabase } from "./database/index.js";
 import { AgentStorage } from "./agent/agent-storage.js";
 import { isRestartResumeEligible } from "./agent/restart-recovery/eligibility.js";
 import { attachAgentStoragePersistence } from "./persistence-hooks.js";
+import { attachGatewaySessionRouteWatcher } from "./agent/gateway/session-route-watcher.js";
 import { createAgentMcpServer, createPaseoMcpServer } from "./agent/mcp-server.js";
 import { mcpServerSchema, PaseoMcpServer } from "./mcp-server/index.js";
 import { OWNER_PERMISSIONS } from "./authorization/index.js";
@@ -1389,6 +1390,12 @@ async function assemblePaseoDaemon({
     agentManager,
     agentStorage,
   );
+  const detachGatewaySessionRouteWatcher = attachGatewaySessionRouteWatcher({
+    logger,
+    agentManager,
+    gateway: () => providerSnapshotManager.getGatewayConfig(),
+    isGatewayRouted: (provider) => providerSnapshotManager.isGatewayRouted(provider),
+  });
   await agentStorage.initialize();
   const restartRecovery = createRestartRecovery({
     storage: agentStorage,
@@ -2744,6 +2751,7 @@ async function assemblePaseoDaemon({
         logger.warn({ err: error }, "Agent shutdown tasks did not finish before provider shutdown");
       });
       detachAgentStoragePersistence();
+      detachGatewaySessionRouteWatcher();
       await agentStorage.flush().catch(() => undefined);
       await agentProviderRuntime.shutdown();
       if (shutdownFlushTimedOut) {

@@ -45,6 +45,8 @@ import {
 } from "../anchor";
 
 const SCROLL_CONTENT_STYLE = { flexGrow: 1 } as const;
+// react-native-web passes `visibility` through; React Native's ViewStyle does not declare it.
+const WEB_MEASURING_STYLE = { visibility: "hidden" } as ViewStyle;
 const CONTENT_ENTERING_DURATION_MS = 150;
 
 const contentEntering = new Keyframe({
@@ -468,7 +470,7 @@ export function AnchoredSurface({
           testID={testID}
           dataSet={surfaceDataSet}
           style={styles.content}
-          frameStyle={frameStyle}
+          frameStyle={[frameStyle, !placed && isWeb ? WEB_MEASURING_STYLE : null]}
           entering={placed ? nativeContentEntering : undefined}
           exiting={buildSurfaceExiting(placed, onExited)}
         >

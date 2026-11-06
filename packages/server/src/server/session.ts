@@ -1575,6 +1575,12 @@ export class Session {
         invalidateProviderAvailability: (provider) =>
           this.agentManager.invalidateProviderAvailability(provider),
         listDraftControls: (config) => this.agentManager.listDraftControls(config),
+        getAgentSession: (agentId) => {
+          const agent = this.agentManager.getAgent(agentId);
+          return agent
+            ? { provider: agent.provider, sessionId: agent.persistence?.sessionId ?? null }
+            : null;
+        },
       },
       providerSnapshotManager,
       logger: this.sessionLogger,
@@ -4919,6 +4925,8 @@ export class Session {
         return this.providerCatalogSession.handleGatewayQuotaGetRequest(msg);
       case "cliproxyapi.stats.get.request":
         return this.providerCatalogSession.handleGatewayStatsGetRequest(msg);
+      case "cliproxyapi.session_route.get.request":
+        return this.providerCatalogSession.handleGatewaySessionRouteGetRequest(msg);
       default:
         return undefined;
     }

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, type ReactElement } from "react";
+import { resolveServiceBrowserUrl } from "@/utils/workspace-script-links";
 import type { GestureResponderEvent } from "react-native";
 import { Pressable, Text, View } from "react-native";
 import {
@@ -485,9 +486,10 @@ function ScriptRow({
     closeMenu();
     void openServiceUrl(localLink.url, {
       openInApp: onOpenUrlInBrowserTab,
+      inAppUrl: resolveServiceBrowserUrl({ script, selected: localLink }),
       serverId: actions.serverId,
     });
-  }, [actions.serverId, localLink, closeMenu, onOpenUrlInBrowserTab]);
+  }, [actions.serverId, localLink, closeMenu, onOpenUrlInBrowserTab, script]);
 
   const handleView = useCallback(() => {
     if (liveTerminalId) onViewTerminal?.(liveTerminalId);

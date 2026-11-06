@@ -47,6 +47,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { BrowserServicesMenu, useBrowserTabService } from "./services-menu";
 import {
   autoRetryDelaySeconds,
   BrowserLoadFailure,
@@ -932,6 +933,7 @@ export function BrowserPane({
   const guestCrashedRef = useRef(false);
   const autoRetryAttemptRef = useRef(0);
   const isHostConnected = useHostRuntimeIsConnected(serverId);
+  const tabService = useBrowserTabService({ serverId, workspaceId, url: browser?.url ?? "" });
   const webviewRef = useRef<ElectronWebview | null>(null);
   const webviewHostRef = useRef<HTMLDivElement | null>(null);
   const webviewClipRef = useRef<HTMLElement | null>(null);
@@ -1980,6 +1982,13 @@ export function BrowserPane({
           />
         ) : null}
         <View style={styles.urlBarWrap}>
+          {tabService ? (
+            <View style={styles.serviceChip} testID="browser-service-chip">
+              <Text style={styles.serviceChipText} numberOfLines={1}>
+                {tabService.scriptName}
+              </Text>
+            </View>
+          ) : null}
           <TextInput
             accessibilityLabel={t("workspace.browser.controls.browserUrl")}
             autoCapitalize="none"
@@ -2002,6 +2011,13 @@ export function BrowserPane({
           refresh={refreshProfiles}
         />
         <View style={styles.chromeRight}>
+          <BrowserServicesMenu
+            serverId={serverId}
+            workspaceId={workspaceId}
+            currentUrl={browser?.url ?? ""}
+            onNavigate={navigate}
+            triggerStyle={baseIconButtonStyle}
+          />
           <DeviceSizeMenu
             selectedId={selectedDeviceSizeId}
             onSelect={handleSelectDeviceSize}
@@ -2288,6 +2304,17 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.surface1,
     borderWidth: 1,
     borderColor: theme.colors.border,
+  },
+  serviceChip: {
+    maxWidth: 140,
+    marginRight: theme.spacing[2],
+    paddingHorizontal: theme.spacing[1],
+    borderRadius: theme.borderRadius.sm,
+    backgroundColor: theme.colors.surface2,
+  },
+  serviceChipText: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.foregroundMuted,
   },
   urlInput: {
     flex: 1,

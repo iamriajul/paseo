@@ -83,6 +83,7 @@ import {
   type DraftAgentControlsProps,
 } from "@/composer/agent-controls";
 import { ContextWindowMeter } from "@/components/context-window-meter";
+import { PromptSendCost } from "@/prompt-cache/prompt-send-cost";
 import { resolveSessionCostUsd } from "@/prompt-cache/prompt-cache-cost";
 import { useImageAttachmentPicker } from "@/hooks/use-image-attachment-picker";
 import {
@@ -2264,23 +2265,27 @@ function ComposerContentImpl({
   const beforeVoiceContent = useMemo(
     () =>
       hasAgent && showsUsage ? (
-        <View style={styles.contextWindowMeterSlot}>
-          <ContextWindowMeter
-            serverId={serverId}
-            agentId={agentId}
-            maxTokens={agentState.contextWindowMaxTokens}
-            usedTokens={agentState.contextWindowUsedTokens}
-            totalCostUsd={agentState.totalCostUsd}
-            sessionMetrics={agentState.sessionMetrics}
-            toolbarRing={TOOLBAR_RINGS[controlSizing]}
-            provider={agentState.provider}
-            model={agentState.model}
-          />
-        </View>
+        <>
+          <PromptSendCost serverId={serverId} agentId={agentId} textSource={textSource} />
+          <View style={styles.contextWindowMeterSlot}>
+            <ContextWindowMeter
+              serverId={serverId}
+              agentId={agentId}
+              maxTokens={agentState.contextWindowMaxTokens}
+              usedTokens={agentState.contextWindowUsedTokens}
+              totalCostUsd={agentState.totalCostUsd}
+              sessionMetrics={agentState.sessionMetrics}
+              toolbarRing={TOOLBAR_RINGS[controlSizing]}
+              provider={agentState.provider}
+              model={agentState.model}
+            />
+          </View>
+        </>
       ) : null,
     [
       hasAgent,
       showsUsage,
+      textSource,
       serverId,
       agentId,
       agentState.contextWindowMaxTokens,

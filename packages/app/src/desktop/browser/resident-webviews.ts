@@ -16,6 +16,23 @@ const RESIDENT_VIEWPORT_HEIGHT = 800;
 const residentWebviewsByBrowserId = new Map<string, HTMLElement>();
 const residentSurfacesByBrowserId = new Map<string, HTMLElement>();
 const residentWebviewSizesByBrowserId = new Map<string, { width: number; height: number }>();
+// Browsers whose surface a mounted pane currently presents. Automation must not
+// park these: a parked surface shrinks to 1x1 and the pane shows an empty (black)
+// area until something re-presents it.
+const presentedBrowserIds = new Set<string>();
+// Main-frame failures seen by a webview, recorded from creation. Agent-opened
+// tabs load in a parked webview before any pane listens; a pane that later
+// takes the webview reads this so a failure that happened before it mounted is
+// shown (and retried) instead of leaving an empty surface.
+const loadFailuresByBrowserId = new Map<string, BrowserWebviewLoadFailure>();
+
+export interface BrowserWebviewLoadFailure {
+  errorCode: number;
+  errorDescription: string;
+  url: string;
+}
+
+const ERR_ABORTED = -3;
 
 interface BrowserWebviewElement extends HTMLElement {
   src: string;
@@ -98,6 +115,33 @@ function registerBrowserWhenAttached(
       console.error("[browser-webview] attached registration failed", error);
     });
   });
+}
+
+function trackLoadFailures(webview: HTMLElement, browserId: string): void {
+  webview.addEventListener("did-start-loading", () => {
+    loadFailuresByBrowserId.delete(browserId);
+  });
+  webview.addEventListener("did-fail-load", (event) => {
+    const details = event as Event & {
+      errorCode?: unknown;
+      errorDescription?: unknown;
+      isMainFrame?: unknown;
+      validatedURL?: unknown;
+    };
+    if (details.isMainFrame === false || details.errorCode === ERR_ABORTED) {
+      return;
+    }
+    loadFailuresByBrowserId.set(browserId, {
+      errorCode: typeof details.errorCode === "number" ? details.errorCode : 0,
+      errorDescription:
+        typeof details.errorDescription === "string" ? details.errorDescription : "",
+      url: typeof details.validatedURL === "string" ? details.validatedURL : "",
+    });
+  });
+}
+
+export function readBrowserWebviewLoadFailure(browserId: string): BrowserWebviewLoadFailure | null {
+  return loadFailuresByBrowserId.get(browserId) ?? null;
 }
 
 function trimNonEmpty(value: string | null | undefined): string | null {
@@ -294,6 +338,7 @@ export function presentBrowserWebview(
   if (webview.parentElement !== surface) {
     surface.appendChild(webview);
   }
+  presentedBrowserIds.add(normalizedBrowserId);
   const anchorBounds = anchor.getBoundingClientRect();
   const clipBounds = clip.getBoundingClientRect();
   const left = Math.max(anchorBounds.left, clipBounds.left);
@@ -371,6 +416,7 @@ export function prepareBrowserWebview(
     },
     browser,
   );
+  trackLoadFailures(webview, input.browserId);
 }
 
 export function getResidentBrowserWebviewPartition(webview: HTMLElement): string | null {
@@ -401,7 +447,9 @@ export function ensureResidentBrowserWebview(input: {
   if (resident?.isConnected) {
     if (getResidentBrowserWebviewPartition(resident) === desiredPartition) {
       assignBlankWebviewUrl(resident, input.url);
-      releaseResidentBrowserWebview(browserId, resident);
+      if (!presentedBrowserIds.has(browserId)) {
+        releaseResidentBrowserWebview(browserId, resident);
+      }
       return resident;
     }
     removeResidentBrowserWebview(browserId);
@@ -470,6 +518,7 @@ export function releaseResidentBrowserWebview(browserId: string, webview: HTMLEl
   }
 
   residentWebviewsByBrowserId.set(normalizedBrowserId, webview);
+  presentedBrowserIds.delete(normalizedBrowserId);
   applyResidentWebviewStyle(webview, normalizedBrowserId);
   const surface = getBrowserSurface(normalizedBrowserId, ownerDocument);
   applyParkedBrowserSurfaceStyle(surface);
@@ -512,6 +561,8 @@ export function removeResidentBrowserWebview(browserId: string): void {
   residentWebviewsByBrowserId.delete(normalizedBrowserId);
   residentSurfacesByBrowserId.delete(normalizedBrowserId);
   residentWebviewSizesByBrowserId.delete(normalizedBrowserId);
+  presentedBrowserIds.delete(normalizedBrowserId);
+  loadFailuresByBrowserId.delete(normalizedBrowserId);
   resident?.remove();
   surface?.remove();
 }
@@ -523,5 +574,7 @@ export function clearResidentBrowserWebviewsForTests(): void {
   residentWebviewsByBrowserId.clear();
   residentSurfacesByBrowserId.clear();
   residentWebviewSizesByBrowserId.clear();
+  presentedBrowserIds.clear();
+  loadFailuresByBrowserId.clear();
   readDocument()?.getElementById(RESIDENT_BROWSER_HOST_ID)?.remove();
 }

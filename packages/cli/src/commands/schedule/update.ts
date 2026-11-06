@@ -22,6 +22,7 @@ export interface ScheduleUpdateOptions extends ScheduleCommandOptions {
   archiveOnFinish?: boolean;
   maxRuns?: string | false;
   expiresIn?: string | false;
+  skipWhileActive?: boolean;
 }
 
 export async function runUpdateCommand(
@@ -45,6 +46,7 @@ export async function runUpdateCommand(
     expiresIn: options.expiresIn === false ? undefined : options.expiresIn,
     clearMaxRuns: options.maxRuns === false,
     clearExpires: options.expiresIn === false,
+    skipWhileActive: options.skipWhileActive,
   });
   const { client } = await connectScheduleClient(options.daemonTarget);
   try {

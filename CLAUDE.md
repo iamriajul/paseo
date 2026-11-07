@@ -77,6 +77,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [SECURITY.md](SECURITY.md)                                           | Relay threat model, E2E encryption, DNS rebinding, agent auth                                                                   |
 | [public-docs/hub/security.md](public-docs/hub/security.md)           | Public Hub guide — trust boundaries, untrusted triggers, provider controls, and output authority                                |
 | [docs/cliproxyapi.md](docs/cliproxyapi.md)                           | First-party CLIProxyAPI routing and the Claude launch contract                                                                 |
+| [docs/server-browser.md](docs/server-browser.md)                     | Daemon-run headless Chromium: the experimental switch, routing, screencast flow control, limits, cost                          |
 | [docs/fork-release.md](docs/fork-release.md)                         | Fork-friendly desktop, Docker, npm global-install; official sync rebases onto release tags                                     |
 | [docs/fork-decisions.md](docs/fork-decisions.md)                     | Every behaviour this fork changes inside official files, and the command that proves each one                                  |
 | [docs/fork-sync.md](docs/fork-sync.md)                               | Rebasing the fork onto a new official release: picking the tag, conflicts, empty commits, verify, what past syncs lost         |

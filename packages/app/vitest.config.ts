@@ -299,6 +299,13 @@ export default defineConfig({
       // Dynamically imported by the excluded react-native-enriched-markdown package;
       // pre-optimizing avoids mid-suite Vite re-optimization invalidating browser imports.
       "katex",
+      // Reached by the sidebar workspace row's browser test; listed so a cold cache does not
+      // re-optimize mid-run and reload the test page ("Vite unexpectedly reloaded a test").
+      "zustand/traditional",
+      "@dnd-kit/core",
+      "@dnd-kit/sortable",
+      "@dnd-kit/utilities",
+      "expo-haptics",
     ],
     exclude: [
       "react-native-enriched-markdown",

@@ -1409,6 +1409,8 @@
       "files": ["packages/app/src/**/*.{ts,tsx}"],
       "rules": {
         "paseo/no-raw-pressable": "error",
+        // Metro loads `.web`/`.electron`/`.native`/`.ios`/`.android` variants that tsc never sees.
+        "paseo/platform-split-exports": "error",
         "paseo/no-raw-settings-row": "error",
         "paseo/no-raw-text-input": "error"
       }

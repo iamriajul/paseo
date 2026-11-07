@@ -426,6 +426,10 @@ export interface WorkspaceGitServiceMetrics {
   fetchInFlightCount: number;
   snapshotUpdatedListenerCount: number;
   watcherErrorCallbackCount: number;
+  /** Working-tree and repository-metadata watches currently on degraded polling. */
+  degradedPollTargetCount: number;
+  /** Of those, the ones backing off to the idle ceiling: no workspace in the remote-poll set. */
+  degradedPollIdleTargetCount: number;
   fileObserver: FileObserverDiagnostics;
 }
 
@@ -1372,6 +1376,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
       fetchInFlightCount,
       snapshotUpdatedListenerCount: this.snapshotUpdatedListeners.size,
       watcherErrorCallbackCount: this.watcherErrorCallbackCount,
+      ...this.degradedPollMetrics(),
       fileObserver: this.fileObserver.getDiagnostics(),
     };
   }
@@ -1388,6 +1393,22 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
       ),
     );
     return toLocalWorkspaceGitSnapshot(snapshot);
+  }
+
+  private degradedPollMetrics(): Pick<
+    WorkspaceGitServiceMetrics,
+    "degradedPollTargetCount" | "degradedPollIdleTargetCount"
+  > {
+    let degradedPollTargetCount = 0;
+    let degradedPollIdleTargetCount = 0;
+    for (const target of [...this.workingTreeWatchTargets.values(), ...this.repoTargets.values()]) {
+      if (!target.fallbackPolling) continue;
+      degradedPollTargetCount += 1;
+      if (![...target.workspaceKeys].some((cwd) => this.isRemotePollAdmitted(cwd))) {
+        degradedPollIdleTargetCount += 1;
+      }
+    }
+    return { degradedPollTargetCount, degradedPollIdleTargetCount };
   }
 
   async getSnapshot(

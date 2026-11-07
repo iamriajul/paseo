@@ -97,6 +97,7 @@ import {
 import { useSessionStore } from "@/stores/session-store";
 import { usePostUnarchiveRevealHold } from "@/screens/workspace/post-unarchive-reveal-holds";
 import { WorkspacePinnedTargetsRow } from "@/workspace-pins/workspace-pinned-row";
+import { AgentChatDisplayToolbarButton } from "@/chat-display/toolbar-button";
 
 const DROPDOWN_WIDTH = 220;
 const DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH = 36;
@@ -109,6 +110,7 @@ const PANE_SPLIT_ACTIONS_RESERVED_WIDTH =
   PANE_SPLIT_ACTIONS_OUTER_MARGIN;
 const PANE_MAXIMIZE_ACTION_RESERVED_WIDTH = smallIconButtonChromeFrameSize(false) + 1;
 const EXIT_FOCUS_MODE_RESERVED_WIDTH = smallIconButtonChromeFrameSize(false) + SPACING[0.5] * 2 + 1;
+const PANE_CHAT_DISPLAY_ACTION_RESERVED_WIDTH = smallIconButtonChromeFrameSize(false) + 1;
 // Chip geometry. `layoutMetrics` measures tabs from these same numbers, so a chip that changes
 // shape without changing them mis-measures and drops the row into the overflow-scroll fallback at
 // the wrong width. Keep them together.
@@ -286,6 +288,7 @@ function WorkspacePaneToolbarActions({
   serverId,
   workspaceId,
   paneId,
+  chatDisplayAgentId,
   newTabShortcutKeys,
   onSplitRight,
   onSplitDown,
@@ -301,6 +304,8 @@ function WorkspacePaneToolbarActions({
   serverId: string;
   workspaceId?: string;
   paneId?: string;
+  /** The agent the pane is showing, whose chat display the toolbar offers. */
+  chatDisplayAgentId: string | null;
   newTabShortcutKeys: ShortcutKey[][] | null;
   onSplitRight?: () => void;
   onSplitDown?: () => void;
@@ -327,7 +332,14 @@ function WorkspacePaneToolbarActions({
     [splitDownKeys],
   );
   const maximizeActionVisible = showMaximizeAction && Boolean(onTogglePaneMaximized);
-  if (!showNewTabButton && !splitActionsVisible && !maximizeActionVisible) return null;
+  if (
+    !showNewTabButton &&
+    !splitActionsVisible &&
+    !maximizeActionVisible &&
+    chatDisplayAgentId === null
+  ) {
+    return null;
+  }
 
   return (
     <ToolbarControls style={styles.paneSplitActions}>
@@ -342,6 +354,9 @@ function WorkspacePaneToolbarActions({
           paneId={paneId}
           shortcutKeys={newTabShortcutKeys}
         />
+      ) : null}
+      {chatDisplayAgentId !== null ? (
+        <AgentChatDisplayToolbarButton serverId={serverId} agentId={chatDisplayAgentId} />
       ) : null}
       {maximizeActionVisible && onTogglePaneMaximized ? (
         <ToolbarButton
@@ -1118,6 +1133,7 @@ function buildWorkspaceTabLayoutMetrics(input: {
   focusModeEnabled: boolean;
   showPaneSplitActions: boolean;
   showPaneMaximizeAction: boolean;
+  showChatDisplayAction?: boolean;
 }) {
   return {
     rowHorizontalInset: 0,
@@ -1126,7 +1142,7 @@ function buildWorkspaceTabLayoutMetrics(input: {
       DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
         (input.focusModeEnabled ? EXIT_FOCUS_MODE_RESERVED_WIDTH : 0) +
         (input.showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
-        (input.showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
+        (input.showChatDisplayAction ? PANE_CHAT_DISPLAY_ACTION_RESERVED_WIDTH : 0) + (input.showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
     ),
     rowPaddingHorizontal: TAB_ROW_PADDING_HORIZONTAL,
     tabGap: TAB_CHIP_GAP,
@@ -1283,14 +1299,19 @@ function ResolvedWorkspaceDesktopTabsRow({
   const tabScrollBoundary = useHorizontalScrollBoundary();
   const { labelMeasurements, handleTabLabelLayout } = useTabLabelMeasurements(expectedTabKeys);
 
+  const chatDisplayAgentId = useMemo(() => {
+    const target = tabs.find((item) => item.isActive)?.tab.target;
+    return target?.kind === "agent" ? target.agentId : null;
+  }, [tabs]);
+
   const layoutMetrics = useMemo(
     () =>
       buildWorkspaceTabLayoutMetrics({
-        focusModeEnabled,
+        focusModeEnabled, showChatDisplayAction: chatDisplayAgentId !== null,
         showPaneSplitActions,
         showPaneMaximizeAction,
       }),
-    [focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
+    [chatDisplayAgentId, focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
   );
 
   const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
@@ -1572,6 +1593,7 @@ function ResolvedWorkspaceDesktopTabsRow({
         serverId={normalizedServerId}
         workspaceId={normalizedWorkspaceId}
         paneId={paneId}
+        chatDisplayAgentId={chatDisplayAgentId}
         newTabShortcutKeys={newTabKeys}
         onSplitRight={onSplitRight}
         onSplitDown={onSplitDown}

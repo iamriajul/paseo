@@ -635,6 +635,11 @@ function WorkspaceHeaderTitleBar({
   );
 }
 
+/** The agent a tab shows, or null for every other kind of tab. */
+function agentIdOfTab(tab: WorkspaceTabDescriptor | null): string | null {
+  return tab?.target.kind === "agent" ? tab.target.agentId : null;
+}
+
 const DECLINED: ActionDeclined = { handled: false };
 
 type WorkspacePanelTarget = "changes" | "files" | "pull-request";
@@ -2988,6 +2993,7 @@ function WorkspaceScreenContent({
       handleOpenAgentSettings,
     ],
   );
+  const compactChatDisplayAgentId = agentIdOfTab(activeTabDescriptor);
   // Without a pane's tabs (above a split) the header carries workspace controls only: split panes
   // keep their tab rails.
   const renderCompactWorkspaceHeader = useCallback(
@@ -3012,6 +3018,7 @@ function WorkspaceScreenContent({
             onExitFocusMode={isFocusModeEnabled ? toggleFocusMode : undefined}
             workspace={workspace}
             scripts={compactHeaderScripts}
+            chatDisplayAgentId={compactChatDisplayAgentId}
             currentBranchName={currentBranchName}
             showWorkspaceSetup={showWorkspaceSetup}
             showCreateBrowserTab={showCreateBrowserTab}
@@ -3038,6 +3045,7 @@ function WorkspaceScreenContent({
       toggleFocusMode,
       canOpenImportSheet,
       canReopenClosedTab,
+      compactChatDisplayAgentId,
       compactHeaderScripts,
       createTerminalDisabled,
       currentBranchName,

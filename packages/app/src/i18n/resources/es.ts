@@ -950,6 +950,14 @@ export const es: TranslationResources = {
       },
       menu: {
         openFor: "Menú abierto para{{label}}",
+        bringToFront: {
+          label: "Traer al frente",
+          default: "Predeterminado",
+          defaultOn: "Predeterminado (activado)",
+          defaultOff: "Predeterminado (desactivado)",
+          always: "Siempre",
+          never: "Nunca",
+        },
         copyResumeCommand: "Copiar comando de reanudación",
         copyAgentId: "Copiar ID del agente",
         copyTerminalId: "Copiar ID del terminal",
@@ -1551,6 +1559,10 @@ export const es: TranslationResources = {
       agentUnavailable: "El agente ya no está disponible",
       terminalUnavailable: "La terminal ya no está disponible",
       projectUnavailable: "El proyecto ya no está disponible",
+    },
+    bringToFront: {
+      onTooltip: "Traer al frente: activado · haz clic para desactivar",
+      offTooltip: "Traer al frente: desactivado · haz clic para activar",
     },
     statusGroupAccessibility: "Grupo {{label}}",
     heartbeatCount_one: "{{count}} latido",

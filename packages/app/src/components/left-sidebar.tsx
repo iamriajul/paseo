@@ -57,6 +57,7 @@ import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-o
 import type { SidebarFooterAction } from "@/components/sidebar-footer-layout";
 import { ICON_BUTTON_SIZES, iconSizeFor, mapLayout } from "@/components/ui/control-geometry";
 import { iconButtonChromeHang, useIconButtonChromeStyle } from "@/components/ui/icon-button-chrome";
+import { SidebarBringToFrontToggle } from "@/components/sidebar/sidebar-bring-to-front-toggle";
 import { SidebarResizeHandle } from "@/components/sidebar-resize-handle";
 import { DensityIcon } from "@/components/ui/density-icon";
 import { Shortcut } from "@/components/ui/shortcut";
@@ -865,6 +866,7 @@ export function SidebarFooter({
             />
           ) : null}
           <View style={styles.footerSpacer} />
+          <SidebarBringToFrontToggle />
           {isInline("help") ? <SidebarHelpMenu /> : null}
           {overflow.length > 0 ? (
             <SidebarFooterOverflowMenu

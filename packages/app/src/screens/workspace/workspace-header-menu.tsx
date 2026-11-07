@@ -390,6 +390,7 @@ export function WorkspaceHeaderMenuMobile({
             )}
           </DropdownMenuItem>
         ) : null}
+        {scriptsMenu.previewItem}
         {scriptsMenu.trigger}
         {pluginMenu.rows}
         {pluginMenu.rows.length > 0 ? <DropdownMenuSeparator /> : null}

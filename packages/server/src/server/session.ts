@@ -196,6 +196,7 @@ import {
   assertPluginTimelineKind,
 } from "./agent/agent-timeline-content.js";
 import { parsePluginClientId } from "./plugins/plugin-session-identity.js";
+import { gatewayRoutedSessionId } from "./agent/gateway/session-route.js";
 import { buildAgentForkContextAttachment } from "./agent/activity-curator.js";
 import {
   buildAgentPrompt,
@@ -1431,7 +1432,7 @@ export class Session {
         getAgentSession: (agentId) => {
           const agent = this.agentManager.getAgent(agentId);
           return agent
-            ? { provider: agent.provider, sessionId: agent.persistence?.sessionId ?? null }
+            ? { provider: agent.provider, sessionId: gatewayRoutedSessionId(agent) }
             : null;
         },
       },

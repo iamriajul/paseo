@@ -13,6 +13,7 @@ import React, {
   type SetStateAction,
 } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { useAgentBringToFrontMenu } from "@/components/agent-bring-to-front-menu";
 import { useFilePanelOpenWithMenu } from "@/file-panels";
 import { FileTabMenu } from "@/screens/workspace/use-file-tab-menu";
 import CopyX from "lucide-react-native/icons/copy-x";
@@ -1014,7 +1015,7 @@ function TabChip({
             testId={contextMenuTestId}
             entries={tabMenuEntries}
           />
-        ) : (
+        ) : tab.target.kind === "agent" ? <DesktopAgentTabMenu workspace={workspace} tab={tab} testId={contextMenuTestId} entries={tabMenuEntries} /> : (
           renderDesktopTabMenu({
             workspace,
             tab,
@@ -1040,22 +1041,30 @@ function DesktopFileTabMenu(props: DesktopTabMenuProps) {
   return renderDesktopTabMenu({ ...props, openWith });
 }
 
+function DesktopAgentTabMenu(props: DesktopTabMenuProps) {
+  const { workspace, tab, testId } = props;
+  const bringToFront = useAgentBringToFrontMenu(tab.target.kind === "agent" ? {serverId:workspace.serverId,agentId:tab.target.agentId} : null,testId);
+  return renderDesktopTabMenu({...props,bringToFront});
+}
+
 function renderDesktopTabMenu({
   workspace,
   tab,
   testId,
   entries,
   openWith,
-}: DesktopTabMenuProps & { openWith?: ReturnType<typeof useFilePanelOpenWithMenu> }) {
+  bringToFront,
+}: DesktopTabMenuProps & { bringToFront?: ReturnType<typeof useAgentBringToFrontMenu>; openWith?: ReturnType<typeof useFilePanelOpenWithMenu> }) {
   return (
     <ContextMenuContent
       align="start"
       minWidth={DROPDOWN_WIDTH}
-      pages={openWith?.pages}
+      pages={bringToFront?.pages ?? openWith?.pages}
       testID={testId}
     >
       {entries.map((entry) => {
         if (entry.kind === "separator") return <ContextMenuSeparator key={entry.key} />;
+        if (entry.kind === "agent-bring-to-front") return <Fragment key={entry.key}>{bringToFront?.trigger}</Fragment>;
         if (entry.kind === "file-actions") {
           return (
             <FileTabMenu key={entry.key} workspace={workspace} tab={tab} testIDBase={testId} />

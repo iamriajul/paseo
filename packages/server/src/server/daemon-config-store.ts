@@ -45,6 +45,7 @@ interface SupportedMutableConfigPatch {
   usage?: { enabled: boolean };
   // COMPAT(legacyToolsConfig): added in v0.18.2, remove after 2027-06-01.
   browserTools?: { enabled?: boolean };
+  serverBrowser?: { enabled?: boolean; executablePath?: string };
   providers?: MutableDaemonConfig["providers"];
   removeProviders?: string[];
   metadataGeneration?: Partial<MutableDaemonConfig["metadataGeneration"]>;
@@ -320,6 +321,7 @@ const RELOADABLE_PATHS = [
   "daemon.tools.groups.browser",
   "daemon.usage.enabled",
   "daemon.browserTools.enabled",
+  "daemon.serverBrowser",
   "daemon.hostnames",
   "daemon.cors.allowedOrigins",
   "daemon.trustedProxies",
@@ -359,6 +361,7 @@ const PERSISTED_TO_MUTABLE_PATH = new Map<string, string>([
   ["daemon.tools.groups.browser", "tools.groups.browser"],
   ["daemon.usage.enabled", "usage.enabled"],
   ["daemon.browserTools.enabled", "browserTools.enabled"],
+  ["daemon.serverBrowser", "serverBrowser"],
   ["daemon.hostnames", "hostnames"],
   ["daemon.cors.allowedOrigins", "cors.allowedOrigins"],
   ["daemon.trustedProxies", "trustedProxies"],
@@ -659,6 +662,7 @@ function pickBehaviourPatchFields(
       : {}),
     ...(patch.terminalProfiles !== undefined ? { terminalProfiles: patch.terminalProfiles } : {}),
     ...(patch.agentProfiles !== undefined ? { agentProfiles: patch.agentProfiles } : {}),
+    ...(patch.serverBrowser !== undefined ? { serverBrowser: patch.serverBrowser } : {}),
     ...(patch.pluginsEnabled !== undefined ? { pluginsEnabled: patch.pluginsEnabled } : {}),
     ...(patch.plugins !== undefined ? { plugins: patch.plugins } : {}),
     ...(patch.features !== undefined ? { features: patch.features } : {}),
@@ -1288,6 +1292,9 @@ function mergeMutableDaemonPatch(
   }
   mergeToolsDaemonPatch(next, patch);
   if (patch.usage) next.usage = patch.usage;
+  if (patch.serverBrowser !== undefined) {
+    next.serverBrowser = { ...next.serverBrowser, ...patch.serverBrowser };
+  }
   if (patch.autoArchiveAfterMerge !== undefined) {
     next.autoArchiveAfterMerge = patch.autoArchiveAfterMerge;
   }

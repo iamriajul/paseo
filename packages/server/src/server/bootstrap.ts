@@ -182,7 +182,11 @@ import {
   type CliConfigOverrides,
 } from "./config.js";
 import { isPaseoToolPolicyEnabled, resolvePaseoToolPolicy } from "./agent/paseo-tool-policy.js";
-import { BrowserToolsBroker } from "./browser-tools/broker.js";
+import type { BrowserToolsBroker } from "./browser-tools/broker.js";
+import {
+  createServerBrowser,
+  resolveInitialServerBrowserConfig,
+} from "./server-browser/bootstrap.js";
 import { DaemonConfigBrowserToolsPolicy } from "./browser-tools/policy.js";
 import { WorkspaceGitServiceImpl } from "./workspace-git-service.js";
 import { resolveWorkspaceIdForPath } from "./resolve-workspace-id-for-path.js";
@@ -408,6 +412,7 @@ export interface PaseoDaemonConfig {
   mcpInjectIntoAgents?: boolean;
   usageEnabled?: boolean;
   browserToolsEnabled?: boolean;
+  serverBrowser?: { enabled?: boolean; executablePath?: string };
   git?: {
     maxProcessesPerSecond: number;
     maxProcessConcurrency: number;
@@ -666,6 +671,7 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
     usage: { enabled: config.usageEnabled !== false },
     // COMPAT(legacyToolsConfig): added in v0.18.2, keep legacy field synced for older clients.
     browserTools: { enabled: tools.groups.browser },
+    serverBrowser: resolveInitialServerBrowserConfig(config.serverBrowser),
     providers,
     cliproxyapi: config.agentGateway,
     metadataGeneration: {
@@ -795,7 +801,11 @@ async function assemblePaseoDaemon({
     logger.error({ err: error }, "Failed to maintain orchestration skills at startup");
   });
   const browserToolsPolicy = new DaemonConfigBrowserToolsPolicy(daemonConfigStore);
-  const browserToolsBroker = new BrowserToolsBroker({});
+  const { browserToolsBroker, stopServerBrowser } = createServerBrowser({
+    paseoHome: config.paseoHome,
+    logger,
+    daemonConfigStore,
+  });
   const tunnelManager = new TunnelManager({ logger });
   const pluginRuntime: PluginService = new PluginService(logger, daemonConfigStore, daemonVersion, {
     tunnelManager,
@@ -2450,6 +2460,7 @@ async function assemblePaseoDaemon({
       await idleRuntimeCleanup.close();
       // Freeze both ingress and registration before taking the agent closure snapshot.
       wsServer?.prepareForShutdown();
+      await stopServerBrowser();
       await changeRequestWatches.close();
       await finishSubscriptions.close();
       // Queued messages stay saved. Only a dispatch already in flight is given time to commit.

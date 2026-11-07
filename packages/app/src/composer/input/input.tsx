@@ -62,6 +62,8 @@ import CornerDownLeft from "lucide-react-native/icons/corner-down-left";
 import Plus from "lucide-react-native/icons/plus";
 import Square from "lucide-react-native/icons/square";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import ListEnd from "lucide-react-native/icons/list-end";
+import Zap from "lucide-react-native/icons/zap";
 import * as Haptics from "expo-haptics";
 import { useDictation } from "@/hooks/use-dictation";
 import { hasFinePointer } from "@/hooks/pointer-capabilities";
@@ -115,6 +117,7 @@ import {
 } from "@/components/ui/text-input";
 const ThemedCalendarClock = withUnistyles(CalendarClock);
 import {
+  resolveAlternateSendLabel,
   resolveSendTooltipLabel,
   resolveSubmitAccessibilityHint,
   resolveSubmitAccessibilityLabel,
@@ -126,6 +129,8 @@ import {
   computeCanStartDictation,
   resolveAlternateSendAction,
   resolveComposerSubmitBehavior,
+  resolveAlternateSendButtonAction,
+  shouldShowScheduleButton,
   resolveComposerSurfacePresentation,
   resolveComposerSurfaceText,
   resolveMessageInputEnterAction,
@@ -136,6 +141,7 @@ import {
   runMessageInputKeyboardAction,
   stopRealtimeVoice,
   type MessageInputKeyboardActionKind,
+  type AlternateSendAction,
 } from "./state";
 
 const DEFAULT_SEND_KEYS: ShortcutKey[][] = [["Enter"]];
@@ -143,6 +149,13 @@ const MOD_ENTER_SEND_KEYS: ShortcutKey[][] = [["mod", "Enter"]];
 
 function resolveSendKeys(sendShortcut: SendShortcut): ShortcutKey[][] {
   return sendShortcut === "mod-enter" ? MOD_ENTER_SEND_KEYS : DEFAULT_SEND_KEYS;
+}
+
+const MOD_SHIFT_ENTER_KEYS: ShortcutKey[][] = [["mod", "shift", "Enter"]];
+
+/** Mirrors resolveMessageInputEnterAction: the alternate is Send's chord plus one modifier. */
+function resolveAlternateSendKeys(sendShortcut: SendShortcut): ShortcutKey[][] {
+  return sendShortcut === "mod-enter" ? MOD_SHIFT_ENTER_KEYS : MOD_ENTER_SEND_KEYS;
 }
 const COMPOSER_INPUT_DATASET = { composerInput: "" } as const;
 
@@ -986,6 +999,55 @@ function SendButtonTooltip({
   );
 }
 
+function AlternateSendButtonTooltip({
+  action,
+  disabled,
+  onPress,
+  buttonIconSize,
+  label,
+  shortcutKeys,
+}: {
+  action: AlternateSendAction | null;
+  disabled: boolean;
+  onPress: () => void;
+  buttonIconSize: number;
+  label: string;
+  shortcutKeys: ShortcutChord;
+}) {
+  if (!action) return null;
+  const Icon = action === "queue" ? ThemedListEnd : ThemedZap;
+  return (
+    <Tooltip delayDuration={0} enabledOnDesktop enabledOnMobile={false}>
+      <TooltipTrigger
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        testID="composer-alternate-send-button"
+        style={styles.toolbarIconButton}
+      >
+        {({ hovered }: { hovered?: boolean }) => (
+          <View
+            style={[
+              styles.toolbarIconButtonContent,
+              hovered && styles.iconButtonHovered,
+              disabled && styles.buttonDisabled,
+            ]}
+          >
+            <Icon
+              size={buttonIconSize}
+              uniProps={hovered ? iconForegroundMapping : iconForegroundMutedMapping}
+            />
+          </View>
+        )}
+      </TooltipTrigger>
+      <TooltipContent side="top" align="center" offset={8}>
+        <SendTooltipBody label={label} sendKeys={shortcutKeys} />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function ScheduleButtonTooltip({
   visible,
   disabled,
@@ -1013,12 +1075,12 @@ function ScheduleButtonTooltip({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         testID="composer-schedule-button"
-        style={styles.scheduleButton}
+        style={styles.toolbarIconButton}
       >
         {({ hovered }: { hovered?: boolean }) => (
           <View
             style={[
-              styles.scheduleButtonContent,
+              styles.toolbarIconButtonContent,
               hovered && styles.iconButtonHovered,
               isButtonDisabled && styles.buttonDisabled,
             ]}
@@ -2164,6 +2226,19 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       t,
     });
 
+    const alternateSendButtonAction = resolveAlternateSendButtonAction({
+      alternateSendAction,
+      showsSend: (isFullscreen ? "send" : primaryActionKind) === "send",
+      canPressLoadingButton,
+    });
+    const alternateSendLabel = alternateSendButtonAction
+      ? resolveAlternateSendLabel(alternateSendButtonAction, t)
+      : "";
+    const showScheduleButton = shouldShowScheduleButton({
+      canSchedulePrompt,
+      hasText: hasLiveText,
+    });
+
     const handleInputChange = useCallback(
       (nextValue: string) => {
         updateComposerHeightForText?.(valueRef.current, nextValue);
@@ -2491,13 +2566,21 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
                   dictationToggleKeys={dictationToggleKeys}
                 />
                 <ScheduleButtonTooltip
-                  visible={canSchedulePrompt}
+                  visible={showScheduleButton}
                   disabled={disabled}
                   isConnected={isConnected}
                   onPress={onSchedulePrompt}
                   buttonIconSize={toolbarGlyph.size}
                   accessibilityLabel={t("composer.schedule.schedulePrompt")}
                   tooltipLabel={t("composer.schedule.schedulePrompt")}
+                />
+                <AlternateSendButtonTooltip
+                  action={alternateSendButtonAction}
+                  disabled={isPresentedSendDisabled}
+                  onPress={handleAlternateSendAction}
+                  buttonIconSize={toolbarGlyph.size}
+                  label={alternateSendLabel}
+                  shortcutKeys={resolveAlternateSendKeys(sendShortcut)}
                 />
                 <View style={styles.trailingDisc}>{sendButton}</View>
               </View>
@@ -2529,9 +2612,14 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         isRealtimeVoiceForCurrentAgent,
         voiceMuteToggleKeys,
         dictationToggleKeys,
-        canSchedulePrompt,
+        showScheduleButton,
         onSchedulePrompt,
         toolbarGlyph.size,
+        alternateSendButtonAction,
+        isPresentedSendDisabled,
+        handleAlternateSendAction,
+        alternateSendLabel,
+        sendShortcut,
         sendButton,
       ],
     );
@@ -2799,6 +2887,21 @@ const styles = StyleSheet.create((theme: Theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  // Ghost icon buttons beside the accent Send (Schedule, the alternate send): the same 28px
+  // circle as the voice button, so neither is a small tap target next to Send. Send's own
+  // left margin keeps it apart from them, so they never read as one split control.
+  toolbarIconButton: {
+    width: 28,
+    height: 28,
+    borderRadius: theme.borderRadius.full,
+  },
+  toolbarIconButtonContent: {
+    width: 28,
+    height: 28,
+    borderRadius: theme.borderRadius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   sendButton: {
     minWidth: TOOLBAR_DISC_SIZE,
     height: TOOLBAR_DISC_SIZE,
@@ -2864,6 +2967,8 @@ const ThemedMic = withUnistyles(Mic);
 const ThemedMicOff = withUnistyles(MicOff);
 const ThemedArrowUp = withUnistyles(ArrowUp);
 const ThemedCornerDownLeft = withUnistyles(CornerDownLeft);
+const ThemedListEnd = withUnistyles(ListEnd);
+const ThemedZap = withUnistyles(Zap);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 
 const iconForegroundMapping = (theme: Theme) => ({ color: theme.colors.foreground });

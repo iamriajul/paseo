@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { View } from "react-native";
 import { useIndicatorMotion } from "@/components/indicator-motion";
 import { type IndicatorLoop, useIndicatorLoop } from "@/components/indicator-motion/loop.web";
@@ -22,12 +22,15 @@ const TURNING: IndicatorLoop = {
 };
 
 /** Web running indicator. The browser's compositor turns the quarter; see `loop.web.ts`. */
-export const StatusRing = memo(function StatusRing({ backdrop }: StatusRingProps) {
+export const StatusRing = memo(function StatusRing({
+  backdrop,
+  center,
+}: StatusRingProps & { center?: ReactNode }) {
   const moving = useIndicatorMotion() === "moving";
   const rotatorRef = useIndicatorLoop(moving ? TURNING : null);
 
   return (
-    <StatusRingFrame backdrop={backdrop}>
+    <StatusRingFrame backdrop={backdrop} center={center}>
       <View ref={rotatorRef} style={rotatorStyles.rotator}>
         <View style={styles.arc} />
       </View>

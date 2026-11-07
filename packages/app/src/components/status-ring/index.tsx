@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Animated, View } from "react-native";
 import { useIndicatorMotion } from "@/components/indicator-motion";
 import { sharedIndicatorClock, useRunningClock } from "@/components/indicator-motion/clock";
@@ -21,12 +21,15 @@ const rotation = sharedIndicatorClock
 const turning = { transform: [{ rotate: rotation }] };
 
 /** Native running indicator. The native animation driver turns the quarter; see `clock.ts`. */
-export const StatusRing = memo(function StatusRing({ backdrop }: StatusRingProps) {
+export const StatusRing = memo(function StatusRing({
+  backdrop,
+  center,
+}: StatusRingProps & { center?: ReactNode }) {
   const motion = useIndicatorMotion();
   useRunningClock(sharedIndicatorClock, motion === "moving");
 
   return (
-    <StatusRingFrame backdrop={backdrop}>
+    <StatusRingFrame backdrop={backdrop} center={center}>
       <Animated.View style={[rotatorStyles.rotator, motion !== "resting" && turning]}>
         <View style={styles.arc} />
       </Animated.View>

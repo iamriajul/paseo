@@ -227,6 +227,14 @@ export default defineConfig({
       // Loaded by the reanimated-web-style-helpers plugin, which the dependency scan does not see.
       "react-native-web/dist/exports/StyleSheet/compiler/createReactDOMStyle",
       "react-native-web/dist/exports/StyleSheet/preprocess",
+      // Reached by the sidebar workspace row's browser test; listed so a cold cache does not
+      // re-optimize mid-run and reload the test page ("Vite unexpectedly reloaded a test").
+      "zustand/traditional",
+      "react-native-draggable-flatlist",
+      "@dnd-kit/core",
+      "@dnd-kit/sortable",
+      "@dnd-kit/utilities",
+      "expo-haptics",
     ],
     exclude: [
       "react-native-enriched-markdown",

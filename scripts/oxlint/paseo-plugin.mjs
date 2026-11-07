@@ -1,3 +1,5 @@
+import { platformSplitExports } from "./platform-split-exports.mjs";
+
 // Repo-specific oxlint rules. Each rule is its own name, so its burn-down list in .oxlintrc.json
 // is one override that cannot interact with the `no-restricted-imports` burn-downs.
 
@@ -331,6 +333,7 @@ export default {
     "no-raw-settings-row": noRawSettingsRow,
     "no-raw-text-input": noRawTextInput,
     "no-sync-io": noSyncIo,
+    "platform-split-exports": platformSplitExports,
     "no-to-sorted": noToSorted,
   },
 };

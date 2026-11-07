@@ -624,8 +624,13 @@ async function resolveGitLaunch(
   };
 }
 
-export const runGitCommand: RunGitCommand = (args, options) =>
-  executeGitCommand(args, options, decodeUtf8, {});
+/** `provenance` names the caller in git runtime metrics; unlabeled calls count as unattributed. */
+export const runGitCommand: (
+  args: string[],
+  options: GitCommandOptions,
+  provenance?: string,
+) => Promise<GitCommandResult> = (args, options, provenance) =>
+  executeGitCommand(args, options, decodeUtf8, provenance ? { provenance } : {});
 
 function formatGitCommand(args: string[]): string {
   return ["git", ...args].join(" ");

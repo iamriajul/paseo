@@ -209,6 +209,7 @@ import {
   type AgentPermissionResponse,
   type AgentRunOptions,
   type AgentSessionConfig,
+  type AgentSlashCommand,
 } from "./agent/agent-sdk-types.js";
 import type { StoredAgentRecord } from "./agent/agent-storage.js";
 import type { AgentStorage } from "./agent/agent-storage.js";
@@ -309,6 +310,7 @@ import {
   isRealpathInsideRoot,
   normalizePathForIdentity,
 } from "../utils/path.js";
+import { withTimeout } from "../utils/promise-timeout.js";
 import {
   searchDirectoryEntries,
   WORKSPACE_SEARCH_HIDDEN_DIRECTORIES,
@@ -919,6 +921,11 @@ const pendingAgentRefreshes = new WeakMap<
     }>
   >
 >();
+
+// Command discovery can start a provider process. Bound it so the composer always gets an
+// answer it can show, an error included, instead of waiting out the client's RPC timeout.
+export const LIST_COMMANDS_TIMEOUT_MS = 10_000;
+const LIST_COMMANDS_TIMEOUT_MESSAGE = `Listing commands timed out after ${LIST_COMMANDS_TIMEOUT_MS / 1000}s`;
 
 export class Session {
   private readonly connectedHostSession: ConnectedHostSession | null;
@@ -6727,81 +6734,63 @@ export class Session {
       `Handling list commands request for agent ${agentId}`,
     );
 
+    let result: { commands: AgentSlashCommand[]; error: string | null };
     try {
-      const existing = this.agentManager.getAgent(agentId);
-      // Check the record even when loaded: a timeline read loads an archived agent for history,
-      // and listing its commands would start the provider process.
-      const stored = await this.agentStorage.get(agentId);
-      const agent =
-        !stored?.archivedAt && (existing || stored)
-          ? await ensureAgentLoaded(agentId, {
-              agentManager: this.agentManager,
-              agentStorage: this.agentStorage,
-              logger: this.sessionLogger,
-            })
-          : null;
-
-      if (agent?.session?.listCommands) {
-        const commands = dedupeSlashCommands(await agent.session.listCommands());
-        this.emit({
-          type: "list_commands_response",
-          payload: {
-            agentId,
-            commands,
-            error: null,
-            requestId,
-          },
-        });
-        return;
-      }
-
-      if (!agent && draftConfig) {
-        const sessionConfig: AgentSessionConfig = {
-          provider: draftConfig.provider,
-          cwd: expandTilde(draftConfig.cwd),
-          ...(draftConfig.modeId ? { modeId: draftConfig.modeId } : {}),
-          ...(draftConfig.model ? { model: draftConfig.model } : {}),
-          ...(draftConfig.thinkingOptionId
-            ? { thinkingOptionId: draftConfig.thinkingOptionId }
-            : {}),
-        };
-
-        const commands = dedupeSlashCommands(
-          await this.agentManager.listDraftCommands(sessionConfig),
-        );
-        this.emit({
-          type: "list_commands_response",
-          payload: {
-            agentId,
-            commands,
-            error: null,
-            requestId,
-          },
-        });
-        return;
-      }
-
-      this.emit({
-        type: "list_commands_response",
-        payload: {
-          agentId,
-          commands: [],
-          error: agent ? `Agent does not support listing commands` : `Agent not found: ${agentId}`,
-          requestId,
-        },
-      });
+      result = await withTimeout(
+        this.listCommandsForRequest(msg),
+        LIST_COMMANDS_TIMEOUT_MS,
+        LIST_COMMANDS_TIMEOUT_MESSAGE,
+      );
     } catch (error) {
       this.sessionLogger.error({ err: error, agentId, draftConfig }, "Failed to list commands");
-      this.emit({
-        type: "list_commands_response",
-        payload: {
-          agentId,
-          commands: [],
-          error: getErrorMessage(error),
-          requestId,
-        },
-      });
+      result = { commands: [], error: getErrorMessage(error) };
     }
+    this.emit({
+      type: "list_commands_response",
+      payload: { agentId, commands: result.commands, error: result.error, requestId },
+    });
+  }
+
+  /** Loading the agent can resume its provider, so the caller bounds this as a whole. */
+  private async listCommandsForRequest(
+    msg: Extract<SessionInboundMessage, { type: "list_commands_request" }>,
+  ): Promise<{ commands: AgentSlashCommand[]; error: string | null }> {
+    const { agentId, draftConfig } = msg;
+    const existing = this.agentManager.getAgent(agentId);
+    // Check the record even when loaded: a timeline read loads an archived agent for history,
+    // and listing its commands would start the provider process.
+    const stored = await this.agentStorage.get(agentId);
+    const agent =
+      !stored?.archivedAt && (existing || stored)
+        ? await ensureAgentLoaded(agentId, {
+            agentManager: this.agentManager,
+            agentStorage: this.agentStorage,
+            logger: this.sessionLogger,
+          })
+        : null;
+
+    if (agent?.session?.listCommands) {
+      return { commands: dedupeSlashCommands(await agent.session.listCommands()), error: null };
+    }
+
+    if (!agent && draftConfig) {
+      const sessionConfig: AgentSessionConfig = {
+        provider: draftConfig.provider,
+        cwd: expandTilde(draftConfig.cwd),
+        ...(draftConfig.modeId ? { modeId: draftConfig.modeId } : {}),
+        ...(draftConfig.model ? { model: draftConfig.model } : {}),
+        ...(draftConfig.thinkingOptionId ? { thinkingOptionId: draftConfig.thinkingOptionId } : {}),
+      };
+      return {
+        commands: dedupeSlashCommands(await this.agentManager.listDraftCommands(sessionConfig)),
+        error: null,
+      };
+    }
+
+    return {
+      commands: [],
+      error: agent ? `Agent does not support listing commands` : `Agent not found: ${agentId}`,
+    };
   }
 
   /**

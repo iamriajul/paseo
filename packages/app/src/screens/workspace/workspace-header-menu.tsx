@@ -41,6 +41,7 @@ import {
   type UseWorkspaceScriptsMenuPagesInput,
 } from "@/screens/workspace/scripts";
 import { usePluginWorkspaceMenu } from "@/plugins";
+import { useAgentChatDisplayMenuPage } from "@/chat-display/menu-page";
 
 const ThemedEllipsis = withUnistyles(Ellipsis);
 const ThemedArchive = withUnistyles(Archive);
@@ -222,6 +223,8 @@ export interface WorkspaceHeaderMenuMobileProps extends WorkspaceHeaderWorkspace
   normalizedServerId: string;
   normalizedWorkspaceId: string;
   scripts: UseWorkspaceScriptsMenuPagesInput;
+  /** The agent on screen, whose chat display the menu offers; null for any other tab. */
+  chatDisplayAgentId: string | null;
   showCreateBrowserTab: boolean;
   createTerminalDisabled: boolean;
   onCreateTerminalWithProfile: (profile: TerminalProfile, paneId?: string) => void;
@@ -240,6 +243,7 @@ export function WorkspaceHeaderMenuMobile({
   normalizedServerId,
   normalizedWorkspaceId,
   scripts,
+  chatDisplayAgentId,
   showCreateBrowserTab,
   createTerminalDisabled,
   onCreateTerminalWithProfile,
@@ -275,9 +279,10 @@ export function WorkspaceHeaderMenuMobile({
   }, [archive]);
   const scriptsMenu = useWorkspaceScriptsMenuPages(scripts);
   const pluginMenu = usePluginWorkspaceMenu(normalizedServerId, normalizedWorkspaceId);
+  const chatDisplayMenu = useAgentChatDisplayMenuPage(normalizedServerId, chatDisplayAgentId);
   const pages = useMemo(
-    () => [...scriptsMenu.pages, ...pluginMenu.pages],
-    [scriptsMenu.pages, pluginMenu.pages],
+    () => [...scriptsMenu.pages, ...pluginMenu.pages, ...chatDisplayMenu.pages],
+    [scriptsMenu.pages, pluginMenu.pages, chatDisplayMenu.pages],
   );
 
   return (
@@ -343,6 +348,8 @@ export function WorkspaceHeaderMenuMobile({
           </DropdownMenuItem>
         ) : null}
         <WorkspaceHeaderWorkspaceActionItems {...workspaceActions} />
+        {chatDisplayMenu.trigger ? <DropdownMenuSeparator /> : null}
+        {chatDisplayMenu.trigger}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           testID="workspace-header-archive-workspace"

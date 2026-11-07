@@ -659,6 +659,7 @@ function resolveStaticLoadConfigSettings(
     mcpInjectIntoAgents: tools.enabled,
     usageEnabled: resolveUsageEnabled(persisted),
     browserToolsEnabled: tools.groups.browser,
+    serverBrowser: persisted.daemon?.serverBrowser,
     autoArchiveAfterMerge: persisted.daemon?.autoArchiveAfterMerge ?? false,
     ...resolveCacheAndResumePolicies(persisted),
     appendSystemPrompt: resolveAppendSystemPrompt(persisted),
@@ -690,6 +691,7 @@ export type ResolvedDaemonSettings = Pick<
   | "mcpInjectIntoAgents"
   | "usageEnabled"
   | "browserToolsEnabled"
+  | "serverBrowser"
   | "git"
   | "autoArchiveAfterMerge"
   | "autoResumeOnRateLimit"

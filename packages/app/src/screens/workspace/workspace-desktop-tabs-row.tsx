@@ -13,6 +13,7 @@ import React, {
   type SetStateAction,
 } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { useAgentBringToFrontMenu } from "@/components/agent-bring-to-front-menu";
 import { useFilePanelOpenWithMenu } from "@/file-panels";
 import { useFileTabMenu } from "@/screens/workspace/use-file-tab-menu";
 import CopyX from "lucide-react-native/icons/copy-x";
@@ -827,6 +828,14 @@ function TabChip({
     tab,
     testIDBase: contextMenuTestId,
   });
+  const bringToFront = useAgentBringToFrontMenu(
+    tab.target.kind === "agent" ? { serverId, agentId: tab.target.agentId } : null,
+    contextMenuTestId,
+  );
+  const menuPages = useMemo(
+    () => [...openWith.pages, ...bringToFront.pages],
+    [openWith.pages, bringToFront.pages],
+  );
   const middleClickRef = useMiddleClickClose(
     useCallback(() => void onCloseTab(tab.tabId), [onCloseTab, tab.tabId]),
   );
@@ -1030,7 +1039,7 @@ function TabChip({
         <ContextMenuContent
           align="start"
           minWidth={DROPDOWN_WIDTH}
-          pages={openWith.pages}
+          pages={menuPages}
           testID={contextMenuTestId}
         >
           {tabMenuEntries.map((entry) => {
@@ -1040,6 +1049,9 @@ function TabChip({
             }
             if (entry.kind === "file-panel-open-with") {
               return <Fragment key={entry.key}>{openWith.trigger}</Fragment>;
+            }
+            if (entry.kind === "agent-bring-to-front") {
+              return <Fragment key={entry.key}>{bringToFront.trigger}</Fragment>;
             }
             return <TabContextMenuItem key={entry.key} entry={entry} />;
           })}

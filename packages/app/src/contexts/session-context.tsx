@@ -40,6 +40,7 @@ import {
 } from "@/stores/session-store";
 import { sendOsNotification } from "@/utils/os-notifications";
 import { deliverAttentionInterrupt } from "@/utils/deliver-attention-interrupt";
+import { getAgentBringToFrontOverride } from "@/stores/agent-bring-to-front-store";
 import { getIsAppActivelyVisible, getIsAppVisible } from "@/utils/app-visibility";
 import { router } from "expo-router";
 import {
@@ -228,6 +229,7 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
             body: notification.body,
             data: notification.data,
             target: { kind: "agent", id: params.agentId },
+            bringToFrontOverride: getAgentBringToFrontOverride(serverId, params.agentId),
             focusedAgentId: session?.focusedAgentId ?? null,
             focusedTerminalId: session?.focusedTerminalId ?? null,
             isActivelyVisible: getIsAppActivelyVisible(appStateRef.current),

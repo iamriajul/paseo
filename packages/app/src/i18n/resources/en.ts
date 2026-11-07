@@ -876,6 +876,14 @@ export const en = {
       },
       menu: {
         openFor: "Open menu for {{label}}",
+        bringToFront: {
+          label: "Bring to front",
+          default: "Default",
+          defaultOn: "Default (on)",
+          defaultOff: "Default (off)",
+          always: "Always",
+          never: "Never",
+        },
         copyResumeCommand: "Copy resume command",
         copyAgentId: "Copy agent id",
         copyTerminalId: "Copy terminal id",
@@ -1447,6 +1455,10 @@ export const en = {
       agentUnavailable: "Agent is no longer available",
       terminalUnavailable: "Terminal is no longer available",
       projectUnavailable: "Project is no longer available",
+    },
+    bringToFront: {
+      onTooltip: "Bring to front: on · click to turn off",
+      offTooltip: "Bring to front: off · click to turn on",
     },
     statusGroupAccessibility: "{{label}} group",
     statusBucket: {

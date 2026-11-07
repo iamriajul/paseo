@@ -871,6 +871,14 @@ export const ko: TranslationResources = {
       },
       menu: {
         openFor: "{{label}}의 메뉴 열기",
+        bringToFront: {
+          label: "앞으로 가져오기",
+          default: "기본값",
+          defaultOn: "기본값 (켜짐)",
+          defaultOff: "기본값 (꺼짐)",
+          always: "항상",
+          never: "안 함",
+        },
         copyResumeCommand: "재개 명령 복사",
         copyAgentId: "에이전트 ID 복사",
         copyTerminalId: "터미널 ID 복사",
@@ -1439,6 +1447,10 @@ export const ko: TranslationResources = {
       agentUnavailable: "에이전트를 더 이상 사용할 수 없습니다",
       terminalUnavailable: "터미널을 더 이상 사용할 수 없습니다",
       projectUnavailable: "프로젝트를 더 이상 사용할 수 없습니다",
+    },
+    bringToFront: {
+      onTooltip: "앞으로 가져오기: 켜짐 · 클릭하여 끄기",
+      offTooltip: "앞으로 가져오기: 꺼짐 · 클릭하여 켜기",
     },
     statusGroupAccessibility: "{{label}} 그룹",
     statusBucket: {

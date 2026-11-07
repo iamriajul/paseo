@@ -68,6 +68,7 @@ import { SidebarFooterIconHighlight } from "@/components/sidebar/sidebar-footer-
 import { SidebarBacklogRow } from "@/components/sidebar/sidebar-backlog-row";
 import { SidebarHelpMenu } from "@/components/sidebar/sidebar-help-menu";
 import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-overflow-menu";
+import { SidebarBringToFrontToggle } from "@/components/sidebar/sidebar-bring-to-front-toggle";
 import {
   resolveSidebarFooterLayout,
   SIDEBAR_FOOTER_ACTIONS,
@@ -477,8 +478,8 @@ function SidebarFooter({
   );
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
 
-  // One line of icons: Add project, Usage, Hosts, then Help and Settings at the end. Actions that
-  // don't fit move behind a caret before Settings.
+  // One line of icons: Add project, Usage, Hosts, then Bring to front (desktop app), Help and
+  // Settings at the end. Actions that don't fit move behind a caret before Settings.
   return (
     <UsageSidebarRoot>
       <View style={styles.footerContainer} testID="sidebar-footer">
@@ -506,6 +507,7 @@ function SidebarFooter({
             />
           ) : null}
           <View style={styles.footerSpacer} />
+          <SidebarBringToFrontToggle />
           {isInline("help") ? <SidebarHelpMenu /> : null}
           {overflow.length > 0 ? (
             <SidebarFooterOverflowMenu

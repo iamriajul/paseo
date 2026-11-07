@@ -138,6 +138,7 @@ function buildConfiguredScriptPayload(
     health: isRunning ? toWireHealth(ctx.resolveHealth?.(scriptName) ?? null) : null,
     exitCode: runtimeEntry?.exitCode ?? null,
     terminalId: runtimeEntry?.terminalId ?? null,
+    ...(config.preview ? { preview: true } : {}),
   };
 }
 

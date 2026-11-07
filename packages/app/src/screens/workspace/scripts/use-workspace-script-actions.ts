@@ -8,7 +8,9 @@ import { useFetchQuery } from "@/data/query";
 import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
 import { useHostRuntimeSnapshot } from "@/runtime/host-runtime";
 import { useToast } from "@/contexts/toast-api-context";
+import { openServiceUrl } from "@/utils/open-service-url";
 import {
+  resolveServiceBrowserUrl,
   resolveWorkspaceScriptLink,
   type WorkspaceScriptLinkTarget,
 } from "@/utils/workspace-script-links";
@@ -19,12 +21,17 @@ export type TunnelProvidersLoadStatus = "idle" | "loading" | "ready" | "error";
 
 export interface WorkspaceScriptActions {
   serverId?: string;
-  start: (scriptName: string) => void;
+  start: (scriptName: string, options?: { onError?: () => void }) => void;
   stop: (scriptName: string) => void;
   /** Stops the script, then starts it again once the daemon reports it stopped. */
   restart: (scriptName: string) => void;
   copyUrl: (target: WorkspaceScriptLinkTarget) => void;
   resolveLocalLink: (script: WorkspaceScript) => WorkspaceScriptLinkTarget | null;
+  /**
+   * Opens a service at the route this host prefers. `openInApp` gets its localhost
+   * route instead, so the workspace Browser shares one origin per service.
+   */
+  openService: (script: WorkspaceScript, openInApp?: (url: string) => boolean | void) => void;
   isStartPending: boolean;
   isStopPending: boolean;
   supportsTunnels: boolean;
@@ -146,7 +153,12 @@ export function useWorkspaceScriptActions({
       }
     },
   });
-  const startScript = startScriptMutation.mutate;
+  const mutateStart = startScriptMutation.mutate;
+  const startScript = useCallback(
+    (scriptName: string, options?: { onError?: () => void }) =>
+      mutateStart(scriptName, options?.onError ? { onError: options.onError } : undefined),
+    [mutateStart],
+  );
 
   const stopScriptMutation = useMutation({
     mutationFn: async (scriptName: string) => {
@@ -358,6 +370,19 @@ export function useWorkspaceScriptActions({
     [tunnelProviders],
   );
 
+  const openService = useCallback(
+    (script: WorkspaceScript, openInApp?: (url: string) => boolean | void) => {
+      const localLink = resolveLocalLink(script);
+      if (!localLink) return;
+      void openServiceUrl(localLink.url, {
+        openInApp,
+        inAppUrl: resolveServiceBrowserUrl({ script, selected: localLink }),
+        serverId,
+      });
+    },
+    [resolveLocalLink, serverId],
+  );
+
   return useMemo(
     () => ({
       serverId,
@@ -366,6 +391,7 @@ export function useWorkspaceScriptActions({
       restart,
       copyUrl,
       resolveLocalLink,
+      openService,
       isStartPending: startScriptMutation.isPending,
       isStopPending: stopScriptMutation.isPending,
       supportsTunnels,
@@ -387,6 +413,7 @@ export function useWorkspaceScriptActions({
       restart,
       copyUrl,
       resolveLocalLink,
+      openService,
       startScriptMutation.isPending,
       stopScriptMutation.isPending,
       supportsTunnels,

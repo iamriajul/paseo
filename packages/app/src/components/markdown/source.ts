@@ -42,7 +42,8 @@ const URL_BOUNDARY =
   "\\u2018\\u2019\\u201C\\u201D\\u2026\\u3000-\\u3003\\u3008-\\u3011\\u3014-\\u301F\\uFF01-\\uFF0F\\uFF1A-\\uFF20\\uFF3B-\\uFF40\\uFF5B-\\uFF65";
 const URL_CHARACTER = String.raw`[^\s<>()"'\x60${URL_BOUNDARY}]`;
 const URL_GROUP = String.raw`\(${URL_CHARACTER}*\)`;
-const BARE_URL = String.raw`https?://(?:${URL_CHARACTER}|${URL_GROUP})*(?:[^\s<>()"'\x60.,;:!?${URL_BOUNDARY}]|${URL_GROUP})`;
+// paseo:// workspace links from agent tools open inside the app.
+const BARE_URL = String.raw`(?:https?|paseo)://(?:${URL_CHARACTER}|${URL_GROUP})*(?:[^\s<>()"'\x60.,;:!?${URL_BOUNDARY}]|${URL_GROUP})`;
 
 const TEXT_PATTERN = createTextPattern(PROSE_PATH);
 // One entry per distinct workspace forge remote; reuse keeps the engine's regex identity stable.
@@ -59,7 +60,7 @@ function textPattern(forgeReferencePattern?: string): RegExp {
 
 // External/https-only Markdown links only what its author wrote as an https URL,
 // plus optional forge shorthand when the caller enables it.
-const HTTPS_BARE_URL = BARE_URL.replace("https?", "https");
+const HTTPS_BARE_URL = BARE_URL.replace("(?:https?|paseo)", "https");
 const HTTPS_TEXT_PATTERN = new RegExp(HTTPS_BARE_URL, "g");
 const HTTPS_INLINE_CODE_PATTERN = /^https:\/\/[^\s<>]+$/;
 const httpsTextPatternsByForgeReference = new Map<string, RegExp>();
@@ -86,7 +87,7 @@ function linkMetadata(inlineCodePaths: ReadonlySet<string>, forgeReferencePatter
     linkRecognition: {
       text: textPattern(forgeReferencePattern),
       inlineCode: new RegExp(
-        String.raw`^(?:https?://[^\s<>]+${alternatives.length ? `|${alternatives.join("|")}` : ""})$`,
+        String.raw`^(?:(?:https?|paseo)://[^\s<>]+${alternatives.length ? `|${alternatives.join("|")}` : ""})$`,
       ),
     },
     linkSource: markdownLinkSource,

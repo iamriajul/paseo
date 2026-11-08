@@ -1,12 +1,6 @@
 import { promisify } from "node:util";
 import { once } from "node:events";
-import {
-  spawn,
-  execFile,
-  execFileSync,
-  type ChildProcess,
-  type SpawnOptions,
-} from "node:child_process";
+import { execFile, execFileSync, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
@@ -14,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { WebSocket } from "ws";
 import { withDisabledE2ESpeechEnv } from "./speech-env";
-import { killProcessTree, spawnTsx } from "./spawn-node";
+import { killProcessTree, spawnOwned, spawnTsx } from "./spawn-node";
 
 const execFileAsync = promisify(execFile);
 
@@ -227,7 +221,8 @@ export async function startIsolatedHostDaemon(
     await killProcessTree(child);
   };
   const spawnDaemon = async (): Promise<ChildProcess> => {
-    const spawnOptions: SpawnOptions = {
+    const spawnOptions: SpawnOptions & { label: string } = {
+      label: `isolated daemon ${serverId}`,
       cwd: serverDir,
       env: withDisabledE2ESpeechEnv({
         ...process.env,
@@ -241,14 +236,13 @@ export async function startIsolatedHostDaemon(
         NODE_ENV: "development",
       }),
       stdio: ["ignore", "ignore", "pipe"],
-      detached: false,
     };
     const builtSupervisor = path.join(serverDir, "dist/scripts/supervisor-entrypoint.js");
     const useBuiltSupervisor = Boolean(
       publishedPackageRoot || (process.env.CI && existsSync(builtSupervisor)),
     );
     const spawned = useBuiltSupervisor
-      ? spawn(process.execPath, ["dist/scripts/supervisor-entrypoint.js"], spawnOptions)
+      ? spawnOwned(process.execPath, ["dist/scripts/supervisor-entrypoint.js"], spawnOptions)
       : spawnTsx("scripts/supervisor-entrypoint.ts", ["--dev"], spawnOptions);
 
     child = spawned;

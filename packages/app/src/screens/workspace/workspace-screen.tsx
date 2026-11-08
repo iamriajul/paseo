@@ -75,6 +75,7 @@ import { ImportSessionSheet } from "@/components/import-session-sheet";
 import { useNavigateToImportedAgent } from "@/hooks/use-import-session";
 import { useToast } from "@/contexts/toast-context";
 import { useOpenOutsideWorkspaceFolder } from "@/workspace/open-in-file-manager/outside-folder";
+import { showWorkspaceInFiles } from "@/file-explorer/folders/view-store";
 import { selectIsAgentListOpen, usePanelStore } from "@/stores/panel-store";
 import { getOrCreateClientId } from "@/utils/client-id";
 import { toggleDesktopSidebarsWithCheckoutIntent } from "@/utils/desktop-sidebar-toggle";
@@ -3323,8 +3324,9 @@ function WorkspaceScreenContent({
   const openMarkdownFile = useStableEvent((location: WorkspaceFileLocation) => {
     handleOpenPreferredAssistantFile({ location, parentTabId: activeTabId });
   });
-  const openMarkdownOutsideDirectory = useOpenOutsideWorkspaceFolder(normalizedServerId);
+  const openMarkdownOutsideDirectory = useOpenOutsideWorkspaceFolder(normalizedServerId, normalizedWorkspaceId);
   const openMarkdownDirectory = useStableEvent((directoryPath: string) => {
+    showWorkspaceInFiles(normalizedServerId, normalizedWorkspaceId);
     openWorkspaceExplorerDirectory({
       workspace,
       workspaceRoot: workspaceDirectory,

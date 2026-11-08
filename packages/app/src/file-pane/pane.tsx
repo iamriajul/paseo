@@ -18,6 +18,7 @@ import { useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
 import { formatFileSize } from "@/utils/format-file-size";
 import type { WorkspaceFileLocation } from "@/workspace/file-open";
+import { OutsideFileBar } from "@/file-explorer/folders/outside-file-bar";
 
 /**
  * The file tab: stats the file, picks its panel and mounts it. The panel reads, saves and shows
@@ -90,6 +91,15 @@ export function FilePane({
     [location.lineEnd, location.lineStart, path],
   );
 
+  const outsideBar = (
+    <OutsideFileBar
+      serverId={serverId}
+      workspaceId={workspaceId}
+      workspaceRoot={root}
+      filePath={path}
+    />
+  );
+
   let body;
   if (isHostUnavailable && snapshot.status !== "ready" && target) {
     body = <Text style={styles.errorText}>{t("workspace.terminal.hostDisconnected")}</Text>;
@@ -123,6 +133,7 @@ export function FilePane({
   } else {
     return (
       <View style={styles.container} testID="workspace-file-pane">
+        {outsideBar}
         <FilePanelPicker choice={choice} />
         <MountedFilePanel
           key={`${panel.id}:${targetKey}`}
@@ -137,6 +148,7 @@ export function FilePane({
   }
   return (
     <View style={styles.container} testID="workspace-file-pane">
+      {outsideBar}
       <View style={styles.centerState}>{body}</View>
     </View>
   );

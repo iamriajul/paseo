@@ -1,5 +1,6 @@
 import type { AgentStreamEvent } from "../agent-sdk-types.js";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
+import { buildWorkspaceLinkFields, findMainPreviewScript } from "@getpaseo/protocol/workspace-link";
 import { parentAddressLabels } from "@getpaseo/protocol/agent-labels";
 import type { AgentActiveTurnBehavior, AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import { randomUUID } from "node:crypto";
@@ -324,7 +325,7 @@ async function fetchAllCompatAgents(
   return collected;
 }
 
-async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedListWorkspacesArgs) {
+async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedListWorkspacesArgs, serverId:string) {
   const filter: Record<string, unknown> = {};
   if (parsed.query) filter.query = parsed.query;
   if (parsed.projectId) filter.projectId = parsed.projectId;
@@ -337,7 +338,7 @@ async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedL
     page: { limit: parsed.limit },
   });
   return {
-    workspaces: response.entries.map(toWorkspaceMcpListItem),
+    workspaces: response.entries.map(entry=>toWorkspaceMcpListItem(entry,serverId)),
     totalCount: response.pageInfo.totalCount ?? response.entries.length,
     hasMore: response.pageInfo.hasMore,
   };
@@ -521,12 +522,12 @@ export function createHostResolver(input: {
             const parsed = parseListWorkspacesArgs(args);
 
             if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
-              return result(await fetchRemoteWorkspacesDirect(client, parsed));
+              return result(await fetchRemoteWorkspacesDirect(client, parsed,destination));
             }
 
             // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
             const collected = await fetchAllCompatWorkspaces(client, parsed);
-            return result(selectCompatWorkspaceMcpList(collected, parsed));
+            return result(selectCompatWorkspaceMcpList(collected, parsed,destination));
           },
           async inspectWorkspace(args) {
             const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
@@ -586,7 +587,7 @@ export function createHostResolver(input: {
             });
             if (response.error || !response.workspace)
               throw new Error(response.error ?? "Workspace creation failed");
-            return result(workspaceSummary(response.workspace));
+            return result(workspaceSummary(response.workspace, destination));
           },
           async updateWorkspace(args) {
             const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
@@ -609,14 +610,14 @@ export function createHostResolver(input: {
             }
             const updated = await client.findWorkspace(workspaceId);
             if (!updated) throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
-            return result(workspaceSummary(updated));
+            return result(workspaceSummary(updated,destination));
           },
         }),
       );
     },
   };
 }
-function workspaceSummary(workspace: FetchWorkspacesEntry) {
+function workspaceSummary(workspace: FetchWorkspacesEntry, serverId: string) {
   return {
     workspaceId: workspace.id,
     projectId: workspace.projectId,
@@ -626,6 +627,12 @@ function workspaceSummary(workspace: FetchWorkspacesEntry) {
     title: workspace.title,
     background: workspace.background,
     metadata: workspace.metadata ?? {},
+    ...buildWorkspaceLinkFields({
+      serverId,
+      workspaceId: workspace.id,
+      label: workspace.name,
+      hasPreview: findMainPreviewScript(workspace.scripts) !== null,
+    }),
   };
 }
 

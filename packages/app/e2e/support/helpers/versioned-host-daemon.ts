@@ -117,6 +117,7 @@ async function startVersionedHostDaemon(
     VERSIONED_DAEMON_ENTRYPOINT,
     [options.version, String(options.port), options.paseoHomeRoot],
     {
+      label: `versioned daemon ${options.version}`,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       env: options.pluginRegistryUrl
         ? { ...process.env, PASEO_PLUGIN_REGISTRY: options.pluginRegistryUrl }

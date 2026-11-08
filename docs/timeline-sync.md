@@ -120,8 +120,14 @@ Source coverage still includes interleaved tool updates.
 
 Canonical IDs define runs. With missing IDs, human prompts, heartbeats and typed received
 agent messages each start a fallback turn. This deterministic fallback is shared by paging
-and presentation; it cannot recover historical batching or steering. An underfilled viewport
-loads older history until it fills or history is exhausted. Further history is user-driven.
+and presentation; it cannot recover historical batching or steering.
+
+Opening an agent mounts its newest 20 rendered rows, rounded out to whole turns. Rows that draw
+nothing, such as a v1 cache warm-up's ping and "ok", do not count, so a tail of ten warm-ups does
+not open an empty chat. When everything loaded draws fewer than 20 rows and the daemon has older
+history, the client fetches older pages without a gesture until the rows reach 20 or history ends,
+one request per oldest row. An underfilled viewport loads older history until it fills or history
+is exhausted. Further history is user-driven.
 
 A failed catch-up or subscription reconcile retries on its own, doubling from 1s to a 30s ceiling.
 A fixed 1s retry turned a persistent daemon-side refusal — a Codex thread that already has an active

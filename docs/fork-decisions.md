@@ -1130,6 +1130,17 @@ npm --prefix packages/app run test -- src/prompt-cache/prompt-cache-cost.test.ts
 npx vitest run packages/server/src/server/agent/providers/claude/settings-argv.test.ts --config packages/server/vitest.config.ts --bail=1
 ```
 
+## short-history-autoload
+
+**open on rows that render, not on hidden warm-ups**
+
+The history window and pagination count rows, and a v1 cache warm-up is two rows that render nothing: the ping and its "ok" (`isWarmPingRow`). Upstream mounts the newest 20 items, so an agent left idle with warm-up on opened on its last ten warm-ups and showed an empty chat until the user scrolled up (8 November 2026, agents opened from Ready to review). `useStreamHistoryWindow` mounts the newest 20 rows that render (`findMountedWindowStart` with `countsRow: rendersStreamRow`), rounded out to whole turns as before. When everything loaded draws fewer than 20 rows and the daemon has older history, it fetches older pages without a gesture until the rows reach 20 or history ends. The daemon's tail page is 40 items, so two idle stretches of 12 warm-ups fill it. Each oldest row gets one request, so a page that adds nothing does not repeat. The replica cache and web virtualization keep counting items, because they bound storage and mounted DOM, not what the user sees. The mock provider answers the warm-up ping with "ok" so the real app can build these timelines. QA on the web app, mock agents with 10 warm-ups and with 12 + 1 turn + 12: before, both opened blank and unscrollable with no older-page request; after, they opened on 10 and 15 real turns, the second after one older page with no scroll.
+
+```bash
+npm --prefix packages/app run test -- src/agent-stream/use-stream-history-window.test.tsx -t "warm-ups|idle-cap compaction|history ends"
+grep -q "isCacheWarmPrompt(promptToText(prompt))" packages/server/src/server/agent/providers/mock-load-test-agent.ts
+```
+
 ## website-changelog-official-only
 
 **the website changelog lists official releases only**

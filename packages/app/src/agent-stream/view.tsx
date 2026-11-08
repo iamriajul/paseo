@@ -855,6 +855,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     } = useStreamHistoryWindow({
       items: presentation.tail,
       loadRemoteOlder,
+      remoteHasOlder,
+      isLoadingRemoteOlder: remoteIsLoadingOlder,
     });
     const isLoadingOlder = remoteIsLoadingOlder;
     const hasOlder = hasLocalHistory || remoteHasOlder;

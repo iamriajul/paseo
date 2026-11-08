@@ -45,7 +45,12 @@ interface SupportedMutableConfigPatch {
   usage?: { enabled: boolean };
   // COMPAT(legacyToolsConfig): added in v0.18.2, remove after 2027-06-01.
   browserTools?: { enabled?: boolean };
-  serverBrowser?: { enabled?: boolean; executablePath?: string };
+  serverBrowser?: {
+    enabled?: boolean;
+    executablePath?: string;
+    engine?: string;
+    cdpUrl?: string;
+  };
   providers?: MutableDaemonConfig["providers"];
   removeProviders?: string[];
   metadataGeneration?: Partial<MutableDaemonConfig["metadataGeneration"]>;

@@ -59,6 +59,8 @@ export interface AddProjectFlowState {
 export interface OpenAddProjectFlowInput {
   hosts: AddProjectHost[];
   preferredHostId?: string;
+  /** Start on this host's directory search, with no way back to a host or method choice. */
+  folderPickerHostId?: string;
 }
 
 const IDLE: AddProjectSubmission = { status: "idle" };
@@ -74,7 +76,7 @@ function pickHostId(hosts: AddProjectHost[], preferredHostId?: string | null): s
 export function openAddProjectFlow(input: OpenAddProjectFlowInput): AddProjectFlowState {
   return {
     hosts: input.hosts,
-    hostId: pickHostId(input.hosts, input.preferredHostId),
+    hostId: input.folderPickerHostId ?? pickHostId(input.hosts, input.preferredHostId),
     tab: "existing",
     existing: { query: "", selectedId: null },
     clone: { query: "", selectedId: null, location: null },

@@ -40,6 +40,12 @@ function createProgressNotifier(context?: McpToolContext): (() => void) | undefi
       .catch(() => {});
   };
 }
+/**
+ * MCP clients put this into every agent's system prompt, so every word costs
+ * tokens on every turn. Keep it to the one habit no tool description can teach.
+ */
+export const AGENT_MCP_INSTRUCTIONS =
+  "When you mention a workspace or its preview to the user, write the `link` or `previewLink` from Paseo's workspace tools so one tap opens it in the Paseo app.";
 
 export async function createAgentMcpServer(options: AgentMcpServerOptions): Promise<McpServer> {
   return createPaseoMcpServer(await createPaseoToolCatalog(options), {
@@ -54,7 +60,7 @@ export function createPaseoMcpServer(
   info: { name: string; version: string },
 ): McpServer {
   // Declaring the capability up front keeps tools/list answering with an empty list.
-  const server = new McpServer(info, { capabilities: { tools: {} } });
+  const server = new McpServer(info, { instructions: AGENT_MCP_INSTRUCTIONS, capabilities: { tools: {} } });
 
   for (const tool of catalog.tools.values()) {
     server.registerTool(

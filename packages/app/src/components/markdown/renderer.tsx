@@ -8,6 +8,7 @@ import {
   type AssistantFileLinkSource,
 } from "@/assistant-file-links";
 import { useStableEvent } from "@/hooks/use-stable-event";
+import { useWorkspaceLinkOpener } from "@/workspace-links/open";
 import { matchCommandLink, useAgentCommandHints, type CommandHints } from "@/agent-commands";
 import { useForgeShorthand } from "@/git/forge-shorthand";
 import { classifyLink } from "@getpaseo/protocol/link-classification";
@@ -270,6 +271,7 @@ const MarkdownPart = memo(function MarkdownPart({
   const { t } = useTranslation();
   const toast = useOptionalToast();
   const [image, setImage] = useState<ImageLightboxSource | null>(null);
+  const openWorkspaceLink = useWorkspaceLinkOpener();
   // What a link is, for pressing it and for its menu alike.
   const readLink = useStableEvent(({ url, sourceType }: LinkPressEvent): ReadMarkdownLink => {
     if (streaming && url === PENDING_MARKDOWN_LINK) return { kind: "inert" };
@@ -285,6 +287,8 @@ const MarkdownPart = memo(function MarkdownPart({
     return { kind: "source", source: linkSource(url, sourceType) };
   });
   const pressLink = useStableEvent((event: LinkPressEvent) => {
+    if (streaming && event.url === PENDING_MARKDOWN_LINK) return;
+    if (openWorkspaceLink(event.url)) return;
     const link = readLink(event);
     if (link.kind === "web") {
       void openExternalUrl(link.url).catch((error) => {

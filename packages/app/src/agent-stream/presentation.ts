@@ -21,6 +21,7 @@ import { collapseTurns, type TurnCollapse } from "./turn-collapse/model";
 import type { ReadingRowReplacements } from "./reading-anchor";
 import {
   foldAgentMessages,
+  isFoldedAgentRow,
   type AgentMessageFold,
   type AgentMessageFoldState,
 } from "./agent-message-fold/model";
@@ -133,6 +134,7 @@ export function createStreamPresentation() {
   let collapsedIsLatestTurnOpen = false;
   let collapsedExpandedHostIds: ReadonlySet<string> | undefined;
   let collapsedUnfoldedHostIds: ReadonlySet<string> | undefined;
+  let collapsedAgentMessages: PresentationInput["agentMessages"];
   let collapsed: TurnCollapse | undefined;
   let foldedSource: StreamItem[] | undefined;
   let foldedInput: PresentationInput["agentMessages"];
@@ -211,8 +213,10 @@ export function createStreamPresentation() {
       collapsedSource !== projection.tail ||
       collapsedIsLatestTurnOpen !== isLatestTurnOpen ||
       collapsedExpandedHostIds !== input.expandedTurnHostIds ||
-      collapsedUnfoldedHostIds !== (input.unfoldedTurnHostIds ?? NO_HOSTS)
+      collapsedUnfoldedHostIds !== (input.unfoldedTurnHostIds ?? NO_HOSTS) ||
+      collapsedAgentMessages !== input.agentMessages
     ) {
+      const agentMessages = input.agentMessages;
       collapsed = collapseTurns({
         tail: projection.tail,
         isLatestTurnOpen,
@@ -221,11 +225,13 @@ export function createStreamPresentation() {
         getGroupedCalls: (itemId) => projection.groupsByHostId.get(itemId)?.run.calls,
         previousSummaryRowsByHostId:
           collapsed?.summaryRowsByHostId ?? NO_COLLAPSED_TURNS.summaryRowsByHostId,
+        spansWakes: agentMessages && ((host) => isFoldedAgentRow(host, agentMessages)),
       });
       collapsedSource = projection.tail;
       collapsedIsLatestTurnOpen = isLatestTurnOpen;
       collapsedExpandedHostIds = input.expandedTurnHostIds;
       collapsedUnfoldedHostIds = input.unfoldedTurnHostIds ?? NO_HOSTS;
+      collapsedAgentMessages = input.agentMessages;
     }
     const { tail, ...turns } = collapsed;
     if (turns.nestedItemIds.size === 0) return { ...projection, tail, turns };

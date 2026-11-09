@@ -409,6 +409,17 @@ function buildComposerInitialValues(input: {
   return undefined;
 }
 
+const pendingWorkspaceSubmissions = new Map<string, Promise<SubmitOutcome>>();
+/**
+ * Until the draft's model resolves there is no provider to create with, and pressing Create would
+ * fail with "Select a model" while the picker is about to show one.
+ */
+function isDraftModelResolving(
+  composerState: { isModelLoading: boolean; selectedProvider: string | null } | null | undefined,
+): boolean {
+  return Boolean(composerState?.isModelLoading && !composerState.selectedProvider);
+}
+
 function runCreateChatAgent(input: CreateChatAgentInput): Promise<SubmitOutcome> {
   return runSlotSubmission(buildSubmissionSlot(input), () => createWorkspaceChatAgent(input));
 }
@@ -1519,6 +1530,7 @@ export function NewWorkspaceScreen({
     workingDirectory,
   ]);
 
+  const isResolvingModel = isDraftModelResolving(composerState);
   const agentControlsWithDisabled = useMemo(
     () =>
       composerState
@@ -1661,7 +1673,7 @@ export function NewWorkspaceScreen({
       submitButtonTestID="workspace-create-submit"
       submitIcon="return"
       isSubmitLoading={isPending}
-      isSubmitBlocked={isSubmissionInFlight}
+      isSubmitBlocked={isSubmissionInFlight || isResolvingModel}
       waitForForgeAutoAttachOnSubmit
       submitBehavior="preserve-and-lock"
       blurOnSubmit={true}

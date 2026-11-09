@@ -2425,6 +2425,7 @@ export const ToolCall = memo(function ToolCall({
       openToolCall({
         toolName,
         mcp,
+        targetAgentTitle,
         displayName: presentation.displayName,
         summary: presentation.summary,
         detail: presentation.detail,
@@ -2442,6 +2443,7 @@ export const ToolCall = memo(function ToolCall({
     openToolCall,
     toolName,
     mcp,
+    targetAgentTitle,
     presentation.detail,
     presentation.displayName,
     presentation.summary,
@@ -2477,6 +2479,7 @@ export const ToolCall = memo(function ToolCall({
       <ToolCallDetailsContent
         toolName={toolName}
         mcp={mcp}
+        targetAgentTitle={targetAgentTitle}
         detail={presentation.detail}
         errorText={presentation.errorText}
         maxHeight={maxDetailHeight}
@@ -2487,6 +2490,7 @@ export const ToolCall = memo(function ToolCall({
     shouldRenderInline,
     toolName,
     mcp,
+    targetAgentTitle,
     presentation.detail,
     presentation.errorText,
     presentation.isLoadingDetails,

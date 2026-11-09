@@ -60,6 +60,8 @@ function DetailSectionBody({
 interface ToolCallDetailsContentProps {
   toolName?: string;
   mcp?: McpToolIdentity;
+  /** Title of the agent a Paseo call acts on, shown beside its ID. */
+  targetAgentTitle?: string;
   detail?: ToolCallDetail;
   errorText?: string;
   maxHeight?: number;
@@ -456,9 +458,10 @@ function buildPaseoUnknownSections(
   toolName: string | undefined,
   mcp: McpToolIdentity | undefined,
   detail: UnknownDetail,
+  targetAgentTitle: string | undefined,
 ): ReactNode[] | null {
   if (!toolName) return null;
-  const sections = buildPaseoToolDetailSections(toolName, detail.input, detail.output, mcp);
+  const sections = buildPaseoToolDetailSections(toolName, detail.input, detail.output, mcp, targetAgentTitle);
   if (!sections) return null;
   return sections.map((section) => <PaseoDetailSection key={section.title} section={section} />);
 }
@@ -470,6 +473,7 @@ function buildDetailSections(
   diffLines: DiffLine[] | undefined,
   ds: DetailStyles,
   t: TFunction,
+  targetAgentTitle?: string,
 ): ReactNode[] {
   if (!detail) return [];
   if (detail.type === "shell") {
@@ -518,7 +522,7 @@ function buildDetailSections(
     return [<ScrollablePlainTextSection key="plain-text" text={detail.text} ds={ds} />];
   }
   if (detail.type === "unknown") {
-    return buildPaseoUnknownSections(toolName, mcp, detail) ?? buildUnknownSections(detail, ds, t);
+    return buildPaseoUnknownSections(toolName, mcp, detail, targetAgentTitle) ?? buildUnknownSections(detail, ds, t);
   }
   return [];
 }
@@ -560,6 +564,7 @@ function LoadingSkeleton({ containerStyle }: { containerStyle: StyleProp<ViewSty
 export function ToolCallDetailsContent({
   toolName,
   mcp,
+  targetAgentTitle,
   detail,
   errorText,
   maxHeight,
@@ -572,7 +577,7 @@ export function ToolCallDetailsContent({
   const ds = useDetailStyles(detail, fillAvailableHeight);
   const diffLines = useDiffLines(detail);
 
-  const sections: ReactNode[] = buildDetailSections(toolName, mcp, detail, diffLines, ds, t);
+  const sections: ReactNode[] = buildDetailSections(toolName, mcp, detail, diffLines, ds, t, targetAgentTitle);
 
   if (errorText) {
     sections.push(<ErrorSection key="error" errorText={errorText} ds={ds} />);

@@ -467,6 +467,7 @@ export const ja: TranslationResources = {
     badges: {
       archived: "アーカイブ済み",
       questionClosed: "不在中に質問が閉じられました",
+      permissionClosed: "不在中に許可リクエストが閉じられました",
     },
   },
   message: {

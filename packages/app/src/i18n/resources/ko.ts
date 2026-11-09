@@ -462,6 +462,7 @@ export const ko: TranslationResources = {
     badges: {
       archived: "보관됨",
       questionClosed: "자리를 비운 동안 질문이 닫혔습니다",
+      permissionClosed: "자리를 비운 동안 권한 요청이 닫혔습니다",
     },
   },
   message: {

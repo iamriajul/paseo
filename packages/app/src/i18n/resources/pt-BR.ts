@@ -466,6 +466,7 @@ export const ptBR: TranslationResources = {
     badges: {
       archived: "Arquivado",
       questionClosed: "Pergunta fechada enquanto você estava ausente",
+      permissionClosed: "Permissão fechada enquanto você estava ausente",
     },
   },
   message: {

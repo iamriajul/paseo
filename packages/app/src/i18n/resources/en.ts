@@ -388,6 +388,7 @@ export const en = {
     badges: {
       archived: "Archived",
       questionClosed: "Question closed while you were away",
+      permissionClosed: "Permission closed while you were away",
     },
   },
   message: {

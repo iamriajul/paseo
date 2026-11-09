@@ -389,6 +389,7 @@ export const zhCN: TranslationResources = {
     badges: {
       archived: "已归档",
       questionClosed: "你离开时问题已关闭",
+      permissionClosed: "你离开时权限请求已关闭",
     },
   },
   message: {

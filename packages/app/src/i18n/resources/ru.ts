@@ -393,6 +393,7 @@ export const ru: TranslationResources = {
     badges: {
       archived: "В архиве",
       questionClosed: "Вопрос закрыт, пока вас не было",
+      permissionClosed: "Запрос разрешения закрыт, пока вас не было",
     },
   },
   message: {

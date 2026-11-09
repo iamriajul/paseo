@@ -394,6 +394,7 @@ export const es: TranslationResources = {
     badges: {
       archived: "Archivado",
       questionClosed: "Pregunta cerrada mientras no estabas",
+      permissionClosed: "Permiso cerrado mientras no estabas",
     },
   },
   message: {

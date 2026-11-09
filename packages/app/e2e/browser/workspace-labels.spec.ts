@@ -94,7 +94,8 @@ async function settled(locator: import("@playwright/test").Locator) {
   };
   await expect
     .poll(async () => {
-      const current = await locator.boundingBox();
+      // The measuring copy is laid out but hidden, so it has a box; it is not the element.
+      const current = (await locator.isVisible()) ? await locator.boundingBox() : null;
       const key = current ? JSON.stringify(current) : null;
       const stable = key !== null && key === last.key;
       last.box = current;

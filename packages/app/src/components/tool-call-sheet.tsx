@@ -18,6 +18,7 @@ import { ToolCallDetailsContent } from "./tool-call-details";
 
 export interface ToolCallSheetData {
   toolName: string;
+  targetAgentTitle?: string;
   displayName: string;
   summary?: string;
   detail?: ToolCallDetail;
@@ -147,6 +148,7 @@ interface ToolCallSheetContentProps {
 function ToolCallSheetContent({ data, onClose }: ToolCallSheetContentProps) {
   const {
     toolName,
+    targetAgentTitle,
     displayName,
     detail,
     errorText,
@@ -169,6 +171,7 @@ function ToolCallSheetContent({ data, onClose }: ToolCallSheetContentProps) {
       <BottomSheetScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
         <ToolCallDetailsContent
           toolName={toolName}
+          targetAgentTitle={targetAgentTitle}
           detail={detail}
           errorText={errorText}
           fillAvailableHeight

@@ -22,6 +22,7 @@ import { ToolCallDetailsContent } from "./tool-call-details";
 export interface ToolCallSheetData {
   toolName: string;
   mcp?: McpToolIdentity;
+  targetAgentTitle?: string;
   displayName: string;
   summary?: string;
   detail?: ToolCallDetail;
@@ -152,6 +153,7 @@ function ToolCallSheetContent({ data, onClose }: ToolCallSheetContentProps) {
   const {
     toolName,
     mcp,
+    targetAgentTitle,
     displayName,
     detail,
     errorText,
@@ -175,6 +177,7 @@ function ToolCallSheetContent({ data, onClose }: ToolCallSheetContentProps) {
         <ToolCallDetailsContent
           toolName={toolName}
           mcp={mcp}
+          targetAgentTitle={targetAgentTitle}
           detail={detail}
           errorText={errorText}
           fillAvailableHeight

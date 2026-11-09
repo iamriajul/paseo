@@ -44,6 +44,11 @@ export interface CollapseTurnsInput {
   getGroupedCalls: (itemId: string) => readonly (ToolCallItem | ThoughtItem)[] | undefined;
   /** The previous fold of the same history, whose unchanged summary rows are reused. */
   previousSummaryRowsByHostId: ReadonlyMap<string, TurnSummaryItem>;
+  /**
+   * Whether a host's turn takes in the turns the agent then started on its own (a task
+   * notification, a background wake) up to the next input, rather than ending at its own run.
+   */
+  spansWakes?: (host: StreamItem) => boolean;
 }
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
@@ -157,6 +162,22 @@ function collectCallIds(
   return [...ids];
 }
 
+/** The first row after `start` that opens another turn, or `end`. */
+function nextTurnStart(tail: StreamItem[], start: number, end: number): number {
+  for (let index = start + 1; index < end; index += 1) {
+    if (isTurnBoundary(tail[index - 1]!, tail[index]!)) return index;
+  }
+  return end;
+}
+
+/** The first row of the run's last turn, or `start` when the run is one turn. */
+function lastTurnStart(tail: StreamItem[], start: number, end: number): number {
+  for (let index = end - 1; index > start; index -= 1) {
+    if (isTurnBoundary(tail[index - 1]!, tail[index]!)) return index;
+  }
+  return start;
+}
+
 /**
  * Folds each answered turn behind a summary row under its user message: everything the agent
  * did before its last message collapses into that row, and the last message stays in the chat.
@@ -185,12 +206,26 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
         callIds: collectCallIds(tail.slice(runStart, runEnd), input.getGroupedCalls),
       };
     }
-    const replyIndex = findLastReplyIndex(tail, runStart, runEnd);
-    if (!hasHost || !isClosed || replyIndex <= runStart || input.unfoldedHostIds.has(host.id)) {
+    // A run that spans wakes and is still working folds the turns it finished; the live one
+    // stays open below them.
+    const foldEnd =
+      runEnd === tail.length && input.isLatestTurnOpen
+        ? lastTurnStart(tail, runStart, runEnd)
+        : runEnd;
+    const replyIndex = findLastReplyIndex(tail, runStart, foldEnd);
+    if (!host || (host.kind !== "user_message" && host.kind !== "tool_call") || replyIndex < 0 || input.unfoldedHostIds.has(host.id)) {
       output.push(...tail.slice(runStart, runEnd));
       return;
     }
-    const folded = tail.slice(runStart, replyIndex);
+    // The reply keeps the rows after it in its own turn; later wakes that sent no message fold.
+    const replyEnd = nextTurnStart(tail, replyIndex, foldEnd);
+    const before = tail.slice(runStart, replyIndex);
+    const after = tail.slice(replyEnd, foldEnd);
+    const folded = after.length ? [...before, ...after] : before;
+    if (folded.length === 0) {
+      output.push(...tail.slice(runStart, runEnd));
+      return;
+    }
     const tools = summarizeTurn(folded, input.getGroupedCalls);
     if (!hasWork(tools) && !folded.some((item) => getAssistantReply(item))) {
       output.push(...tail.slice(runStart, runEnd));
@@ -204,24 +239,28 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
       input.previousSummaryRowsByHostId.get(host.id),
     );
     summaryRowsByHostId.set(host.id, summary);
-    const revealed = expanded
-      ? folded.flatMap<StreamItem>((item) =>
-          item.kind === "tool_call" || item.kind === "thought"
-            ? [...(input.getGroupedCalls(item.id) ?? [item])]
-            : [item],
-        )
-      : folded;
-    for (const item of revealed) {
-      if (staysVisibleWhenCollapsed(item)) continue;
-      hostIdByFoldedMessageId.set(getStreamItemMessageId(item), host.id);
-      if (expanded) nestedItemIds.add(item.id);
-      else hostIdByHiddenRowId.set(item.id, host.id);
-    }
-    output.push(
-      summary,
-      ...(expanded ? revealed : folded.filter((item) => staysVisibleWhenCollapsed(item))),
-    );
-    output.push(...tail.slice(replyIndex, runEnd));
+    const reveal = (items: StreamItem[]) =>
+      expanded
+        ? items.flatMap<StreamItem>((item) =>
+            item.kind === "tool_call" || item.kind === "thought"
+              ? [...(input.getGroupedCalls(item.id) ?? [item])]
+              : [item],
+          )
+        : items;
+    const shown = (items: StreamItem[]) => {
+      const revealed = reveal(items);
+      for (const item of revealed) {
+        if (staysVisibleWhenCollapsed(item)) continue;
+        hostIdByFoldedMessageId.set(getStreamItemMessageId(item), host.id);
+        if (expanded) nestedItemIds.add(item.id);
+        else hostIdByHiddenRowId.set(item.id, host.id);
+      }
+      return expanded ? revealed : revealed.filter((item) => staysVisibleWhenCollapsed(item));
+    };
+    output.push(summary, ...shown(before));
+    output.push(...tail.slice(replyIndex, replyEnd));
+    output.push(...shown(after));
+    output.push(...tail.slice(foldEnd, runEnd));
   };
 
   for (let index = 0; index < tail.length; index += 1) {
@@ -233,6 +272,9 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
       continue;
     }
     if (!(index === 0 && isTurnTrigger(item)) && !isTurnBoundary(previous, item)) continue;
+    // A turn the agent started on its own belongs to a host whose turn spans wakes.
+    const host = tail[runStart - 1];
+    if (!isTurnTrigger(item) && host && input.spansWakes?.(host)) continue;
     flushRun(index);
     output.push(item);
     runStart = index + 1;

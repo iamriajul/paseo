@@ -469,6 +469,7 @@ export const ar: TranslationResources = {
     badges: {
       archived: "مؤرشف",
       questionClosed: "أُغلق السؤال أثناء غيابك",
+      permissionClosed: "أُغلق طلب الإذن أثناء غيابك",
     },
   },
   message: {

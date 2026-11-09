@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import {
+  type BrowserAutomationTabLocation,
   BrowserAutomationExecuteRequestSchema,
   BrowserAutomationExecuteResponseSchema,
   type BrowserAutomationCommand,
@@ -30,6 +31,8 @@ export interface BrowserToolsExecuteInput {
   requestId?: string;
   timeoutMs?: number;
   browserHostId?: string;
+  /** new_tab only: where the agent asked the tab to open. The server browser router reads it. */
+  target?: BrowserAutomationTabLocation;
 }
 
 interface PendingBrowserToolsRequest {

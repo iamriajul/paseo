@@ -1,6 +1,13 @@
 import type { AgentMessage } from "../agent-message.js";
 import type { ToolCallDetail } from "../agent-types.js";
 
+const AGENT_HEADER = /^\s*\[agent [^\]\n]*\]\s*/;
+
+/** A message's own words: the `[agent <id> · <role>]` header an agent prompt opens with goes. */
+export function stripAgentMessageHeader(text: string): string {
+  return text.replace(AGENT_HEADER, "");
+}
+
 const LEGACY_NOTIFICATION_TOOL_NAMES: Record<Exclude<AgentMessage["event"], "message">, string> = {
   finished: "agent_finished",
   errored: "agent_errored",

@@ -6,6 +6,7 @@ import type { DismissToast } from "@/components/toast-host";
 import { getDesktopHost } from "@/desktop/host";
 import { removeResidentBrowserWebview } from "@/desktop/browser/resident-webviews";
 import { useBrowserStore } from "@/desktop/browser/store";
+import { closeServerBrowserTab } from "@/server-browser/close-tab";
 import type {
   SetAgentArchiveDesiredBatchItem,
   SetAgentArchiveDesiredOptions,
@@ -221,6 +222,7 @@ function removeTabsBatch(
       if (current?.kind !== "draft" || current.draftId !== target.draftId) continue;
       draftsToClear.push(target.draftId);
     }
+    if (target.kind === "server_browser") closeServerBrowserTab(serverId, target.browserId);
     if (target.kind === "browser") {
       const { browserId } = target;
       useBrowserStore.getState().removeBrowser(browserId);

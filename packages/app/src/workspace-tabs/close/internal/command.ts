@@ -7,6 +7,7 @@ import type { DismissToast } from "@/components/toast-host";
 import { getDesktopHost } from "@/desktop/host";
 import { removeResidentBrowserWebview } from "@/desktop/browser/resident-webviews";
 import { useBrowserStore } from "@/desktop/browser/store";
+import { closeServerBrowserTab } from "@/server-browser/close-tab";
 import { applyOptimisticBulkArchive, archiveAgent } from "@/hooks/use-archive-agent";
 import { runAgentUnarchive } from "@/hooks/use-unarchive-agent";
 import { beginAgentUnarchive, finishAgentUnarchive } from "@/stores/unarchive-agent-store";
@@ -201,6 +202,10 @@ function removeTab(
     useBrowserStore.getState().removeBrowser(browserId);
     removeResidentBrowserWebview(browserId);
     void getDesktopHost()?.browser?.unregisterWorkspaceBrowser?.(browserId);
+  }
+  // Fork: a server tab closes on the host too (docs/server-browser.md).
+  if (target.kind === "server_browser") {
+    closeServerBrowserTab(serverId, target.browserId);
   }
   layout.closeTab(workspaceKey, tabId);
   if (target.kind === "draft") {

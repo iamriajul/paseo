@@ -5,6 +5,7 @@ import { createStore } from "zustand/vanilla";
 import { getDesktopHost } from "@/desktop/host";
 import { removeResidentBrowserWebview } from "@/desktop/browser/resident-webviews";
 import { useBrowserStore } from "@/desktop/browser/store";
+import { closeServerBrowserTab } from "@/server-browser/close-tab";
 import { archiveAgent } from "@/hooks/use-archive-agent";
 import { i18n } from "@/i18n/i18next";
 import { getWorkspacePanelAttributes } from "@/panels/panel-instance-attributes";
@@ -135,6 +136,10 @@ function removeTab(
     useBrowserStore.getState().removeBrowser(browserId);
     removeResidentBrowserWebview(browserId);
     void getDesktopHost()?.browser?.unregisterWorkspaceBrowser?.(browserId);
+  }
+  // Fork: a server tab closes on the host too (docs/server-browser.md).
+  if (target.kind === "server_browser") {
+    closeServerBrowserTab(serverId, target.browserId);
   }
   layout.closeTab(workspaceKey, tabId);
   if (target.kind === "draft") {

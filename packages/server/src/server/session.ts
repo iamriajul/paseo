@@ -3760,6 +3760,8 @@ export class Session {
     try {
       unregister = this.browserToolsBroker.registerClient({
         id: owner.id,
+        // Fork: a reconnected app's connections answer a tab list as one (docs/server-browser.md).
+        appId: this.clientId,
         hostKind: request.hostKind,
         label: request.label,
         instanceId: request.instanceId,

@@ -2341,6 +2341,12 @@ export class AgentManager {
         this.getProviderAvailability(provider, options),
       ),
     );
+    const probe = { at: Date.now(), result };
+    this.availabilityProbe = probe;
+    result.catch(() => {
+      if (this.availabilityProbe === probe) this.availabilityProbe = null;
+    });
+    return result;
   }
 
   async getProviderAvailability(

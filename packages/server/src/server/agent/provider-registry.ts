@@ -658,6 +658,7 @@ function wrapClientProvider(
             signal,
           })
       : undefined,
+    isGatewayRoutedModel: inner.isGatewayRoutedModel?.bind(inner),
     effectiveOptions: (own) => withDefaults(own) ?? {},
     resolveCapabilities: inner.resolveCapabilities
       ? (own) => inner.resolveCapabilities!(withDefaults(own))

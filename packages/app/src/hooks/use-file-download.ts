@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
+import { useSessionStore } from "@/stores/session-store";
 import { useDownloadStore } from "@/stores/download-store";
 import { useSessionStore } from "@/stores/session-store";
 
@@ -65,6 +66,11 @@ export function useFileDownload({
     [client, normalizedWorkspaceRoot, t],
   );
   const startDownload = useDownloadStore((state) => state.startDownload);
+  // COMPAT(downloadStream): added in v0.15.911, drop gate after 2027-05-11.
+  const streams = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.downloadStream === true,
+  );
+  const client = useSessionStore((state) => state.sessions[serverId]?.client ?? null);
 
   return useCallback(
     ({ fileName, path, cwd }) => {
@@ -79,10 +85,21 @@ export function useFileDownload({
         daemonProfile,
         activeConnectionId: getHostRuntimeStore().getSnapshot(serverId)?.activeConnectionId ?? null,
         requestFileDownloadToken: (targetPath) => requestFileDownloadToken(targetPath, cwd),
+        openStream:
+          streams && client
+            ? (signal) =>
+                client.openDownloadStream(
+                  { cwd: cwd ?? normalizedWorkspaceRoot, path, kind: "file" },
+                  { signal },
+                )
+            : null,
         readFile: (targetPath, maxBytes) => requestFileBytes(targetPath, maxBytes, cwd),
       });
     },
     [
+      client,
+      normalizedWorkspaceRoot,
+      streams,
       daemonProfile,
       requestFileBytes,
       requestFileDownloadToken,

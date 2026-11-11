@@ -1287,7 +1287,8 @@ async function assemblePaseoDaemon({
           persistence: agent.persistence,
         },
         gateway: providerSnapshotManager.getGatewayConfig(),
-        isGatewayRouted: (provider) => providerSnapshotManager.isGatewayRouted(provider),
+        isGatewayRouted: (provider, model) =>
+          providerSnapshotManager.isGatewayRoutedModel(provider, model),
         lastRequestAtMs: resolvePromptCacheAnchorMs(agent),
       });
     },
@@ -1339,7 +1340,8 @@ async function assemblePaseoDaemon({
     logger,
     agentManager,
     gateway: () => providerSnapshotManager.getGatewayConfig(),
-    isGatewayRouted: (provider) => providerSnapshotManager.isGatewayRouted(provider),
+    isGatewayRouted: (provider, model) =>
+      providerSnapshotManager.isGatewayRoutedModel(provider, model),
   });
   await agentStorage.initialize();
   const restartRecovery = createRestartRecovery({

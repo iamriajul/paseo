@@ -12,6 +12,7 @@ import Globe from "lucide-react-native/icons/globe";
 import SquarePen from "lucide-react-native/icons/square-pen";
 import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import AppWindow from "lucide-react-native/icons/app-window";
+import Server from "lucide-react-native/icons/server";
 import invariant from "tiny-invariant";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
@@ -46,6 +47,8 @@ export interface NewTabLauncher {
   showChanges: boolean;
   showPullRequest: boolean;
   showBrowser: boolean;
+  /** The host's server browser is on: a launcher entry opens a server tab. */
+  showServerBrowser: boolean;
   showCodeServer: boolean;
   terminalDisabled: boolean;
   launch: (selection: NewTabSelection, destination: WorkspaceTabLaunchDestination) => void;
@@ -92,6 +95,7 @@ const BUILT_IN_SELECTIONS = {
   diff: { kind: "target", target: { kind: "working_diff" } },
   files: { kind: "target", target: { kind: "files" } },
   browser: { kind: "browser" },
+  serverBrowser: { kind: "serverBrowser" },
   codeServer: { kind: "codeServer" },
   pullRequest: { kind: "target", target: { kind: "pull_request" } },
 } satisfies Record<BuiltInLaunchItemId, NewTabSelection>;
@@ -208,6 +212,15 @@ export function useWorkspaceTabLaunchCatalog(input: {
         panelKind: "browser",
         hidden: !launcher.showBrowser,
         launch: launchSelection(BUILT_IN_SELECTIONS.browser),
+      },
+      serverBrowser: {
+        id: "server-browser",
+        label: t("workspace.tabs.fallback.serverBrowser"),
+        Icon: Server,
+        disabled: false,
+        panelKind: "server_browser",
+        hidden: !launcher.showServerBrowser,
+        launch: launchSelection(BUILT_IN_SELECTIONS.serverBrowser),
       },
       codeServer: {
         id: "code-server",

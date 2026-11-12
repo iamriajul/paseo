@@ -6,6 +6,8 @@ import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
 import { useWorkspaceLoopbackOpener } from "@/hooks/use-workspace-loopback-opener";
 import { useServerBrowserUrlOpener } from "@/server-browser/use-server-browser-opener";
 import { useServerBrowserSync } from "@/server-browser/use-server-browser-sync";
+import { openNewServerBrowserTab } from "@/server-browser/new-tab";
+import { useServerBrowserEnabled } from "@/server-browser/store";
 import { useHostFeature } from "@/runtime/host-features";
 import {
   AssistantFileLinkResolverProvider,
@@ -1974,10 +1976,21 @@ function WorkspaceScreenContent({
         openTarget({ kind: "codeServer", codeServerId });
         return;
       }
+      if (selection.kind === "serverBrowser") {
+        if (!client) return;
+        openNewServerBrowserTab({
+          client,
+          workspaceId: normalizedWorkspaceId,
+          open: openTarget,
+        }).catch((error: unknown) => {
+          toast.error(error instanceof Error ? error.message : String(error));
+        });
+        return;
+      }
       const { browserId } = createWorkspaceBrowser();
       openTarget({ kind: "browser", browserId });
     },
-    [commands, createTerminal, normalizedServerId, persistenceKey, workspaceDirectory],
+    [client, normalizedWorkspaceId, toast, commands, createTerminal, normalizedServerId, persistenceKey, workspaceDirectory],
   );
 
   // Same gate as handleCreateBrowserTab above, and it returns whether it took
@@ -2898,11 +2911,17 @@ function WorkspaceScreenContent({
       workspaceDirectory,
     }),
   );
+  const serverBrowserEnabled = useServerBrowserEnabled(normalizedServerId);
+  const handleCreateServerBrowserTab = useCallback(
+    () => launchWorkspaceTab({ kind: "serverBrowser" }, { kind: "open" }),
+    [launchWorkspaceTab],
+  );
   const newTabLauncher = useMemo<NewTabLauncher>(
     () => ({
       showChanges: isGitCheckout,
       showPullRequest: hasPullRequest,
       showBrowser: showCreateBrowserTab,
+      showServerBrowser: serverBrowserEnabled,
       showCodeServer: showCreateCodeServerTab,
       terminalDisabled: createTerminalDisabled,
       launch: launchWorkspaceTab,
@@ -2914,6 +2933,7 @@ function WorkspaceScreenContent({
       launchWorkspaceTab,
       showCreateBrowserTab,
       showCreateCodeServerTab,
+      serverBrowserEnabled,
     ],
   );
   const focusedPaneIdOrUndefined = useMemo(() => focusedPaneId ?? undefined, [focusedPaneId]);
@@ -3051,6 +3071,7 @@ function WorkspaceScreenContent({
             currentBranchName={currentBranchName}
             showWorkspaceSetup={showWorkspaceSetup}
             showCreateBrowserTab={showCreateBrowserTab}
+            showCreateServerBrowserTab={serverBrowserEnabled}
             createTerminalDisabled={createTerminalDisabled}
             canReopenClosedTab={canReopenClosedTab}
             onReopenClosedTab={commands.tabs.reopenClosed}
@@ -3058,6 +3079,7 @@ function WorkspaceScreenContent({
             copyPathDisabled={!workspaceDirectory}
             onCreateTerminalWithProfile={handleCreateTerminalWithProfile}
             onCreateBrowser={handleCreateBrowserTab}
+            onCreateServerBrowser={handleCreateServerBrowserTab}
             onOpenImportSheet={openImportSheet}
             onCopyWorkspacePath={handleCopyWorkspacePath}
             onCopyBranchName={handleCopyBranchName}
@@ -3081,6 +3103,7 @@ function WorkspaceScreenContent({
       handleCopyBranchName,
       handleCopyWorkspacePath,
       handleCreateBrowserTab,
+      handleCreateServerBrowserTab,
       handleCreateTerminalWithProfile,
       handleOpenSetupTab,
       commands,
@@ -3091,6 +3114,7 @@ function WorkspaceScreenContent({
       normalizedServerId,
       workspace,
       openImportSheet,
+      serverBrowserEnabled,
       showCreateBrowserTab,
       showWorkspaceSetup,
       workspaceDirectory,

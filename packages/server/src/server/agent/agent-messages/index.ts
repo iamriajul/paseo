@@ -12,10 +12,12 @@ export {
   AgentMessageWithdrawnError,
   createAgentMessageDelivery,
   RECIPIENT_CLOSURE_REASONS,
+  joinAgentMessagePrompts,
   type AgentMessageDelivery,
   type AgentMessageRemovalReason,
   type RecipientClosureReason,
   type RecipientStartupStatus,
+  type AgentMessagePart,
   type AgentMessageDispatchRequest,
 } from "./delivery.js";
 export type { AgentMessageBehavior } from "./guidance.js";

@@ -10,6 +10,7 @@ import Globe from "lucide-react-native/icons/globe";
 import ImportIcon from "lucide-react-native/icons/import";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import Settings from "lucide-react-native/icons/settings";
+import Server from "lucide-react-native/icons/server";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { TerminalProfile } from "@getpaseo/protocol/messages";
 import {
@@ -49,6 +50,7 @@ const ThemedEllipsis = withUnistyles(Ellipsis);
 const ThemedArchive = withUnistyles(Archive);
 const ThemedCopy = withUnistyles(Copy);
 const ThemedGlobe = withUnistyles(Globe);
+const ThemedServer = withUnistyles(Server);
 const ThemedImport = withUnistyles(ImportIcon);
 const ThemedRotateCcw = withUnistyles(RotateCcw);
 const ThemedSettings = withUnistyles(Settings);
@@ -56,6 +58,7 @@ const ThemedSettings = withUnistyles(Settings);
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
 const MENU_NEW_BROWSER_ICON = <ThemedGlobe size={16} uniProps={mutedColorMapping} />;
+const MENU_NEW_SERVER_BROWSER_ICON = <ThemedServer size={16} uniProps={mutedColorMapping} />;
 const MENU_IMPORT_ICON = <ThemedImport size={16} uniProps={mutedColorMapping} />;
 const MENU_COPY_ICON = <ThemedCopy size={16} uniProps={mutedColorMapping} />;
 const MENU_REOPEN_CLOSED_ICON = <ThemedRotateCcw size={16} uniProps={mutedColorMapping} />;
@@ -264,11 +267,14 @@ export interface WorkspaceHeaderMenuMobileProps extends WorkspaceHeaderWorkspace
   /** The agent on screen, whose chat display the menu offers; null for any other tab. */
   chatDisplayAgentId: string | null;
   showCreateBrowserTab: boolean;
+  /** Fork: the host's server browser is on (docs/server-browser.md). */
+  showCreateServerBrowserTab: boolean;
   createTerminalDisabled: boolean;
   canReopenClosedTab: boolean;
   onReopenClosedTab: () => void;
   onCreateTerminalWithProfile: (profile: TerminalProfile, paneId?: string) => void;
   onCreateBrowser: (input?: { paneId?: string }) => void;
+  onCreateServerBrowser: () => void;
 }
 
 /**
@@ -285,6 +291,7 @@ export function WorkspaceHeaderMenuMobile({
   scripts,
   chatDisplayAgentId,
   showCreateBrowserTab,
+  showCreateServerBrowserTab,
   createTerminalDisabled,
   canReopenClosedTab,
   onReopenClosedTab,
@@ -292,6 +299,7 @@ export function WorkspaceHeaderMenuMobile({
   onCreateBrowser,
   pane,
   onExitFocusMode,
+  onCreateServerBrowser,
   ...workspaceActions
 }: WorkspaceHeaderMenuMobileProps) {
   const paneId = pane?.id;
@@ -413,6 +421,15 @@ export function WorkspaceHeaderMenuMobile({
             onSelect={handleCreateBrowser}
           >
             {t("workspace.header.actions.newBrowser")}
+          </DropdownMenuItem>
+        ) : null}
+        {showCreateServerBrowserTab ? (
+          <DropdownMenuItem
+            testID="workspace-header-new-server-browser"
+            leading={MENU_NEW_SERVER_BROWSER_ICON}
+            onSelect={onCreateServerBrowser}
+          >
+            {t("workspace.header.actions.newServerBrowser")}
           </DropdownMenuItem>
         ) : null}
         <WorkspaceHeaderWorkspaceActionItems

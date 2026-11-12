@@ -1,8 +1,16 @@
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
 import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
 import { createRestartRecovery } from "./agent/restart-recovery/index.js";
-import { sendPromptToAgent, unarchiveAgentState } from "./agent/agent-prompt.js";
+import { sendPreparedPromptToAgent, sendPromptToAgent, unarchiveAgentState } from "./agent/agent-prompt.js";
 import { createChangeRequestWatches } from "./agent/change-request-watches/index.js";
+import {
+  createJsonWakeUpHoldStore,
+  describeHeldWakeUp,
+  heldWakeUpRunOptions,
+  WakeUpHolds,
+} from "./agent/wake-up-hold.js";
+import { resolveAgentPromptCacheExpiresAtMs } from "./agent/prompt-cache-expiry.js";
+import { ensureAgentLoaded } from "./agent/agent-loading.js";
 import { createIdleRuntimeCleanup } from "./agent/idle-runtime-cleanup/index.js";
 import {
   createFinishSubscriptions,
@@ -1235,6 +1243,25 @@ async function assemblePaseoDaemon({
     resolveChildReportExpiredCachePolicy(daemonConfigStore.get().childReportExpiredCache);
   // Finish subscriptions are built later; the warm-up manager reads them through this reference.
   let finishSubscriptionsRef: { hasPendingForCaller(agentId: string): boolean } | null = null;
+  /** Whether the CLIProxyAPI account serving an agent can take a request; see warm-up-account.ts. */
+  const readServingAccountBlock = async (agentId: string) => {
+    const agent = agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId));
+    if (!agent) return null;
+    return readWarmUpAccountBlock({
+      agent: {
+        provider: agent.provider,
+        config: {
+          model: agent.config?.model ?? null,
+          providerOptions: agent.config?.providerOptions ?? undefined,
+        },
+        persistence: agent.persistence,
+      },
+      gateway: providerSnapshotManager.getGatewayConfig(),
+      isGatewayRouted: (provider, model) =>
+        providerSnapshotManager.isGatewayRoutedModel(provider, model),
+      lastRequestAtMs: resolvePromptCacheAnchorMs(agent),
+    });
+  };
   const cacheWarmManager = new AgentCacheWarmManager({
     agentManager,
     agentStorage,
@@ -1244,26 +1271,59 @@ async function assemblePaseoDaemon({
     warmsPastCap: (agentId) =>
       childReportPolicy() === "keep-warm" &&
       (finishSubscriptionsRef?.hasPendingForCaller(agentId) ?? false),
-    readAccountBlock: async (agentId) => {
-      const agent = agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId));
-      if (!agent) return null;
-      return readWarmUpAccountBlock({
-        agent: {
-          provider: agent.provider,
-          config: {
-            model: agent.config?.model ?? null,
-            providerOptions: agent.config?.providerOptions ?? undefined,
-          },
-          persistence: agent.persistence,
-        },
-        gateway: providerSnapshotManager.getGatewayConfig(),
-        isGatewayRouted: (provider, model) =>
-          providerSnapshotManager.isGatewayRoutedModel(provider, model),
-        lastRequestAtMs: resolvePromptCacheAnchorMs(agent),
-      });
-    },
+    readAccountBlock: readServingAccountBlock,
   });
   agentManager.setCacheWarmManager(cacheWarmManager);
+  const wakeUpHolds = new WakeUpHolds({
+    readBlock: readServingAccountBlock,
+    cacheExpiresAtMs: async (agentId) => {
+      const agent = agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId));
+      return agent ? resolveAgentPromptCacheExpiresAtMs(agent) : null;
+    },
+    lastRequestAtMs: (agentId) => {
+      const agent = agentManager.getAgent(agentId);
+      return agent ? resolvePromptCacheAnchorMs(agent) : null;
+    },
+    isBusy: (agentId) => agentManager.hasInFlightRun(agentId),
+    store: createJsonWakeUpHoldStore(path.join(config.paseoHome, "wake-up-holds.json")),
+    redeliver: async (entry) => {
+      if (!entry.redeliver) return;
+      await sendPreparedPromptToAgent({
+        agentManager,
+        agentStorage,
+        agentId: entry.agentId,
+        prompt: entry.redeliver.text,
+        unarchive: false,
+        activeTurnBehavior: "steer",
+        runOptions: heldWakeUpRunOptions(entry),
+        logger,
+      });
+    },
+    onChange: (agentId, view, started) => {
+      agentManager.setWakeUpHold(agentId, view);
+      if (!started) return;
+      // A restart resume can be held for an agent not loaded yet; load it so the hold shows.
+      const show = async () => {
+        await ensureAgentLoaded(agentId, { agentManager, agentStorage, logger });
+        agentManager.setWakeUpHold(agentId, wakeUpHolds.view(agentId));
+        await agentManager.appendTimelineItem(agentId, {
+          type: "notification",
+          level: "info",
+          message: describeHeldWakeUp(started),
+        });
+      };
+      void show().catch((err: unknown) =>
+        logger.warn({ err, agentId }, "Could not show a held wake-up on the agent"),
+      );
+    },
+    logger,
+  });
+  const unsubscribeWakeUpHolds = agentManager.subscribe(
+    (event) => {
+      if (event.type === "agent_state") wakeUpHolds.noteActivity(event.agent.id);
+    },
+    { replayState: false, includeInternal: true },
+  );
   agentManager.setPromptCacheJournal(
     new PromptCacheJournal({
       directory: path.join(config.paseoHome, "prompt-cache"),
@@ -1329,8 +1389,14 @@ async function assemblePaseoDaemon({
         ),
         nowMs: Date.now(),
       }),
-    dispatch: (agentId, prompt) => {
+    dispatch: async (agentId, prompt) => {
       if (!wsServer) throw new Error("Daemon is not accepting agent messages");
+      const held = await wakeUpHolds.hold({
+        agentId,
+        kind: "restart",
+        redeliver: { text: prompt },
+      });
+      if (held.status !== "send") return undefined;
       return sendPromptToAgent({
         agentMessages: wsServer.agentMessages,
         agentId,
@@ -1770,6 +1836,7 @@ async function assemblePaseoDaemon({
         activity: terminal.getActivity(),
       })),
     cacheExpiryStop: () => resolveCacheExpiryStopPolicy(daemonConfigStore.get().cacheExpiryStop),
+    wakeUpHolds,
   });
   cacheWarmManager.setIdleCapCompactionHandler(async (agentId) => {
     for (const schedule of await scheduleService.list()) {
@@ -2353,6 +2420,7 @@ async function assemblePaseoDaemon({
               tunnelManager,
               agentMessageQueueStore,
             );
+            wsServer.wakeUpHolds = wakeUpHolds;
             pluginRuntime.bindPaseoSessionHost(wsServer);
             await pluginRuntime.start();
             providerSnapshotManager.settlePluginProviders();
@@ -2363,6 +2431,7 @@ async function assemblePaseoDaemon({
                 restartRecovery.waitForResume(agentId, new AbortController().signal),
             });
             void bootCatalogWarmup
+              .then(() => wakeUpHolds.restore())
               .then(() => restartRecovery.resumePending())
               .then(() => rateLimitAutoResumeManager.bootstrap())
               .catch((error: unknown) => {
@@ -2477,6 +2546,9 @@ async function assemblePaseoDaemon({
       await stopServerBrowser();
       await changeRequestWatches.close();
       await finishSubscriptions.close();
+      // Held wake-ups are saved for the next start, so delivery's drain does not wait on them.
+      unsubscribeWakeUpHolds();
+      await wakeUpHolds.close();
       // Queued messages stay saved. Only a dispatch already in flight is given time to commit.
       await withTimeout({
         promise: wsServer?.agentMessages.close() ?? Promise.resolve(),

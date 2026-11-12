@@ -114,9 +114,11 @@ interface Inbox {
   /** Stops seen. A queue step reserved before a Stop is void, whatever is admitted afterwards. */
   stops: number;
 }
-interface DispatchRequest {
+export interface AgentMessageDispatchRequest {
   recipientId: string;
   messageIds: readonly string[];
+  /** What each batched message is: another agent's message or a finish notification. */
+  sourceKinds: readonly AgentPromptSource["kind"][];
   prompt: AgentPromptInput;
   uploadedImages: readonly UploadedImage[];
   activeTurnBehavior: "steer" | "interrupt";
@@ -166,7 +168,7 @@ interface JoinedPrompt {
   unarchive: boolean;
 }
 /** The messages an error concerns. */
-type ErrorContext = Pick<DispatchRequest, "recipientId" | "messageIds">;
+type ErrorContext = Pick<AgentMessageDispatchRequest, "recipientId" | "messageIds">;
 interface Dependencies {
   /** Holds every admitted message until the provider takes it. */
   store: AgentMessageQueueStore;
@@ -189,9 +191,12 @@ interface Dependencies {
   subscribe?: (listener: (recipientId: string) => void) => () => void;
   /** Notify before a recipient's turn is stopped with no prompt replacing it. */
   onStop?: (listener: (recipientId: string) => void) => () => void;
-  tryRunOutOfBand?(request: DispatchRequest, onAccepted: () => void): Promise<boolean>;
+  tryRunOutOfBand?(
+    request: AgentMessageDispatchRequest,
+    onAccepted: () => void,
+  ): Promise<boolean>;
   /** Hand a batch to the recipient. Resolves once the provider admitted it. */
-  dispatch(request: DispatchRequest): Promise<PromptDispatchDisposition>;
+  dispatch(request: AgentMessageDispatchRequest): Promise<PromptDispatchDisposition>;
   /** Bound the wait for the provider to admit a direct prompt. Unbounded when absent. */
   awaitStart?(recipientId: string, started: Promise<void>): Promise<void>;
   onError(error: unknown, context: ErrorContext): void;
@@ -547,6 +552,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         return true;
       },
       messageIds: idsOf(messages),
+      sourceKinds: messages.flatMap((message) => (message.source ? [message.source.kind] : [])),
       prompt: formatBatch(batch),
       uploadedImages: uploadedImagesOf(batch),
       // A batch that waited for the turn to end is dispatched idle-only, so it never steers.

@@ -6,7 +6,7 @@ import { createChangeRequestWatches } from "./agent/change-request-watches/index
 import {
   createJsonWakeUpHoldStore,
   describeHeldWakeUp,
-  heldWakeUpRunOptions,
+  heldWakeUpSend,
   WakeUpHolds,
 } from "./agent/wake-up-hold.js";
 import { resolveAgentPromptCacheExpiresAtMs } from "./agent/prompt-cache-expiry.js";
@@ -1287,15 +1287,13 @@ async function assemblePaseoDaemon({
     isBusy: (agentId) => agentManager.hasInFlightRun(agentId),
     store: createJsonWakeUpHoldStore(path.join(config.paseoHome, "wake-up-holds.json")),
     redeliver: async (entry) => {
-      if (!entry.redeliver) return;
+      const send = heldWakeUpSend(entry);
+      if (!send) return;
       await sendPreparedPromptToAgent({
         agentManager,
         agentStorage,
         agentId: entry.agentId,
-        prompt: entry.redeliver.text,
-        unarchive: false,
-        activeTurnBehavior: "steer",
-        runOptions: heldWakeUpRunOptions(entry),
+        ...send,
         logger,
       });
     },
@@ -1394,7 +1392,7 @@ async function assemblePaseoDaemon({
       const held = await wakeUpHolds.hold({
         agentId,
         kind: "restart",
-        redeliver: { text: prompt },
+        redeliver: { text: prompt, unarchive: false },
       });
       if (held.status !== "send") return undefined;
       return sendPromptToAgent({

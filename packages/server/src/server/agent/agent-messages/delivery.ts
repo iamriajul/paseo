@@ -117,8 +117,11 @@ interface Inbox {
 export interface AgentMessageDispatchRequest {
   recipientId: string;
   messageIds: readonly string[];
-  /** What each batched message is: another agent's message or a finish notification. */
-  sourceKinds: readonly AgentPromptSource["kind"][];
+  /**
+   * Each batched message on its own, already wrapped, in batch order: `prompt` joins them. A
+   * message from another agent and a finish notification are re-sent differently after a crash.
+   */
+  parts: readonly AgentMessagePart[];
   prompt: AgentPromptInput;
   uploadedImages: readonly UploadedImage[];
   activeTurnBehavior: "steer" | "interrupt";
@@ -169,6 +172,21 @@ interface JoinedPrompt {
 }
 /** The messages an error concerns. */
 type ErrorContext = Pick<AgentMessageDispatchRequest, "recipientId" | "messageIds">;
+
+export interface AgentMessagePart {
+  kind: AgentPromptSource["kind"];
+  messageId: string;
+  prompt: AgentPromptInput;
+}
+
+/** One prompt for several wrapped messages: text joined when all are text, else content blocks. */
+export function joinAgentMessagePrompts(prompts: readonly AgentPromptInput[]): AgentPromptInput {
+  return prompts.every((entry) => typeof entry === "string")
+    ? prompts.join("\n\n")
+    : prompts.flatMap((entry): AgentPromptContentBlock[] =>
+        typeof entry === "string" ? [{ type: "text", text: entry }] : entry,
+      );
+}
 interface Dependencies {
   /** Holds every admitted message until the provider takes it. */
   store: AgentMessageQueueStore;
@@ -537,7 +555,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       activeTurnBehavior?: QueuedMessageUrgency;
       allowReplace?: boolean;
     },
-  ): DispatchRequest {
+  ): AgentMessageDispatchRequest {
     const { idleOnly, activeTurnBehavior, allowReplace = false } = options;
     const messages = messagesOf(batch);
     const resolvedBehavior =
@@ -552,7 +570,21 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         return true;
       },
       messageIds: idsOf(messages),
-      sourceKinds: messages.flatMap((message) => (message.source ? [message.source.kind] : [])),
+      parts: batch.flatMap((entry): AgentMessagePart[] =>
+        entry.message.source
+          ? [
+              {
+                kind: entry.message.source.kind,
+                messageId: entry.message.id,
+                prompt: prepareAgentMessage(
+                  entry.resolved.prompt,
+                  entry.message.source,
+                  entry.message.id,
+                ).prompt,
+              },
+            ]
+          : [],
+      ),
       prompt: formatBatch(batch),
       uploadedImages: uploadedImagesOf(batch),
       // A batch that waited for the turn to end is dispatched idle-only, so it never steers.

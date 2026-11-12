@@ -9,7 +9,9 @@ export {
 } from "./envelope.js";
 export {
   createAgentMessageDelivery,
+  joinAgentMessagePrompts,
   type AgentMessageDelivery,
+  type AgentMessagePart,
   type AgentMessageDispatchRequest,
 } from "./delivery.js";
 export type { AgentMessageBehavior } from "./guidance.js";

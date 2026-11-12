@@ -10,6 +10,7 @@ import { resolveCacheWarmMode, type CacheWarmMode } from "@getpaseo/protocol/age
 import {
   createAgentMessageDelivery,
   createMemoryAgentMessageQueueStore,
+  type AgentMessageDispatchRequest,
   type AgentMessageDelivery,
   type AgentMessageQueueStore,
 } from "./agent/agent-messages/index.js";
@@ -208,6 +209,7 @@ import type { WorkspaceLabelService } from "./workspace-labels/index.js";
 import { WorkspaceTodoStore } from "./workspace-todos/store.js";
 import { WorkspaceRecentFoldersStore } from "./workspace-recent-folders/store.js";
 import { ExplorerThumbnailService } from "./file-explorer/thumbnails/service.js";
+import { holdRequestForAgentMessages, type WakeUpHolds } from "./agent/wake-up-hold.js";
 import { ThumbnailRenderer } from "./file-explorer/thumbnails/renderer.js";
 import {
   APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS,
@@ -805,6 +807,8 @@ export class VoiceAssistantWebSocketServer {
   /** Synced agent queues. Callers evict an agent's partition when it is archived or deleted. */
   readonly agentQueue: AgentQueueBackend;
   private readonly archiveHeads: ArchiveHeads;
+  /** Holds agent messages while the recipient's serving account is blocked; set by bootstrap. */
+  wakeUpHolds: Pick<WakeUpHolds, "hold"> | null = null;
   private readonly creationService: CreationService;
   private readonly projectRegistry: ProjectRegistry;
   private readonly workspaceRegistry: WorkspaceRegistry;
@@ -891,6 +895,15 @@ export class VoiceAssistantWebSocketServer {
   private readonly pluginRuntime: SessionOptions["pluginRuntime"];
   private readonly tunnelManager: TunnelManager | null;
   private readonly orchestrationSkills: SessionOptions["orchestrationSkills"];
+
+  /** Waits while the recipient's serving account is blocked and due back soon. */
+  private async holdAgentMessages(
+    batch: AgentMessageDispatchRequest,
+  ): Promise<"send" | "deferred"> {
+    if (!this.wakeUpHolds) return "send";
+    const outcome = await this.wakeUpHolds.hold(holdRequestForAgentMessages(batch));
+    return outcome.status === "deferred" ? "deferred" : "send";
+  }
 
   private async validateCompletedCreation(snapshot: CreationSnapshot): Promise<void> {
     if (snapshot.workspace && snapshot.kind === "workspace") {
@@ -1048,6 +1061,8 @@ export class VoiceAssistantWebSocketServer {
       onStop: (notify) => agentManager.onStop(notify),
       onFollowUpCleared: (agentId) => agentManager.releasePendingTurnClaim(agentId),
       dispatch: async (batch) => {
+        const held = await this.holdAgentMessages(batch);
+        if (held === "deferred") return "skipped";
         const send = {
           agentManager,
           agentStorage,

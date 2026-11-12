@@ -115,9 +115,11 @@ interface Inbox {
   /** Stops seen. A queue step reserved before a Stop is void, whatever is admitted afterwards. */
   stops: number;
 }
-interface DispatchRequest {
+export interface AgentMessageDispatchRequest {
   recipientId: string;
   messageIds: readonly string[];
+  /** What each batched message is: another agent's message or a finish notification. */
+  sourceKinds: readonly AgentPromptSource["kind"][];
   prompt: AgentPromptInput;
   uploadedImages: readonly UploadedImage[];
   /** Per-message uploaded images so multi-row batches keep each image on the row that owns it. */
@@ -169,7 +171,7 @@ interface JoinedPrompt {
   unarchive: boolean;
 }
 /** The messages an error concerns. */
-type ErrorContext = Pick<DispatchRequest, "recipientId" | "messageIds">;
+type ErrorContext = Pick<AgentMessageDispatchRequest, "recipientId" | "messageIds">;
 export type RecipientStartupStatus =
   | { status: "deleted" }
   | { status: "active" | "archived"; clearedMessageIds?: readonly string[] };
@@ -201,11 +203,11 @@ interface Dependencies {
   /** Notify whenever a recipient no longer has a ready follow-up so a pending turn claim can release. */
   onFollowUpCleared?: (recipientId: string) => void;
   tryRunOutOfBand?(
-    request: DispatchRequest,
+    request: AgentMessageDispatchRequest,
     onAccepted: () => boolean | void | Promise<boolean | void>,
   ): Promise<boolean>;
   /** Hand a batch to the recipient. Resolves once the provider admitted it. */
-  dispatch(request: DispatchRequest): Promise<PromptDispatchDisposition>;
+  dispatch(request: AgentMessageDispatchRequest): Promise<PromptDispatchDisposition>;
   /** Bound the wait for the provider to admit a direct prompt. Unbounded when absent. */
   awaitStart?(recipientId: string, started: Promise<void>): Promise<void>;
   onError(error: unknown, context: ErrorContext): void;
@@ -592,7 +594,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       activeTurnBehavior?: QueuedMessageUrgency;
       allowReplace?: boolean;
     },
-  ): DispatchRequest {
+  ): AgentMessageDispatchRequest {
     const { idleOnly, activeTurnBehavior, allowReplace = false } = options;
     const messages = messagesOf(batch);
     const resolvedBehavior =
@@ -607,6 +609,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         return true;
       },
       messageIds: idsOf(messages),
+      sourceKinds: messages.flatMap((message) => (message.source ? [message.source.kind] : [])),
       prompt: formatBatch(batch),
       uploadedImages: uploadedImagesOf(batch),
       uploadedImagesByMessageId: uploadedImagesByMessageIdOf(batch),
@@ -799,7 +802,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     error: unknown;
     recipientId: string;
     messages: Admitted[];
-    request: DispatchRequest;
+    request: AgentMessageDispatchRequest;
     stopped: () => boolean;
   }): Promise<"retry" | "done"> {
     const { error, recipientId, messages, request, stopped } = input;

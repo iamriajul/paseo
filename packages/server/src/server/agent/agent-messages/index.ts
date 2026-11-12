@@ -16,6 +16,7 @@ export {
   type AgentMessageRemovalReason,
   type RecipientClosureReason,
   type RecipientStartupStatus,
+  type AgentMessageDispatchRequest,
 } from "./delivery.js";
 export type { AgentMessageBehavior } from "./guidance.js";
 export {

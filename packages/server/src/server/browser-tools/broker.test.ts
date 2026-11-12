@@ -925,7 +925,7 @@ describe("BrowserToolsBroker", () => {
       error: {
         code: "browser_timeout",
         message:
-          "The browser host did not respond within 50ms. Try again or check the browser host.",
+          "The desktop app did not answer browser_snapshot within 0.1 s. The page may be blocking its main thread (a long script or an open dialog), or the app may be busy, asleep or disconnected. Call browser_list_tabs to check the tab, then retry.",
         retryable: true,
       },
     });

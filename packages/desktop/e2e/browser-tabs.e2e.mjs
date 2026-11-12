@@ -35,6 +35,10 @@ import { runSettingsMemoryRegression } from "./settings-memory.electron.mjs";
 
 import { seedPluginLinks, runPluginLinksRegression } from "./plugin-links.electron.mjs";
 import { runWorkspaceSwitcherDesktopRegression } from "./workspace-switcher.electron.mjs";
+import {
+  runBrowserLoadingRegression,
+  startLoadingTargetServer,
+} from "./browser-loading.electron.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, "..");
@@ -1707,6 +1711,7 @@ async function main() {
   const listen = `127.0.0.1:${daemonPort}`;
   // The profile journey needs two workspaces in one project; the other regressions do not mind.
   seedPaseoHome(paseoHome, listen, workspaceRoot, true);
+  const loadingTarget = await startLoadingTargetServer();
   seedPluginLinks(paseoHome, workspaceIds[0], target.url, workspaceIds[1]);
   const remoteHome = path.join(runtimeDir, "remote-home");
   seedPaseoHome(remoteHome, `127.0.0.1:${remotePort}`, path.join(runtimeDir, "remote-workspaces"));
@@ -1920,6 +1925,25 @@ async function main() {
       console.log("Tab drag over a browser pane regression passed.");
       return;
     }
+    const checkLoadingPages = async () => {
+      const workspaceRow = page.getByTestId(
+        `sidebar-workspace-row-${status.serverId}:${workspaceIds[0]}`,
+      );
+      await workspaceRow.waitFor({ state: "visible", timeout: timeoutMs });
+      await workspaceRow.click();
+      const loadingClient = await connectBrowserToolClient(
+        daemonPort,
+        await createCallerAgent(daemonPort),
+      );
+      try {
+        return await runBrowserLoadingRegression({
+          client: loadingClient,
+          baseUrl: loadingTarget.url,
+        });
+      } finally {
+        await loadingClient.close().catch(() => undefined);
+      }
+    };
     if (process.env.PASEO_DESKTOP_BROWSER_PERMISSIONS_ONLY === "1") {
       const callerAgentId = await createCallerAgent(daemonPort, paseoHome);
       client = await connectBrowserToolClient(daemonPort, paseoHome, callerAgentId);
@@ -1953,6 +1977,12 @@ async function main() {
       });
       writeJson(path.join(artifactDir, "result.json"), { workspaceSwitcher });
       console.log("Desktop workspace switcher Electron regression passed.");
+      return;
+    }
+    if (process.env.PASEO_DESKTOP_BROWSER_LOADING_ONLY === "1") {
+      const loadingPages = await checkLoadingPages();
+      writeJson(path.join(artifactDir, "result.json"), { loadingPages });
+      console.log("Desktop browser tools on loading pages passed.");
       return;
     }
     if (process.env.PASEO_DESKTOP_PLUGIN_LINKS_ONLY === "1") {
@@ -2040,6 +2070,7 @@ async function main() {
     } finally {
       await resizeDesktopWindow(inspectorPort, originalWindowSize);
     }
+    const loadingPages = await checkLoadingPages();
     // Last: the profile journey relaunches Electron.
     const profiles = await checkProfiles();
     writeJson(path.join(artifactDir, "result.json"), {
@@ -2048,6 +2079,7 @@ async function main() {
       focusIsolation,
       workspaceSwitcher,
       permissions,
+      loadingPages,
       settingsMemory,
       pluginLinks,
       adaptiveTheme,
@@ -2068,6 +2100,7 @@ async function main() {
     for (const child of children.toReversed()) stopProcess(child);
     await staticServer?.close().catch(() => undefined);
     await closeServer(target.server);
+    await loadingTarget.close();
     await delay(1_000);
     try {
       fs.rmSync(runtimeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

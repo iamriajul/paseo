@@ -197,6 +197,7 @@ export function toAgentPayload(
     ...visibilityFlags(agent),
     ...projectSessionMetrics(agent.sessionMetrics),
     ...projectCacheWarmState(agent),
+    ...(agent.wakeUpHold ? { wakeUpHold: agent.wakeUpHold } : {}),
     ...projectRuntimeActive(agent),
   };
 

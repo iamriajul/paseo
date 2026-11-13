@@ -4,6 +4,7 @@ import {
 } from "./adaptive-workspace-chrome";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
 import { useWorkspaceLoopbackOpener } from "@/hooks/use-workspace-loopback-opener";
+import { isWorkspaceTabPinned } from "@/workspace-tabs/use-pinned-tabs";
 import { useServerBrowserUrlOpener } from "@/server-browser/use-server-browser-opener";
 import { useServerBrowserSync } from "@/server-browser/use-server-browser-sync";
 import { openNewServerBrowserTab } from "@/server-browser/new-tab";
@@ -1999,6 +2000,10 @@ function WorkspaceScreenContent({
 
   const handleCloseTabById = useCallback(
     async (tabId: string) => {
+      // A pinned tab ignores every close gesture (button, middle-click, Cmd/Ctrl+W, menu).
+      if (persistenceKey && isWorkspaceTabPinned(persistenceKey, tabId)) {
+        return;
+      }
       if (persistenceKey && (await closeWorkspaceTab(persistenceKey, tabId))) {
         clearCloseHover([tabId]);
       }
@@ -2154,7 +2159,14 @@ function WorkspaceScreenContent({
       if (!persistenceKey) {
         return;
       }
-      const tabIds = tabsToClose.map((tab) => tab.tabId);
+      // Bulk closes (left, right, others, pane) skip pinned tabs.
+      const unpinnedTabs = tabsToClose.filter(
+        (tab) => !isWorkspaceTabPinned(persistenceKey, tab.tabId),
+      );
+      if (unpinnedTabs.length === 0) {
+        return;
+      }
+      const tabIds = unpinnedTabs.map((tab) => tab.tabId);
       if (await closeWorkspaceTabs(persistenceKey, tabIds, scope)) {
         clearCloseHover(tabIds);
       }

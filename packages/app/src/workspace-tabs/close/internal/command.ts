@@ -1,3 +1,4 @@
+import { isWorkspaceTabPinned } from "@/workspace-tabs/use-pinned-tabs";
 import type { QueryClient } from "@tanstack/react-query";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
@@ -647,6 +648,7 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
   }
 
   async function closeTabNow(workspaceKey: string, tabId: string): Promise<boolean> {
+    if (isWorkspaceTabPinned(workspaceKey, tabId)) return false;
     const identity = parseWorkspaceTabPersistenceKey(workspaceKey);
     if (!identity) {
       return false;
@@ -706,7 +708,7 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
     }
     const { serverId } = identity;
     const tabsToClose = pickTabs(workspaceKey, tabIds).filter(
-      (tab) => prompt !== "others" || tab.target.kind !== "todo",
+      (tab) => !isWorkspaceTabPinned(workspaceKey, tab.tabId) && (prompt !== "others" || tab.target.kind !== "todo"),
     );
     if (tabsToClose.length === 0) {
       return true;
@@ -891,6 +893,7 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
     if (!pane || !canDismissPaneInLayout(layout, paneId, explorerSidebarPaneId)) {
       return false;
     }
+    if (pane.tabIds.some((id) => isWorkspaceTabPinned(workspaceKey, id))) return false;
     if (!(await closeTogether(workspaceKey, pane.tabIds, "pane"))) {
       return false;
     }

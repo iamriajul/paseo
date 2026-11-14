@@ -275,6 +275,12 @@ const byExtension: Record<string, LazyLanguage> = {
   sh: shellLanguage,
   bash: shellLanguage,
   zsh: shellLanguage,
+  ksh: shellLanguage,
+  bashrc: shellLanguage,
+  bash_profile: shellLanguage,
+  zshrc: shellLanguage,
+  zprofile: shellLanguage,
+  profile: shellLanguage,
   // Docker
   dockerfile: dockerfileLanguage,
   // Swift
@@ -345,6 +351,11 @@ const byExtension: Record<string, LazyLanguage> = {
   mdx: mdx,
 };
 
+function registryName(filename:string):string {
+ const basename=filename.slice(Math.max(filename.lastIndexOf("/"),filename.lastIndexOf("\\"))+1);
+ return /^(?:dockerfile|containerfile)(?:\.|$)/i.test(basename)?"dockerfile":filename;
+}
+
 const registry = createLanguageRegistry({
   byExtension,
   byFilename: {
@@ -368,7 +379,7 @@ const registry = createLanguageRegistry({
 });
 
 export function getLanguageForFile(filename: string): Language | null {
-  return registry.find(filename);
+  return registry.find(registryName(filename));
 }
 
 export function getParserForFile(filename: string): Parser | null {
@@ -376,7 +387,7 @@ export function getParserForFile(filename: string): Parser | null {
 }
 
 export function isLanguageSupported(filename: string): boolean {
-  return registry.supports(filename);
+  return registry.supports(registryName(filename));
 }
 
 export function getSupportedExtensions(): string[] {

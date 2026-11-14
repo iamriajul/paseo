@@ -112,10 +112,16 @@ const languagesByExtension: Record<string, Language> = {
   yml: language(yamlParser),
   // Rust
   rs: language(rustParser),
-  // Shell
+  // Shell, including dotfiles whose name is their extension
   sh: shellLanguage,
   bash: shellLanguage,
   zsh: shellLanguage,
+  ksh: shellLanguage,
+  bashrc: shellLanguage,
+  bash_profile: shellLanguage,
+  zshrc: shellLanguage,
+  zprofile: shellLanguage,
+  profile: shellLanguage,
   // Docker
   dockerfile: dockerfileLanguage,
   // Swift
@@ -209,7 +215,8 @@ export function getLanguageForFile(filename: string): Language | null {
   const basename = filename.slice(
     Math.max(filename.lastIndexOf("/"), filename.lastIndexOf("\\")) + 1,
   );
-  if (basename.toLowerCase() === "dockerfile") return dockerfileLanguage;
+  const head = basename.toLowerCase().split(".")[0];
+  if (head === "dockerfile" || head === "containerfile") return dockerfileLanguage;
   const byFilename = languagesByFilename.get(basename);
   if (byFilename) return byFilename;
 

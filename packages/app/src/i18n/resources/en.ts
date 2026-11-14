@@ -2876,8 +2876,10 @@ export const en = {
       json: {
         invalid: "This file isn't valid JSON",
         invalidAtLine: "This file isn't valid JSON (line {{line}})",
+        items: "{{count}} items",
         items_one: "{{count}} item",
         items_other: "{{count}} items",
+        keys: "{{count}} keys",
         keys_one: "{{count}} key",
         keys_other: "{{count}} keys",
       },
@@ -4702,6 +4704,8 @@ type AgoPluralKey = `${"daysAgo" | "hoursAgo" | "minutesAgo"}_${PluralCategory}`
 type HeartbeatCountPluralKey = `heartbeatCount_${PluralCategory}`;
 type ProjectConfirmationPluralKey =
   `${"workspaceCount" | "agentCount" | "runningAgentCount"}_${PluralCategory}`;
+type JsonCountPluralKey = `${"items" | "keys"}_${PluralCategory}`;
+type FileResources = TranslationResourcesBase["panels"]["file"];
 
 // i18next plural categories differ by locale, so locale catalogs may add the
 // explicit v4 suffixes they need while retaining the canonical fallback keys.
@@ -4719,4 +4723,9 @@ export type TranslationResources = TranslationResourcesBase & {
           Partial<Record<ProjectConfirmationPluralKey, string>>;
       };
     };
+  panels: TranslationResourcesBase["panels"] & {
+    file: FileResources & {
+      json: FileResources["json"] & Partial<Record<JsonCountPluralKey, string>>;
+    };
+  };
 };

@@ -71,14 +71,15 @@ type TextFilePanelProps = PluginFilePanelProps & {
  * the panel passes one, its Preview. Both views show the one read of the file and, while editing, the one editor buffer, so switching
  * between them neither re-reads nor loses edits. Each view stays mounted once shown, so switching
  * back also returns to where it was scrolled. The exception is the HTML Preview on iOS: iOS
- * replaces the WebView of a hidden view, so the page loads again from the top. Edits files up to 1 MiB on web; shows larger files
- * and every file on native read-only, and refuses files above the display budget before reading.
+ * replaces the WebView of a hidden view, so the page loads again from the top. Edits files up to
+ * 1 MiB (on native in the fork's WebView editor); shows larger files read-only, and refuses files
+ * above the display budget before reading.
  */
 export function TextFilePanel(props: TextFilePanelProps) {
   const size = props.file.size;
   const presentation = selectSourcePresentation({ size, platform: isWeb ? "web" : "native" });
   if (presentation === "unsupported") return <TooLargeTextFile size={size} />;
-  if (isWeb && size <= MAX_EDITABLE_BYTES) return <EditableTextFile {...props} />;
+  if (size <= MAX_EDITABLE_BYTES) return <EditableTextFile {...props} />;
   return <ReadonlyTextFile {...props} presentation={presentation} />;
 }
 

@@ -121,6 +121,7 @@
     "katex": "0.16.47",
     "lucide-react-native": "1.50.0",
     "markdown-it": "10.0.0",
+    "expo-video": "~57.0.5",
     "mdast-util-from-markdown": "2.0.3",
     "mdast-util-gfm-table": "2.0.0",
     "mermaid": "11.16.0",

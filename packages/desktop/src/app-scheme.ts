@@ -18,6 +18,7 @@ export const APP_PRIVILEGED_SCHEME: CustomScheme = {
     secure: true,
     supportFetchAPI: true,
     codeCache: true,
+    allowServiceWorkers: true,
   },
 };
 

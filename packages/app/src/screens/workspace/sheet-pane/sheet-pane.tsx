@@ -20,6 +20,7 @@ import {
   type SheetHeader,
 } from "@/components/adaptive-modal-sheet";
 import { DropdownMenu, DropdownMenuContent } from "@/components/ui/dropdown-menu";
+import { usePanelInstanceAttributes } from "@/panels/panel-instance-attributes";
 import type { PanelIconProps } from "@/panels/panel-registry";
 import { getPanelRegistration } from "@/panels/panel-registry";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
@@ -89,6 +90,14 @@ export function SheetPane({ sheet, onClose, onBack, opener = null, isTop }: Shee
     [openTabInFront, sheet, workspaceKey],
   );
   const filePath = tab.target.kind === "file" ? tab.target.path : null;
+  // Fork: moving a tab remounts its panel, and the file editor keeps unsaved text in the mounted
+  // view, so a sheet offers Open as tab only once its edits are saved.
+  const { modified } = usePanelInstanceAttributes({
+    serverId: host.serverId,
+    workspaceId: host.workspaceId,
+    tabId: tab.tabId,
+  });
+  const canOpenAsTab = sheet.policy.openAsTab && !modified;
   const header = useMemo<SheetHeader>(
     () => ({
       title: descriptor.label,
@@ -99,7 +108,7 @@ export function SheetPane({ sheet, onClose, onBack, opener = null, isTop }: Shee
       actions: (
         <>
           {filePath === null ? null : <SheetFileMenu path={filePath} onClose={onClose} />}
-          {sheet.policy.openAsTab ? (
+          {canOpenAsTab ? (
             <SheetHeaderIconButton
               icon={Maximize2}
               label={t("workspace.sheet.openAsTab")}
@@ -111,13 +120,13 @@ export function SheetPane({ sheet, onClose, onBack, opener = null, isTop }: Shee
       ),
     }),
     [
+      canOpenAsTab,
       descriptor.icon,
       descriptor.label,
       filePath,
       handleOpenAsTab,
       onBack,
       onClose,
-      sheet.policy.openAsTab,
       t,
     ],
   );

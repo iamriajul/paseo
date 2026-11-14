@@ -295,7 +295,8 @@ const manifests = {
     showCloseButton: true,
     singleton: false,
     oneTabPerInstance: false,
-    compactSheet: { openAsTab: false },
+    // Fork: a file sheet offers Open as tab, so a phone can keep a file beside its chat.
+    compactSheet: { openAsTab: true },
     resourceKey: (target) => target.path,
     public: publicPanel<"file", z.infer<typeof fileParams>>({
       publicId: "paseo/file",

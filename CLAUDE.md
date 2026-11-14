@@ -75,7 +75,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [docs/terminal-activity.md](docs/terminal-activity.md)               | Terminal activity indicators — source-agnostic tracker, agent hook reporting, adding a new hook provider                        |
 | [SECURITY.md](SECURITY.md)                                           | Relay threat model, E2E encryption, DNS rebinding, agent auth                                                                   |
 | [public-docs/hub/security.md](public-docs/hub/security.md)           | Public Hub guide — trust boundaries, untrusted triggers, provider controls, and output authority                                |
-| [docs/file-preview.md](docs/file-preview.md)                         | File tab panels per platform, how bytes reach them, audio and video streaming over the session                                 |
+| [docs/file-preview.md](docs/file-preview.md)                         | File tab panels per platform, the tab's toolbar, how bytes reach panels, media streaming, log tails, text encodings            |
 | [docs/cliproxyapi.md](docs/cliproxyapi.md)                           | First-party CLIProxyAPI routing and the Claude launch contract                                                                 |
 | [docs/server-browser.md](docs/server-browser.md)                     | Daemon-run headless Chromium: the experimental switch, routing, screencast flow control, limits, cost                          |
 | [docs/fork-release.md](docs/fork-release.md)                         | Fork-friendly desktop, Docker, npm global-install; official sync rebases onto release tags                                     |

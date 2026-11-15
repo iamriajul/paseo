@@ -284,6 +284,7 @@ function buildAgentManagerSpies() {
     hasPendingPermissions: () => false,
     steerOrReplaceActiveTurn: async () => ({ status: "inactive" as const }),
     tryRunOutOfBand: vi.fn().mockReturnValue(false),
+    admitPromptDispatch: async () => ({ release: () => {} }),
     subscribe: vi.fn().mockReturnValue(() => {}),
     onStop: () => () => {},
     streamAgent: vi.fn(

@@ -19,6 +19,7 @@ export type AgentUnarchiveController = Pick<AgentManager, "notifyAgentState" | "
 
 export type AgentRunController = Pick<
   AgentManager,
+  | "admitPromptDispatch"
   | "getAgent"
   | "tryRunOutOfBand"
   | "hasInFlightRun"
@@ -54,6 +55,8 @@ export interface StartAgentRunOptions {
   clearPendingPermissions?: boolean;
   /** Exclusive switch reservation token handed off from `switchAgentProvider` into `streamAgent`. */
   switchReservationToken?: string;
+  /** Runs when the prompt has to wait for the agent's compaction to end before it goes out. */
+  onHold?: () => void;
 }
 
 function toSubmissionOptions(
@@ -208,6 +211,7 @@ export async function startAgentRun(
     return { disposition: "out_of_band" };
   }
   const promptStart = new ForegroundPromptStart(agentId, admit, options?.switchReservationToken);
+  const admission = await agentManager.admitPromptDispatch(agentId, { onHold: options?.onHold });
   try {
     return await startAgentRunWithPluginRecovery(
       agentManager,
@@ -220,6 +224,8 @@ export async function startAgentRun(
   } catch (error) {
     promptStart.end();
     throw error;
+  } finally {
+    admission.release();
   }
 }
 
@@ -355,6 +361,8 @@ export interface SendPromptToAgentParams {
   unarchive?: boolean;
   /** See {@link StartAgentRunOptions.clearPendingPermissions}. */
   clearPendingPermissions?: boolean;
+  /** See {@link StartAgentRunOptions.onHold}. */
+  onHold?: () => void;
   logger: Logger;
 }
 
@@ -593,6 +601,7 @@ export async function sendPreparedPromptToAgent(
     clearPendingPermissions: params.clearPendingPermissions,
     runOptions: params.runOptions,
     uploadedImages: params.uploadedImages,
+    onHold: params.onHold,
   });
 }
 

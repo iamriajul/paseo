@@ -175,6 +175,7 @@ import {
   type ForegroundTurnWaiter,
   type PendingForegroundRun,
 } from "./agent-run-state.js";
+import { PromptDispatchGate, type PromptDispatchAdmission } from "./prompt-dispatch-gate.js";
 import {
   invokeRewindCapability,
   RewindOutcomeUnknownError,
@@ -1541,6 +1542,7 @@ export class AgentManager {
   private readonly foregroundMutationTails = new Map<string, Promise<void>>();
   private readonly replacementMutationTails = new Map<string, Promise<void>>();
   private readonly runs = new AgentRunState();
+  private readonly promptDispatchGate = new PromptDispatchGate();
   private readonly subscribers = new Set<SubscriptionRecord>();
   private readonly stopListeners = new Set<(agentId: string) => void>();
   private queuedFollowUpHook: {
@@ -6487,8 +6489,22 @@ export class AgentManager {
     options?: AgentPromptSubmissionOptions,
     promptStart?: ForegroundPromptStart,
   ): Promise<AsyncGenerator<AgentStreamEvent>> {
+    // A compaction that began after the prompt was admitted would be cancelled by the interrupt
+    // below, so the prompt waits for it to end, as a refused steer does.
+    await this.promptDispatchGate.untilCompactionEnds(agentId);
     this.requireSessionAgent(agentId);
     return this.replaceRunInForegroundLane(agentId, prompt, options, promptStart);
+  }
+
+  /**
+   * Waits until this prompt may reach the agent: after the prompts that arrived before it, and
+   * never while the agent compacts. Release the admission once the prompt has been dispatched.
+   */
+  admitPromptDispatch(
+    agentId: string,
+    options?: { onHold?: () => void },
+  ): Promise<PromptDispatchAdmission> {
+    return this.promptDispatchGate.admit(agentId, options);
   }
 
   async steerAgentRun(
@@ -6573,6 +6589,12 @@ export class AgentManager {
       : { status: "unavailable" as const };
     if (result.status === "accepted") {
       return { status: "steered" };
+    }
+    // A compaction that began after the prompt was admitted refuses the steer; replacing the
+    // turn would cancel the compaction, so the steer waits for it to end and tries again.
+    if (this.promptDispatchGate.isCompacting(agentId)) {
+      await this.promptDispatchGate.untilCompactionEnds(agentId);
+      return await this.steerOrReplaceActiveTurn(agentId, prompt, options);
     }
 
     // Providers without autonomous steering keep their existing dispatch behavior. The shared
@@ -8355,6 +8377,7 @@ export class AgentManager {
     this.cacheWarmManager?.cancel(agent.id);
     // The flushed output belongs before the closed state.
     await this.timeline.settled({ agentId: agent.id });
+    this.promptDispatchGate.compactionEnded(agent.id);
     this.agents.delete(agent.id);
     this.timeline.forgetResidentSizes(agent.id);
     this.previousStatuses.delete(agent.id);
@@ -8880,6 +8903,7 @@ export class AgentManager {
 
     let wakeQueuedFollowUp = false;
     if (isTurnTerminalEvent(event)) {
+      if (!options?.fromHistory && terminalDisposition !== "stale") this.promptDispatchGate.compactionEnded(agent.id);
       wakeQueuedFollowUp = this.finalizeStreamTurn({
         agent,
         event,
@@ -9198,8 +9222,12 @@ export class AgentManager {
       }
 
       await this.recordAndDispatchTimelineItem(agent.id, item, event.provider, event.turnId);
+      if (item.type === "compaction" && item.status === "loading") {
+        this.promptDispatchGate.compactionStarted(agent.id);
+      }
       if (item.type === "compaction" && item.status === "completed") {
         this.recordPromptCacheCompaction(agent, item);
+        this.promptDispatchGate.compactionEnded(agent.id);
       }
       flags.shouldNotifyWaiters = true;
     }

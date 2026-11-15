@@ -12800,6 +12800,11 @@ export class Session {
           clearPendingPermissions: true,
           beforeDispatch: msg.compactFirst ? async () => {} : beforeDispatch,
           logger: this.sessionLogger,
+          // A compaction can take minutes: a send that waits for one is answered as queued now.
+          onHold: () => {
+            deliveryStatus = "queued";
+            queued();
+          },
         });
         if (result.disposition === "queued") {
           queuedReceipt = result.receipt;
@@ -12810,7 +12815,7 @@ export class Session {
           await this.agentQueue.flush({ agentId });
           return "queued";
         }
-        if (result.disposition === "turn_started" && !msg.compactFirst) {
+        if (result.disposition === "turn_started" && !msg.compactFirst && deliveryStatus !== "queued") {
           await waitForAgentRunStartWithTimeout(
             this.agentManager,
             agentId,

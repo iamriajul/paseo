@@ -1,3 +1,5 @@
+import { useContainerWidthBelow } from "@/hooks/use-container-width";
+import { SidebarGroupModeControl } from "@/components/sidebar/sidebar-group-mode-control";
 import ListTodo from "lucide-react-native/icons/list-todo";
 import Plus from "lucide-react-native/icons/plus";
 import { useCreateBacklogTaskStore } from "@/stores/create-backlog-task-store";
@@ -198,11 +200,13 @@ function SectionLevelHeader({
   onToggleFold: (fold: Fold) => void;
 }) {
   const isCompact = useIsCompactFormFactor();
+  const {onLayout,isBelow} = useContainerWidthBelow(300,{initialIsBelow:true});
   const handleToggle = useCallback(() => {
     onToggleFold(header.fold);
   }, [header.fold, onToggleFold]);
 
   return (
+    <View onLayout={onLayout}>
     <SidebarSectionHeader
       title={header.title}
       collapsed={header.collapsed}
@@ -211,9 +215,10 @@ function SectionLevelHeader({
       showRule={header.showRule ?? true}
       peek={peek}
       chevron={header.chevron === "trailing" ? "trailing" : "afterTitle"}
-      actions={header.displayMenu && !isCompact ? displayMenuAction : undefined}
+      actions={header.displayMenu && !isCompact ? <><SidebarGroupModeControl visible={!isBelow} />{displayMenuAction}</> : undefined}
       testID={header.testID}
     />
+    </View>
   );
 }
 

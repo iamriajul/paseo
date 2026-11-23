@@ -751,6 +751,7 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
   actions: {
     height: 24,
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: theme.spacing[2],
   },

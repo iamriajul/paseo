@@ -62,7 +62,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [docs/running-indicators.md](docs/running-indicators.md)             | Loader, status ring, tool-call shimmer — motion policy, compositor loops on web, native-driver clock, why not CSS keyframes    |
 | [docs/markdown-renderer.md](docs/markdown-renderer.md)               | Shared Markdown engine, the vendored library fork, native selection, links, images and library constraints                     |
 | [docs/native-text-selection.md](docs/native-text-selection.md)         | Native diagram grouping, selection boundaries and leading inline image limitations                                             |
-| [docs/quotes-and-side-questions.md](docs/quotes-and-side-questions.md) | Quoting messages into the composer; read-only side questions forked from a chat, their cache rules and enforcement (design)    |
+| [docs/quotes-and-side-questions.md](docs/quotes-and-side-questions.md) | Quoting messages into the composer; read-only side questions forked from a chat, their cache rules and enforcement             |
 | [docs/file-observation.md](docs/file-observation.md)                 | Recursive watcher ownership, Linux constraints, teardown invariants, and Parcel comparison                                     |
 | [docs/testing.md](docs/testing.md)                                   | TDD workflow, determinism, real dependencies over mocks, test organization                                                     |
 | [docs/qa.md](docs/qa.md)                                             | QA evidence bar for pull requests — platform matrix, version drift, performance, UI proof                                      |

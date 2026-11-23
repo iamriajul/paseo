@@ -1,3 +1,4 @@
+import { useWarmCacheWorkspaces, warmCacheWorkspaceKey } from "@/prompt-cache/warm-cache-workspaces";
 import { useAppSettings } from "@/hooks/use-settings";
 import React, {
   createContext,
@@ -438,6 +439,8 @@ function useSidebarFilteredData(options: {
 }) {
   const list = useSidebarWorkspacesList({ enabled: true, demandEnabled: options.demandEnabled });
   const showBackground = useSidebarViewStore((state) => state.showBackground);
+  const warmCacheOnly = useSidebarViewStore(state => state.warmCacheOnly);
+  const warmCache = useWarmCacheWorkspaces(warmCacheOnly);
   const groupMode = useSidebarViewStore((state) => state.groupMode);
   const workspaceSort = useSidebarViewStore((state) => state.workspaceSort);
   const labelFilter = useSidebarViewStore((state) => state.labelFilter);
@@ -468,7 +471,7 @@ function useSidebarFilteredData(options: {
     reconcileLabelFilter(availableLabelNames);
   }, [availableLabelNames, hasAuthoritativeLabelCatalog, reconcileLabelFilter]);
 
-  const hasActiveLabelFilter = hasActiveSidebarLabelFilter(labelFilter);
+  const hasActiveLabelFilter = warmCacheOnly || hasActiveSidebarLabelFilter(labelFilter);
   const hasActiveHostFilter = hostFilters.length > 0;
   const resolvedProjectFilters = useMemo(
     () =>
@@ -498,11 +501,12 @@ function useSidebarFilteredData(options: {
       projectFilters: resolvedProjectFilters,
     });
     const filtered = filterWorkspacesByLabels({
-      workspaces: byProject.filter((workspace) => showBackground || !workspace.background),
+      workspaces: byProject.filter((workspace) => (showBackground || !workspace.background) && (!warmCacheOnly || warmCache.keys.has(warmCacheWorkspaceKey(workspace.serverId,workspace.workspaceId)))),
       ...labelFilter,
     });
     return new Map(filtered.map((workspace) => [workspace.workspaceKey, workspace]));
   }, [
+    warmCacheOnly, warmCache,
     hasActiveLabelFilter,
     hasActiveProjectFilter,
     labelFilter,

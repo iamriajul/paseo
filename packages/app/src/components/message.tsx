@@ -736,6 +736,8 @@ interface AssistantTurnFooterProps {
   costLabel?: string | null;
   /** Quotes the whole turn into the composer. */
   onQuote?: () => void;
+  /** The side-question action: ask about this chat, or (in a side question) bring this answer back. */
+  sideQuestionActions?: ReactNode;
 }
 
 const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
@@ -823,6 +825,7 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
   readAloud = null,
   costLabel = null,
   onQuote,
+  sideQuestionActions,
 }: AssistantTurnFooterProps) {
   const { t } = useTranslation();
   const { finePointer } = usePointerCapabilities();
@@ -884,7 +887,7 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
       onPointerEnter={isWeb ? handleFooterPointerEnter : undefined}
       onPointerLeave={isWeb ? handleFooterPointerLeave : undefined}
     >
-      {getContent || onQuote || canFork || hasMetrics ? (
+      {getContent || onQuote || sideQuestionActions || canFork || hasMetrics ? (
         <View style={assistantTurnFooterStylesheet.actions}>
           {getContent ? (
             <TurnCopyButton
@@ -893,6 +896,7 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
             />
           ) : null}
           {onQuote ? <TurnQuoteButton onPress={onQuote} /> : null}
+          {sideQuestionActions}
           {canFork ? (
             <AssistantForkMenu onFork={handleFork} showNativeTabOption={showNativeForkOption} />
           ) : null}

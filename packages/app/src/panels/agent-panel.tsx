@@ -32,9 +32,20 @@ import { useRetainedPanelActive } from "@/components/retained-panel";
 import { RetainedChatContent } from "./retained-chat-content";
 import { Composer } from "@/composer";
 import type { ComposerInputMode } from "@/composer/input-mode";
-import { ChatQuoteProvider, type ChatQuoteActions } from "@/quotes/chat-quote-context";
+import { ChatQuoteProvider } from "@/quotes/chat-quote-context";
+import { SideQuestionActionsProvider } from "@/side-questions/actions-context";
+import { SideQuestionPaneProvider } from "@/side-questions/pane-context";
+import { SideQuestionHeader } from "@/side-questions/header";
+import { SideQuestionsTrack } from "@/side-questions/track";
+import {
+  useSideQuestionSurface,
+  type SideQuestionWiring,
+} from "@/side-questions/use-side-question-wiring";
+import { useSideQuestionEstimate } from "@/side-questions/use-estimate";
+import { describeSideQuestionCost } from "@/side-questions/model";
+import { SideQuestionCost } from "@/side-questions/cost-line";
+import { SideQuestionBlockedCallout } from "@/side-questions/blocked-callout";
 import { QuoteSelectionToolbar } from "@/quotes/selection-toolbar";
-import { useChatQuoteActionsForAgent } from "@/quotes/use-chat-quote-actions";
 import { AgentCommandsProvider } from "@/agent-commands";
 import {
   useComposerEditingSession,
@@ -126,7 +137,8 @@ import type { PendingPermission } from "@/types/shared";
 import type { StreamItem } from "@/types/stream";
 import type { ViewedTimelineStatus, ViewedTimelineUiBridge } from "@/timeline/viewed-timeline-sync";
 import { getInitDeferred, getInitKey } from "@/utils/agent-initialization";
-import { derivePendingPermissionKey, normalizeAgentSnapshot } from "@/utils/agent-snapshots";
+import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
+import { storeFetchedAgentDetail } from "@/utils/store-fetched-agent-detail";
 import { applyLegacyDaemonWorkspaceOwnership } from "@/workspace/legacy-daemon-workspaces";
 import type { WorkspaceFileOpenRequest } from "@/workspace/file-open";
 import { buildDraftAgentSetup, type ClientSlashCommand } from "@/client-slash-commands";
@@ -1244,7 +1256,13 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   onOpenUrlInBrowserTab?: (url: string) => boolean;
 }) {
   const { t } = useTranslation();
-  const showsComposer = draft !== null || surfaceShowsComposer(surface);
+  // A side question keeps its composer in the sheet: it is asked from there.
+  const {
+    mainAgentId: sideQuestionMainId,
+    rows: sideQuestionRows,
+    wiring,
+  } = useSideQuestionSurface({ serverId, agentId, workspaceId, scrollTarget: streamViewRef });
+  const showsComposer = draft !== null || surfaceShowsComposer(surface) || sideQuestionMainId !== null;
   // The dock lays out fullscreen for the same session the composer edits in.
   const composerEditingSession = useComposerEditingSession("chat");
   const isComposerFullscreen = useComposerFullscreen(composerEditingSession);
@@ -1341,6 +1359,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
         isSubmitLoading={false}
         agentInputDraft={agentInputDraft}
         editingSession={composerEditingSession}
+        sideQuestion={sideQuestionMainId !== null}
         onAttentionInputFocus={onAttentionInputFocus}
         onAttentionPromptSend={onAttentionPromptSend}
         onComposerHeightChange={handleComposerHeightChange}
@@ -1378,7 +1397,12 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
       pointerEvents="box-none"
       onStartShouldSetResponderCapture={handleAttentionInteraction}
     >
-      {showsComposer ? null : <SheetAgentFacts serverId={serverId} agentId={agentId} />}
+      <PaneTopBlock
+        serverId={serverId}
+        agentId={agentId}
+        sideQuestionMainId={sideQuestionMainId}
+        showsComposer={showsComposer}
+      />
       <RenderProfile id={`AgentStreamSection:${agentId}`}>
         <AgentStreamSection
           streamViewRef={streamViewRef}
@@ -1397,15 +1421,16 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
         />
       </RenderProfile>
-      {showsTrack && !draft ? (
+      {showsTrack && !draft && !sideQuestionMainId ? (
         <AgentTracks
           serverId={serverId}
           workspaceId={workspaceId}
           agentId={agentId}
           parentAgentId={parentPillAgentId}
-          hasExtraPills={hasForkTracks}
+          hasExtraPills={hasForkTracks || sideQuestionRows.length > 0}
         >
           <ForkAgentTracks serverId={serverId} agentId={agentId} />
+          <SideQuestionsTrack serverId={serverId} agentId={agentId} workspaceId={workspaceId} />
         </AgentTracks>
       ) : null}
     </View>
@@ -1448,11 +1473,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     </ChatSurface>
   );
 
-  const quoteActions = useChatQuoteActionsForAgent({
-    serverId,
-    agentId,
-    scrollTarget: streamViewRef,
-  });
   const content = (
     <RewindComposerRestoreProvider
       textSource={agentInputDraft.textSource}
@@ -1488,7 +1508,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     serverId,
     agentId,
     editingSession: composerEditingSession,
-    children: wrapChatQuoteProvider(quotable ? quoteActions : null, content),
+    children: wrapSurfaceProviders(quotable ? wiring : null, content),
   });
 });
 
@@ -1541,8 +1561,14 @@ function ChatHistoryLoadingOverlay({
   return null;
 }
 
-function wrapChatQuoteProvider(actions: ChatQuoteActions | null, children: ReactNode) {
-  return <ChatQuoteProvider value={actions}>{children}</ChatQuoteProvider>;
+function wrapSurfaceProviders(wiring: SideQuestionWiring | null, children: ReactNode) {
+  return (
+    <ChatQuoteProvider value={wiring?.chatQuoteActions ?? null}>
+      <SideQuestionActionsProvider value={wiring?.sideActions ?? null}>
+        <SideQuestionPaneProvider value={wiring?.pane ?? null}>{children}</SideQuestionPaneProvider>
+      </SideQuestionActionsProvider>
+    </ChatQuoteProvider>
+  );
 }
 
 function wrapAgentCommandProvider({
@@ -1627,6 +1653,30 @@ function TimelineSyncErrorCallout({
  * What the composer's controls and context meter would show, as one line, for an agent shown
  * without its composer.
  */
+/** A side question's header, or the facts line of an agent shown without its composer. */
+function PaneTopBlock({
+  serverId,
+  agentId,
+  sideQuestionMainId,
+  showsComposer,
+}: {
+  serverId: string;
+  agentId: string;
+  sideQuestionMainId: string | null;
+  showsComposer: boolean;
+}) {
+  if (sideQuestionMainId) {
+    return (
+      <SideQuestionHeader
+        serverId={serverId}
+        sideAgentId={agentId}
+        mainAgentId={sideQuestionMainId}
+      />
+    );
+  }
+  return showsComposer ? null : <SheetAgentFacts serverId={serverId} agentId={agentId} />;
+}
+
 function SheetAgentFacts({ serverId, agentId }: { serverId: string; agentId: string }) {
   const text = useAgentFactsLine(serverId, agentId);
   return text ? <PaneSubtitle text={text} testID="agent-pane-subtitle" /> : null;
@@ -1814,6 +1864,7 @@ const AgentComposerSection = memo(function AgentComposerSection({
   isSubmitLoading,
   agentInputDraft,
   editingSession,
+  sideQuestion,
   onAttentionInputFocus,
   onAttentionPromptSend,
   onComposerHeightChange,
@@ -1830,6 +1881,7 @@ const AgentComposerSection = memo(function AgentComposerSection({
   isSubmitLoading: boolean;
   agentInputDraft: AgentInputDraft;
   editingSession: ComposerEditingSession;
+  sideQuestion: boolean;
   onAttentionInputFocus: () => void;
   onAttentionPromptSend: () => void;
   onComposerHeightChange: (height: number) => void;
@@ -1851,7 +1903,7 @@ const AgentComposerSection = memo(function AgentComposerSection({
     return null;
   }
 
-  const composer: AgentComposerProps = {
+  const composer: AgentComposerProps = { sideQuestion,
     agentId,
     serverId,
     isPaneFocused,
@@ -1880,6 +1932,7 @@ interface AgentComposerProps {
   isSubmitLoading: boolean;
   agentInputDraft: AgentInputDraft;
   editingSession: ComposerEditingSession;
+  sideQuestion: boolean;
   onAttentionInputFocus: () => void;
   onAttentionPromptSend: () => void;
   onComposerHeightChange: (height: number) => void;
@@ -1897,7 +1950,7 @@ interface AgentComposerSurfaceProps {
   placeholder?: string;
 }
 
-function AgentComposer({
+function AgentComposer({ sideQuestion,
   agentId,
   serverId,
   isPaneFocused,
@@ -1917,6 +1970,14 @@ function AgentComposer({
   inputMode,
   placeholder,
 }: AgentComposerProps & AgentComposerSurfaceProps) {
+  const { t } = useTranslation();
+  const estimate = useSideQuestionEstimate({
+    serverId,
+    sideAgentId: agentId,
+    enabled: sideQuestion,
+  });
+  const costLine = describeSideQuestionCost(estimate);
+
   const interactionLocked = useInteractionLocked();
   const isCompactFormFactor = useIsCompactFormFactor();
   const { onLayout: onInputAreaLayout, isBelow: isCompactComposerLayout } = useContainerWidthBelow(
@@ -1925,7 +1986,9 @@ function AgentComposer({
   );
   return (
     <View style={animatedStaticStyles.inputAreaWrapper} onLayout={onInputAreaLayout}>
+      {sideQuestion ? <SideQuestionBlockedCallout serverId={serverId} sideAgentId={agentId} /> : null}
       <Composer
+        submitLabel={sideQuestion && costLine.confirm ? t("sideQuestion.askAnyway") : undefined}
         readOnly={interactionLocked}
         agentId={agentId}
         serverId={serverId}
@@ -1951,10 +2014,11 @@ function AgentComposer({
         onComposerHeightChange={onComposerHeightChange}
         onMessageSent={onMessageSent}
         onClientSlashCommand={onClientSlashCommand}
-        inputMode={inputMode}
-        placeholder={placeholder}
+        inputMode={sideQuestion ? "side_question" : inputMode}
+        placeholder={sideQuestion ? t("sideQuestion.placeholder") : placeholder}
         isCompactLayout={isCompactComposerLayout}
       />
+      {sideQuestion ? <View style={animatedStaticStyles.costLine}><SideQuestionCost line={costLine} /></View> : null}
     </View>
   );
 }
@@ -2200,6 +2264,10 @@ const foregroundColorMapping = (theme: Theme) => ({
 const animatedStaticStyles = RNStyleSheet.create({
   content: {
     flex: 1,
+  },
+  costLine: {
+    paddingHorizontal: 16,
+    paddingBottom: 8,
   },
   inputAreaWrapper: {
     width: "100%",

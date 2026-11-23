@@ -146,6 +146,7 @@ import {
 import { createAssistantImageOccurrenceKey } from "@/assistant-image/acquisition-cache";
 import { MarkdownOccurrenceContext } from "@/components/markdown/occurrence-context";
 import { AssistantSelectionCopySurface } from "@/assistant-selection-copy/surface";
+import { useSideQuestionPane } from "@/side-questions/pane-context";
 import { AssistantFileLinkResolverProvider, createInlinePathOpener } from "@/assistant-file-links";
 import { useOpenOutsideWorkspaceFolder } from "@/workspace/open-in-file-manager/outside-folder";
 import { showWorkspaceInFiles } from "@/file-explorer/folders/view-store";
@@ -772,6 +773,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const expandedToolCallGroups = useExpandedToolCallGroups(toolCallExpansion);
     // Get serverId (fallback to agent's serverId if not provided)
     const resolvedServerId = serverId ?? context.serverId ?? "";
+    const inSideQuestionPane = useSideQuestionPane() !== null;
     const transformTimelineItem = useInstalledTimelineTransform(resolvedServerId);
     const client = useSessionStore((state) => state.sessions[resolvedServerId]?.client ?? null);
     const sessionStreamHead = useSessionStore((state) =>
@@ -1256,7 +1258,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               images={item.images}
               attachments={item.attachments}
               timestamp={item.timestamp.getTime()}
-              capabilities={canRewindPrompt ? context.capabilities : undefined}
+              capabilities={canRewindPrompt && !inSideQuestionPane ? context.capabilities : undefined}
               client={client}
               isFirstInGroup={layoutItem.isFirstInUserGroup}
               isLastInGroup={layoutItem.isLastInUserGroup}
@@ -1279,6 +1281,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [
         activeSegmentStartSeq,
         context.capabilities,
+        inSideQuestionPane,
         agentId,
         client,
         pendingClientMessageIds,

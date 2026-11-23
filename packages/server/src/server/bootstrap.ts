@@ -1385,7 +1385,6 @@ async function assemblePaseoDaemon({
         workspaceArchived: Boolean(
           record.workspaceId && (await workspaceRegistry?.get(record.workspaceId))?.archivedAt,
         ),
-        nowMs: Date.now(),
       }),
     dispatch: async (agentId, prompt) => {
       if (!wsServer) throw new Error("Daemon is not accepting agent messages");

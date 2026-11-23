@@ -1,3 +1,4 @@
+import { QuoteAttachmentCard } from "@/quotes/quote-attachment-card";
 import { useMemo, type ReactElement } from "react";
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -58,6 +59,7 @@ export function ComposerCompactAttachments(props: ComposerCompactAttachmentsProp
   const entries = useComposerAttachmentEntries(props);
   return (
     <View testID="composer-attachment-tray">
+      {props.attachments.map((attachment, index) => attachment.kind === "quote" ? <QuoteAttachmentCard key={attachment.quote.id} quote={attachment.quote} index={index} onRemove={props.onRemove} /> : null)}
       <CompactAttachments
         entries={entries}
         disabled={props.isComposerLocked}
@@ -110,7 +112,8 @@ function useComposerAttachmentEntries({
     const downloaded = new Map(
       restoredUploads.map((upload, i) => [upload.id, restoredMetadata[i]]),
     );
-    const drafts = attachments.map((attachment, index) => {
+    const drafts = attachments.flatMap((attachment, index) => {
+      if (attachment.kind === "quote") return [];
       const upload = restoredUploadedImage(attachment);
       return describeComposerAttachment({
         serverId,
@@ -158,7 +161,7 @@ function useComposerAttachmentEntries({
 
 interface DescribeComposerAttachmentInput {
   serverId: string;
-  attachment: ComposerAttachment;
+  attachment: Exclude<ComposerAttachment, { kind: "quote" }>;
   /** The host's copy of a restored image, once downloaded. */
   downloadedImage: AttachmentMetadata | null;
   plugins: readonly InstalledPlugin[];

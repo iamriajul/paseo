@@ -10,7 +10,7 @@
  * Callers pick a mode and nothing else. What a mode implies lives here, so the
  * presentations cannot drift apart one prop at a time.
  */
-export type ComposerInputMode = "chat" | "message" | "terminal";
+export type ComposerInputMode = "chat" | "message" | "terminal" | "side_question";
 
 export interface ComposerInputModePresentation {
   /** Attachments, dictation/voice, slash-and-@ autocomplete, and the model/mode
@@ -48,6 +48,16 @@ const PRESENTATION_BY_MODE: Record<ComposerInputMode, ComposerInputModePresentat
     showAgentControls: false,
     showUsage: false,
     runsClientCommands: false,
+    isMonospace: false,
+    accessibilityLabelKey: "composer.input.accessibilityLabel",
+  },
+  // Text, quotes and images only: no model, mode or thinking controls, no voice, and no slash or @
+  // commands, because a side question reads and answers and changes nothing.
+  side_question: {
+    showAttachments: true,
+    showVoice: false,
+    showAutocomplete: false,
+    showAgentControls: false,
     isMonospace: false,
     accessibilityLabelKey: "composer.input.accessibilityLabel",
   },

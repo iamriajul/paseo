@@ -155,7 +155,7 @@ import {
   resolveManagedWorkspaceScope,
   resolveManagedWorkspaceScopeAsync,
 } from "../utils/managed-workspace.js";
-import { getParentAgentIdFromLabels } from "@getpaseo/protocol/agent-labels";
+import { getParentAgentIdFromLabels, getSideQuestionSourceId } from "@getpaseo/protocol/agent-labels";
 import { applyRecordPatch } from "./record-patch.js";
 import type {
   WorkspaceGitRuntimeSnapshot,
@@ -12419,11 +12419,15 @@ export class Session {
     msg: Extract<SessionInboundMessage, { type: "agent.native_fork.request" }>,
   ): Promise<void> {
     try {
-      await ensureAgentLoaded(msg.agentId, {
+      const deps = {
         agentManager: this.agentManager,
         agentStorage: this.agentStorage,
         logger: this.sessionLogger,
-      });
+      };
+      await ensureAgentLoaded(msg.agentId, deps);
+      // Continuing a side question needs the chat it was asked in.
+      const mainChatId = getSideQuestionSourceId(this.agentManager.getAgent(msg.agentId)?.labels);
+      if (mainChatId) await ensureAgentLoaded(mainChatId, deps);
       const result = await this.agentManager.nativeForkAgent({
         sourceAgentId: msg.agentId,
         boundaryMessageId: msg.boundaryMessageId,

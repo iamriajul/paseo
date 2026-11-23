@@ -207,6 +207,8 @@ import { readClipboardImage } from "./clipboard-image";
 import { normalizeNativePastedImages, type NativePastedFile } from "./native-pasted-image";
 import { usePluginAttachmentPicker } from "@/plugins";
 import { resolveClientSlashCommand, type ClientSlashCommand } from "@/client-slash-commands";
+import { useBtwCommand } from "@/side-questions/use-btw-command";
+import { AskAsideComposerButton } from "@/side-questions/ask-aside-composer-button";
 import { appendWorkspaceFileAttachment } from "@/attachments/workspace-file";
 import {
   resolveWorkspaceFileDrop,
@@ -1499,11 +1501,11 @@ function ComposerContentImpl({
   });
   // COMPAT(agentMessageQueue): added in v0.18.2, remove gate after 2027-06-01.
   const supportsQueue = useHostFeature(serverId, "agentMessageQueue");
-  const activeSendBehavior = resolveActiveSendBehavior(
-    appSettings.sendBehavior,
-    hasPendingPermission,
-    supportsQueue,
-  );
+  // A side question has no queue: a question sent mid-answer replaces the answer.
+  const activeSendBehavior =
+    inputMode === "side_question"
+      ? "interrupt"
+      : resolveActiveSendBehavior(appSettings.sendBehavior, hasPendingPermission, supportsQueue);
   const hasAgent = agentState.status !== null;
 
   const enqueueMessage = useCallback(
@@ -1614,10 +1616,17 @@ function ComposerContentImpl({
     },
   });
 
+  const runBtwCommand = useBtwCommand();
   const handleSubmit = useCallback(
     (payload: MessagePayload) => {
       const outgoingAttachments = buildOutgoingAttachments(attachments);
       if (runComposerClientCommand(payload.text, outgoingAttachments.length > 0)) return;
+      if (runBtwCommand({ text: payload.text, attachments })) {
+        clearDraft("sent");
+        replaceUserInput("");
+        setSelectedAttachments([]);
+        return;
+      }
 
       if (
         interceptColdSend({
@@ -1638,9 +1647,12 @@ function ComposerContentImpl({
       attachments,
       blurOnSubmit,
       buildOutgoingAttachments,
+      clearDraft,
       interceptColdSend,
       runComposerClientCommand,
+      replaceUserInput, runBtwCommand,
       sendMessageWithContent,
+      setSelectedAttachments,
     ],
   );
 
@@ -1974,8 +1986,9 @@ function ComposerContentImpl({
   const showsUsage = mode.showUsage;
   const beforeVoiceContent = useMemo(
     () =>
-      hasAgent && showsUsage ? (
+      hasAgent && inputMode === "chat" && showsUsage ? (
         <>
+          <AskAsideComposerButton />
           <PromptSendCost serverId={serverId} agentId={agentId} textSource={textSource} />
           <View style={styles.contextWindowMeterSlot}>
             <ContextWindowMeter
@@ -2005,6 +2018,7 @@ function ComposerContentImpl({
       controlSizing,
       agentState.provider,
       agentState.model,
+      inputMode,
     ],
   );
 
@@ -2057,6 +2071,8 @@ function ComposerContentImpl({
         },
       });
     }
+    // A side question takes images and nothing else: no issue, PR, plugin or file attachments.
+    if (inputMode === "side_question") return items;
     items.push(
       {
         id: "github",
@@ -2084,6 +2100,7 @@ function ComposerContentImpl({
     handlePasteImage,
     handlePickFile,
     handlePickImage,
+    inputMode,
     pluginAttachments.menuItems,
     t,
   ]);
@@ -2146,9 +2163,7 @@ function ComposerContentImpl({
   const supportsScheduledPrompt = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.scheduledPrompt !== false,
   );
-  const canSchedulePrompt = Boolean(
-    hasAgent && inputMode !== "terminal" && supportsScheduledPrompt,
-  );
+  const canSchedulePrompt = Boolean(hasAgent && inputMode === "chat" && supportsScheduledPrompt);
   const handleOpenSchedulePrompt = useCallback(() => {
     setIsSchedulePromptSheetOpen(true);
   }, []);

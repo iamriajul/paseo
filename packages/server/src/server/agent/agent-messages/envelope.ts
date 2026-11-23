@@ -1,4 +1,5 @@
 import { renderPromptAttachmentAsText } from "../prompt-attachments.js";
+import { stripSideQuestionNotice } from "./side-question-notice.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type {
@@ -276,6 +277,8 @@ export function envelopeMessage(
 /** The same projection owns provider echoes, acceptance, import, and replay. */
 export function projectAgentMessages(item: AgentTimelineItem): AgentTimelineItem[] {
   if (item.type !== "user_message") return [item];
+  const question = stripSideQuestionNotice(item.text);
+  if (question !== null) return [{ ...item, text: question }];
   const messages = parseAgentMessages(item.text);
   if (!messages) return [item];
   return messages.map((message) => projectAgentMessage(item, message));

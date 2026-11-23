@@ -1,5 +1,7 @@
+import { isSideQuestionAgent } from "@getpaseo/protocol/agent-labels";
 import {
   prepareAgentMessage,
+  withSideQuestionNotice,
   type AgentMessageDelivery,
   type AgentPromptSource,
 } from "./agent-messages/index.js";
@@ -526,18 +528,31 @@ export async function sendPromptToAgent(
       onDispatch: params.onDispatch,
       resumesTurn,
     },
-    (joined) =>
-      sendPreparedPromptToAgent({
+    async (joined) => {
+      const prompt = (await isFirstSideQuestionPrompt(params))
+        ? withSideQuestionNotice(joined.prompt)
+        : joined.prompt;
+      return sendPreparedPromptToAgent({
         ...send,
-        prompt: joined.prompt,
+        prompt,
         uploadedImages: joined.uploadedImages,
         sessionMode: joined.sessionMode,
         unarchive: joined.unarchive,
         runOptions: joined.messageId
           ? { ...send.runOptions, clientMessageId: joined.messageId }
           : send.runOptions,
-      }),
+      });
+    },
   );
+}
+
+/** A side question tells its model what it is on the first prompt only; the notice stays in context. */
+async function isFirstSideQuestionPrompt(
+  params: Pick<SendPromptToAgentParams, "agentId" | "agentManager" | "agentStorage">,
+): Promise<boolean> {
+  const record = await params.agentStorage.get(params.agentId);
+  const labels = record?.labels ?? params.agentManager.getAgent(params.agentId)?.labels;
+  return isSideQuestionAgent({ labels }) && !record?.lastUserMessageAt;
 }
 
 /** Dispatch daemon-prepared context without reclassifying it as human input. */

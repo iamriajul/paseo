@@ -31,3 +31,8 @@ export {
   agentMessageQueueSchema,
   createSqliteAgentMessageQueueStore,
 } from "./internal/sqlite-store.js";
+export {
+  formatSideQuestionNotice,
+  stripSideQuestionNotice,
+  withSideQuestionNotice,
+} from "./side-question-notice.js";

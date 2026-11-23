@@ -114,6 +114,8 @@ export function createMarkdownStyles(
       inlineMath: {
         color: paragraph.color,
       },
+      // Fork: the chat find occurrence on phones; parsed only for a marked message.
+      highlight: { color: theme.colors.surface0, backgroundColor: theme.colors.statusWarning },
     },
   };
 }

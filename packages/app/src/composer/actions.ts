@@ -37,6 +37,8 @@ import {
 import type { MessageSubmissionRejectionOutcome } from "@/composer/submission/model";
 import type { PickedImageAttachmentInput } from "@/hooks/image-attachment-picker";
 import { i18n } from "@/i18n/i18next";
+import { collectComposerQuotes } from "@/quotes/composer-quotes";
+import { serializeQuotedPrompt } from "@/quotes/quote-format";
 
 export interface AttachmentPersister {
   persistFromBlob: (input: {
@@ -283,6 +285,10 @@ export async function dispatchComposerAgentMessage(
   const wirePayload = splitComposerAttachmentsForSubmit(input.attachments, {
     format: input.attachmentSubmitFormat,
   });
+  const text = serializeQuotedPrompt({
+    quotes: collectComposerQuotes(input.attachments),
+    text: input.text,
+  });
   const clientMessageId = generateMessageId();
   const timestamp = new Date();
   const sent = separateUploadedImages(wirePayload.attachments);
@@ -295,7 +301,7 @@ export async function dispatchComposerAgentMessage(
   });
   const userMessage = createUserMessage({
     clientMessageId,
-    text: input.text,
+    text,
     timestamp,
     images: [...wirePayload.images, ...sent.images],
     attachments: sent.attachments,
@@ -316,7 +322,7 @@ export async function dispatchComposerAgentMessage(
         modeId: input.stagedProviderSwitch.modeId,
         thinkingOptionId: input.stagedProviderSwitch.thinkingOptionId,
         providerOptions: input.stagedProviderSwitch.providerOptions,
-        text: input.text,
+        text,
         messageId: clientMessageId,
         ...(imagePayload.images ? { images: imagePayload.images } : {}),
         attachments: [...wirePayload.attachments, ...(imagePayload.attachments ?? [])],
@@ -330,7 +336,7 @@ export async function dispatchComposerAgentMessage(
       await input.onProviderSwitchCommitted?.(result.agent);
       return;
     }
-    const result = await input.client.sendAgentMessage(input.agentId, input.text, {
+    const result = await input.client.sendAgentMessage(input.agentId, text, {
       messageId: clientMessageId,
       ...(input.activeTurnBehavior ? { activeTurnBehavior: input.activeTurnBehavior } : {}),
       ...(imagePayload.images ? { images: imagePayload.images } : {}),
@@ -499,7 +505,11 @@ export function openComposerAttachment(input: OpenComposerAttachmentInput): void
     input.setLightboxMetadata(input.attachment.metadata);
     return;
   }
-  if (input.attachment.kind === "file" || input.attachment.kind === "workspace_file") {
+  if (
+    input.attachment.kind === "file" ||
+    input.attachment.kind === "workspace_file" ||
+    input.attachment.kind === "quote"
+  ) {
     return;
   }
   if (input.attachment.kind === "agent_attachment") {

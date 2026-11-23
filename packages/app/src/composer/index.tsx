@@ -193,6 +193,7 @@ import { useHostFeature } from "@/runtime/host-features";
 import { useWorkspaceAttachmentsForScopes } from "@/attachments/workspace-attachments-store";
 import { droppedItemsToSelectedFiles } from "@/composer/attachments/drop";
 import { getFileTypeLabel } from "@/attachments/file-types";
+import { QuoteAttachmentCard } from "@/quotes/quote-attachment-card";
 import { ComposerGithubPicker } from "./github-picker";
 import {
   AttachmentFrame,
@@ -479,6 +480,16 @@ function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): R
         onRemove={onRemove}
         openLabel={labels.openImage}
         removeLabel={labels.removeImage}
+      />
+    );
+  }
+  if (attachment.kind === "quote") {
+    return (
+      <QuoteAttachmentCard
+        key={`quote:${attachment.quote.id}`}
+        quote={attachment.quote}
+        index={index}
+        onRemove={onRemove}
       />
     );
   }

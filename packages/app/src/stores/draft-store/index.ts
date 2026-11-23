@@ -1,8 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { AttachmentMetadata, WorkspaceFileComposerAttachment } from "@/attachments/types";
+import type {
+  AttachmentMetadata,
+  ComposerQuote,
+  WorkspaceFileComposerAttachment,
+} from "@/attachments/types";
 import { appendWorkspaceFileAttachment } from "@/attachments/workspace-file";
+import { appendComposerQuote } from "@/quotes/composer-quotes";
 import {
   garbageCollectAttachments,
   persistAttachmentFromDataUrl,
@@ -71,6 +76,7 @@ interface DraftStoreActions {
   /** Plugin metadata the draft will create its agent with; see `composer/draft/metadata`. */
   patchDraftMetadata: (input: { draftKey: string; patch: Record<string, JsonValue> }) => void;
   clearDraftMetadata: (input: { draftKey: string }) => void;
+  attachQuote: (input: { draftKey: string; quote: ComposerQuote }) => Promise<void>;
   attachWorkspaceFile: (input: {
     draftKey: string;
     attachment: WorkspaceFileComposerAttachment;
@@ -467,6 +473,31 @@ export const useDraftStore = create<DraftStore>()(
           if (!(draftKey in state.metadataByDraftKey)) return state;
           const { [draftKey]: _removed, ...others } = state.metadataByDraftKey;
           return { metadataByDraftKey: others };
+        });
+      },
+
+      attachQuote: async ({ draftKey, quote }) => {
+        await get().hydrateDraftInput({ draftKey });
+        set((state) => {
+          const existing = state.drafts[draftKey];
+          const draft = toDraftInputIfReady(existing) ?? { text: "", attachments: [] };
+          return {
+            drafts: {
+              ...state.drafts,
+              [draftKey]: createDraftRecord({
+                draft: {
+                  ...draft,
+                  attachments: appendComposerQuote(draft.attachments, quote),
+                },
+                lifecycle: "active",
+                previousVersion: existing?.version,
+              }),
+            },
+            attachmentFocusRequestByDraftKey: {
+              ...state.attachmentFocusRequestByDraftKey,
+              [draftKey]: (state.attachmentFocusRequestByDraftKey[draftKey] ?? 0) + 1,
+            },
+          };
         });
       },
 

@@ -30,6 +30,7 @@ import {
 import { MarkdownStreamingContext } from "./streaming-context";
 import { useMarkdownSource, type MarkdownImageContext } from "./images";
 
+import { useNativeQuoteMenuItems } from "@/quotes/native-selection-items";
 import { MermaidFence, splitMermaidFences } from "./fence/mermaid";
 
 export type { MarkdownDestinations };
@@ -82,6 +83,8 @@ export interface MarkdownRendererProps extends MarkdownImageContext {
   softBreaks?: MarkdownSoftBreaks;
   /** Fork: parse `==text==` as a highlight. Chat find sets it for the message it marked. */
   highlightMarks?: boolean;
+  /** The assistant message this text belongs to. Native selection menus offer Quote for it. */
+  quoteMessageId?: string;
 }
 
 /** All Markdown surfaces share the same engine and source adaptation. */
@@ -191,6 +194,7 @@ const MarkdownPart = memo(function MarkdownPart({
   highlightMarks = false,
   commandHints = null,
   imageOccurrence,
+  quoteMessageId,
   ...imageContext
 }: MarkdownPartProps & { commandHints?: CommandHints | null }) {
   const httpsOnly = destinations === "https";
@@ -213,6 +217,7 @@ const MarkdownPart = memo(function MarkdownPart({
     },
     imageOccurrence,
   );
+  const contextMenuItems = useNativeQuoteMenuItems(quoteMessageId);
   const [image, setImage] = useState<ImageLightboxSource | null>(null);
   const openWorkspaceLink = useWorkspaceLinkOpener();
   // What a link is, for pressing it and for its menu alike.
@@ -291,6 +296,7 @@ const MarkdownPart = memo(function MarkdownPart({
                 enableTaskListItemToggle={false}
                 enableLinkPreview={false}
                 enableBlockContextMenu={false}
+                contextMenuItems={contextMenuItems}
                 // JS reveal owns pacing; native fade animation is a separate experiment.
                 streamingAnimation={false}
                 onLinkPress={pressLink}

@@ -38,6 +38,11 @@ export type MarkdownSoftBreaks = "break" | "join";
 const ThemedMarkdown = withUnistyles(EnrichedMarkdownText);
 const MD4C_FLAGS = { latexMath: false, hardSoftBreaks: true, admonitions: true };
 const JOINED_SOFT_BREAKS_MD4C_FLAGS = { ...MD4C_FLAGS, hardSoftBreaks: false };
+const MD4C_FLAGS_WITH_HIGHLIGHT = { ...MD4C_FLAGS, highlight: true };
+const JOINED_SOFT_BREAKS_MD4C_FLAGS_WITH_HIGHLIGHT = {
+  ...JOINED_SOFT_BREAKS_MD4C_FLAGS,
+  highlight: true,
+};
 
 // Reading the breakpoint here makes Unistyles restyle the text when the layout crosses it.
 const markdownStyle =
@@ -75,6 +80,8 @@ export interface MarkdownRendererProps extends MarkdownImageContext {
   forgeShorthand?: boolean;
   /** Whether single newlines inside a paragraph break the line (`"break"`, default) or join into one line (`"join"`). */
   softBreaks?: MarkdownSoftBreaks;
+  /** Fork: parse `==text==` as a highlight. Chat find sets it for the message it marked. */
+  highlightMarks?: boolean;
 }
 
 /** All Markdown surfaces share the same engine and source adaptation. */
@@ -181,6 +188,7 @@ const MarkdownPart = memo(function MarkdownPart({
   destinations = "host",
   forgeShorthand = true,
   softBreaks = "break",
+  highlightMarks = false,
   commandHints = null,
   imageOccurrence,
   ...imageContext
@@ -270,7 +278,15 @@ const MarkdownPart = memo(function MarkdownPart({
                 uniProps={pickMarkdownStyle(compact, muted)}
                 flavor="github"
                 selectable={selectable}
-                md4cFlags={softBreaks === "join" ? JOINED_SOFT_BREAKS_MD4C_FLAGS : MD4C_FLAGS}
+                md4cFlags={
+                  softBreaks === "join"
+                    ? highlightMarks
+                      ? JOINED_SOFT_BREAKS_MD4C_FLAGS_WITH_HIGHLIGHT
+                      : JOINED_SOFT_BREAKS_MD4C_FLAGS
+                    : highlightMarks
+                      ? MD4C_FLAGS_WITH_HIGHLIGHT
+                      : MD4C_FLAGS
+                }
                 linkRecognition={linkRecognition}
                 enableTaskListItemToggle={false}
                 enableLinkPreview={false}

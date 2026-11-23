@@ -1,4 +1,5 @@
 import type { ComponentType, ReactElement, ReactNode, RefObject } from "react";
+import type { MessageScrollPoint } from "./native-scroll-point";
 import type { StyleProp, ViewStyle } from "react-native";
 import { getAssistantReply, type StreamItem } from "@/types/stream";
 import type { ReadingRowReplacements } from "./reading-anchor";
@@ -65,6 +66,8 @@ export interface StreamViewportHandle {
    */
   holdRow: (rowId: string, apply: () => void, triggerEdge: DisclosureTriggerEdge) => void;
   scrollToMessage?: (messageId: string, occurrence?: ScrollToMessageOccurrence) => void;
+  /** Fork: the native list's scroll for chat find, which has no rendered text to measure. */
+  scrollToMessagePoint?: (messageId: string, point: MessageScrollPoint) => void;
 }
 
 export interface StreamSegmentRenderers {

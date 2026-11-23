@@ -61,6 +61,7 @@ import {
 import { useHistoryStartPagination } from "./use-history-start-pagination";
 import { nativeHistoryStartGeometry } from "./native-history-start-geometry";
 import { useStreamTopOverlayInset } from "./top-overlay";
+import { useNativeScrollToMessagePoint } from "./use-native-scroll-to-message-point";
 import {
   createHistoryStartSettleScheduler,
   type HistoryStartSettleScheduler,
@@ -133,6 +134,23 @@ function InitialDrawDistanceExpansion({ schedule }: { schedule: () => () => void
     if (!isSidebarActive) return schedule();
   }, [schedule, isSidebarActive]);
   return null;
+}
+
+/** Reports a history row's height, which a scroll to a point inside the row needs. */
+function MeasuredRow({
+  rowId,
+  onHeight,
+  children,
+}: {
+  rowId: string;
+  onHeight(rowId: string, height: number): void;
+  children: ReactNode;
+}) {
+  const onLayout = useCallback(
+    (event: LayoutChangeEvent) => onHeight(rowId, event.nativeEvent.layout.height),
+    [onHeight, rowId],
+  );
+  return <View onLayout={onLayout}>{children}</View>;
 }
 
 function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrategy }) {
@@ -334,6 +352,17 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     },
     scrollToBottom,
   });
+  // Fork: chat find scrolls to a match on phones (docs/fork-decisions.md#find-in-chat-mobile).
+  const messagePointScroll = useNativeScrollToMessagePoint({
+    listRef,
+    getRows: () => rows,
+    getMetrics: () => streamViewportMetricsRef.current,
+    onBeforeScroll: () => {
+      bottomAnchorController.detachByUser();
+    },
+    scrollToNewest: () => scrollToBottom({ animated: false }),
+  });
+  const { scrollToMessagePoint, setRowHeight } = messagePointScroll;
 
   const [rowLayoutSyncRegistry] = useState<RowLayoutSyncRegistry>(() => new Map());
   const isAtEnd = useStableEvent(
@@ -486,6 +515,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         bottomAnchorController.prepareForStickyViewportChange();
       },
       holdRow,
+      scrollToMessagePoint,
     };
     viewportRef.current = handle;
     return () => {
@@ -493,7 +523,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         viewportRef.current = null;
       }
     };
-  }, [agentId, bottomAnchorController, holdRow, viewportRef]);
+  }, [agentId, bottomAnchorController, holdRow, scrollToMessagePoint, viewportRef]);
 
   // The scroll-to-bottom button shows whenever following would not resume on its own. A detached
   // list resumes only from the end, so the button shows anywhere short of it. While following, the
@@ -587,6 +617,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   const handleScrollBeginDrag = useStableEvent((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     finishInitialFill();
     clearPendingUserScrollEnd();
+    messagePointScroll.cancel();
     isUserScrollActiveRef.current = true;
     scrollKeyboardDismiss.onScrollBeginDrag(event);
     // The gesture takes the viewport from a disclosure hold. Size changes from a streaming row can
@@ -723,9 +754,11 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   const renderItem = useStableEvent(
     ({ item, index }: LegendListRenderItemProps<StreamItem>): ReactElement => (
       <RowLayoutSync rowId={item.id} registry={rowLayoutSyncRegistry}>
-        {liveRowIds.has(item.id)
-          ? renderLiveHeadRow(item, index - historyRows.length, segments.liveHead)
-          : renderHistoryMountedRow(item, index, historyItems)}
+        <MeasuredRow rowId={item.id} onHeight={setRowHeight}>
+          {liveRowIds.has(item.id)
+            ? renderLiveHeadRow(item, index - historyRows.length, segments.liveHead)
+            : renderHistoryMountedRow(item, index, historyItems)}
+        </MeasuredRow>
       </RowLayoutSync>
     ),
   );

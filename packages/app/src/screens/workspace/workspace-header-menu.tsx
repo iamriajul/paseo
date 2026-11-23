@@ -11,6 +11,7 @@ import ImportIcon from "lucide-react-native/icons/import";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import Settings from "lucide-react-native/icons/settings";
 import Server from "lucide-react-native/icons/server";
+import Search from "lucide-react-native/icons/search";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { TerminalProfile } from "@getpaseo/protocol/messages";
 import {
@@ -45,6 +46,7 @@ import {
 } from "@/screens/workspace/scripts";
 import { usePluginWorkspaceMenu } from "@/plugins";
 import { useAgentChatDisplayMenuPage } from "@/chat-display/menu-page";
+import { requestChatFind } from "@/agent-stream/chat-find/open-request";
 
 const ThemedEllipsis = withUnistyles(Ellipsis);
 const ThemedArchive = withUnistyles(Archive);
@@ -54,6 +56,7 @@ const ThemedServer = withUnistyles(Server);
 const ThemedImport = withUnistyles(ImportIcon);
 const ThemedRotateCcw = withUnistyles(RotateCcw);
 const ThemedSettings = withUnistyles(Settings);
+const ThemedSearch = withUnistyles(Search);
 
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
@@ -64,6 +67,7 @@ const MENU_COPY_ICON = <ThemedCopy size={16} uniProps={mutedColorMapping} />;
 const MENU_REOPEN_CLOSED_ICON = <ThemedRotateCcw size={16} uniProps={mutedColorMapping} />;
 const MENU_ARCHIVE_ICON = <ThemedArchive size={16} uniProps={mutedColorMapping} />;
 const MENU_SETTINGS_ICON = <ThemedSettings size={16} uniProps={mutedColorMapping} />;
+const MENU_FIND_ICON = <ThemedSearch size={16} uniProps={mutedColorMapping} />;
 function WorkspaceHeaderMenuTriggerIcon() {
   return (
     <ThemedEllipsis
@@ -341,6 +345,10 @@ export function WorkspaceHeaderMenuMobile({
     [reopenShortcutKeys],
   );
   const chatDisplayMenu = useAgentChatDisplayMenuPage(normalizedServerId, chatDisplayAgentId);
+  // Fork: a phone has no Cmd/Ctrl+F, so the menu opens the chat's find bar.
+  const handleFindInChat = useCallback(() => {
+    if (chatDisplayAgentId !== null) requestChatFind(normalizedServerId, chatDisplayAgentId);
+  }, [chatDisplayAgentId, normalizedServerId]);
   const pages = useMemo(
     () => [...scriptsMenu.pages, ...pluginMenu.pages, ...archivedAgents.pages, ...chatDisplayMenu.pages],
     [scriptsMenu.pages, pluginMenu.pages, archivedAgents.pages, chatDisplayMenu.pages],
@@ -438,6 +446,15 @@ export function WorkspaceHeaderMenuMobile({
           archivedAgentsTrigger={archivedAgents.trigger}
         />
         {chatDisplayMenu.trigger ? <DropdownMenuSeparator /> : null}
+        {chatDisplayAgentId !== null ? (
+          <DropdownMenuItem
+            testID="workspace-header-find-in-chat"
+            leading={MENU_FIND_ICON}
+            onSelect={handleFindInChat}
+          >
+            {t("paneFind.findInChat")}
+          </DropdownMenuItem>
+        ) : null}
         {chatDisplayMenu.trigger}
         <DropdownMenuSeparator />
         <DropdownMenuItem

@@ -46,6 +46,11 @@ export type MarkdownSoftBreaks = "break" | "join";
 const ThemedMarkdown = withUnistyles(EnrichedMarkdownText);
 const MD4C_FLAGS = { latexMath: true, hardSoftBreaks: true, admonitions: true };
 const JOINED_SOFT_BREAKS_MD4C_FLAGS = { ...MD4C_FLAGS, hardSoftBreaks: false };
+const MD4C_FLAGS_WITH_HIGHLIGHT = { ...MD4C_FLAGS, highlight: true };
+const JOINED_SOFT_BREAKS_MD4C_FLAGS_WITH_HIGHLIGHT = {
+  ...JOINED_SOFT_BREAKS_MD4C_FLAGS,
+  highlight: true,
+};
 
 const markdownStyle =
   ({ compact, muted, blockGap }: { compact: boolean; muted: boolean; blockGap: number }) =>
@@ -122,6 +127,8 @@ export interface MarkdownRendererProps extends MarkdownImageContext {
   softBreaks?: MarkdownSoftBreaks;
   /** Stable occurrence identity for workspace image acquisitions across virtualization remounts. */
   occurrenceKey?: string;
+  /** Fork: parse `==text==` as a highlight. Chat find sets it for the message it marked. */
+  highlightMarks?: boolean;
 }
 
 /** All Markdown surfaces share the same engine and source adaptation. */
@@ -241,6 +248,7 @@ const MarkdownPart = memo(function MarkdownPart({
   destinations = "host",
   forgeShorthand = true,
   softBreaks = "break",
+  highlightMarks = false,
   commandHints = null,
   occurrenceKey: _occurrenceKey,
   imageOccurrence,
@@ -342,7 +350,15 @@ const MarkdownPart = memo(function MarkdownPart({
                 uniProps={pickMarkdownStyle({ compact, muted, isCompactLayout })}
                 flavor="github"
                 selectable={selectable}
-                md4cFlags={softBreaks === "join" ? JOINED_SOFT_BREAKS_MD4C_FLAGS : MD4C_FLAGS}
+                md4cFlags={
+                  softBreaks === "join"
+                    ? highlightMarks
+                      ? JOINED_SOFT_BREAKS_MD4C_FLAGS_WITH_HIGHLIGHT
+                      : JOINED_SOFT_BREAKS_MD4C_FLAGS
+                    : highlightMarks
+                      ? MD4C_FLAGS_WITH_HIGHLIGHT
+                      : MD4C_FLAGS
+                }
                 linkRecognition={linkRecognition}
                 enableTaskListItemToggle={false}
                 enableLinkPreview={false}

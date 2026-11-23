@@ -39,7 +39,6 @@ const REQUIRED_ASSET_PATTERNS = [
   /Paseo-Setup-.*\.exe$/,
 ];
 
-const GITHUB_RELEASES_URL = "https://api.github.com/repos/getpaseo/paseo/releases?per_page=20";
 const RELEASE_CACHE_KEY = "github-release:v5";
 const RELEASE_CACHE_MAX_STALE_MS = 60 * 60 * 1000;
 const ANDROID_RELEASE_CACHE_KEY = "github-android-release:v1";
@@ -73,8 +72,8 @@ function versionFromTag(tag: string): string {
   return tag.replace(/^v/, "");
 }
 
-async function fetchGitHubReleases(): Promise<GitHubRelease[]> {
-  const response = await fetch(GITHUB_RELEASES_URL, {
+async function fetchGitHubReleases(apiBase: string): Promise<GitHubRelease[]> {
+  const response = await fetch(`${apiBase}/repos/getpaseo/paseo/releases?per_page=20`, {
     headers: {
       Accept: "application/vnd.github+json",
       "User-Agent": "paseo-website",
@@ -123,8 +122,8 @@ async function fetchNightlyRecordOrNull(version: string): Promise<NightlyRelease
   }
 }
 
-async function fetchReleaseChannels(): Promise<ReleaseChannels> {
-  const releases = await fetchGitHubReleases();
+async function fetchReleaseChannels(apiBase: string): Promise<ReleaseChannels> {
+  const releases = await fetchGitHubReleases(apiBase);
   const stable = selectStableRelease(releases);
   const baseNightly = selectNightlyRelease(releases);
   if (!baseNightly) {
@@ -155,8 +154,8 @@ export function getLatestAndroidVersionFromReleases(releases: GitHubRelease[]): 
   return versionFromTag(release.tag_name);
 }
 
-async function fetchLatestAndroidVersion(): Promise<string> {
-  return getLatestAndroidVersionFromReleases(await fetchGitHubReleases());
+async function fetchLatestAndroidVersion(apiBase: string): Promise<string> {
+  return getLatestAndroidVersionFromReleases(await fetchGitHubReleases(apiBase));
 }
 
 function isAndroidVersion(value: unknown): value is string {
@@ -195,21 +194,27 @@ function isReleaseChannels(value: unknown): value is ReleaseChannels {
   );
 }
 
-export async function getReleaseChannels(context: WebsiteCacheContext): Promise<ReleaseChannels> {
+export async function getReleaseChannels(
+  context: WebsiteCacheContext,
+  apiBase: string,
+): Promise<ReleaseChannels> {
   return getBlockingColdCache({
     context,
     key: RELEASE_CACHE_KEY,
     isValue: isReleaseChannels,
-    fetchFresh: fetchReleaseChannels,
+    fetchFresh: () => fetchReleaseChannels(apiBase),
     maxStaleMs: RELEASE_CACHE_MAX_STALE_MS,
   });
 }
 
-export async function getLatestAndroidVersion(context: WebsiteCacheContext): Promise<string> {
+export async function getLatestAndroidVersion(
+  context: WebsiteCacheContext,
+  apiBase: string,
+): Promise<string> {
   return getBlockingColdCache({
     context,
     key: ANDROID_RELEASE_CACHE_KEY,
     isValue: isAndroidVersion,
-    fetchFresh: fetchLatestAndroidVersion,
+    fetchFresh: () => fetchLatestAndroidVersion(apiBase),
   });
 }

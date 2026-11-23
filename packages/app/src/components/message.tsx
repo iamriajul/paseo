@@ -644,7 +644,7 @@ interface AssistantTurnFooterProps {
   onFork?: (target: AssistantForkTarget) => Promise<void> | void;
   /** What the provider reported about the turn. Without any, the footer has no stats button. */
   metrics?: AgentMetric[];
-  /** Offer experimental Claude native fork in the fork menu. */
+  /** Offer the experimental native fork (Claude, Codex) in the fork menu. */
   showNativeForkOption?: boolean;
   readAloud?: {
     text: string;

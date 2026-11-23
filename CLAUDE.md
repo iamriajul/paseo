@@ -77,6 +77,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [public-docs/hub/security.md](public-docs/hub/security.md)           | Public Hub guide — trust boundaries, untrusted triggers, provider controls, and output authority                                |
 | [docs/file-preview.md](docs/file-preview.md)                         | File tab panels per platform, the tab's toolbar, how bytes reach panels, media streaming, log tails, text encodings            |
 | [docs/cliproxyapi.md](docs/cliproxyapi.md)                           | First-party CLIProxyAPI routing and the Claude launch contract                                                                 |
+| [docs/quotes-and-side-questions.md](docs/quotes-and-side-questions.md) | Quoting messages into the composer; read-only side questions forked from a chat, their cache rules and enforcement (design)    |
 | [docs/server-browser.md](docs/server-browser.md)                     | Daemon-run headless Chromium: the experimental switch, routing, screencast flow control, limits, cost                          |
 | [docs/fork-release.md](docs/fork-release.md)                         | Fork-friendly desktop, Docker, npm global-install; official sync rebases onto release tags                                     |
 | [docs/fork-decisions.md](docs/fork-decisions.md)                     | Every behaviour this fork changes inside official files, and the command that proves each one                                  |

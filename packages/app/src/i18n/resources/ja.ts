@@ -2591,15 +2591,6 @@ export const ja: TranslationResources = {
       holdDesktopFallback: "Spaceを長押しして話す",
     },
   },
-  readAloud: {
-    play: "読み上げる",
-    playRewritten: "話し言葉に整えて読み上げる",
-    stop: "読み上げを停止",
-    rewriting: "話し言葉に整えています…",
-    errors: {
-      failed: "読み上げできませんでした",
-    },
-  },
   rewind: {
     tooltip: "このメッセージに巻き戻す",
     warning: "この操作は元に戻せません",
@@ -3190,6 +3181,7 @@ export const ja: TranslationResources = {
       providers: {
         local: "ローカル",
         openai: "OpenAI",
+        cliproxyapi: "CLIProxyAPI",
       },
       voice: "ボイス",
       save: "保存",
@@ -3224,6 +3216,13 @@ export const ja: TranslationResources = {
         missingKey: "API キーがありません",
         baseUrl: "ベース URL",
         baseUrlHint: "OpenAI 互換サーバー用です。OpenAI を使う場合は空欄のままにします。",
+      },
+      cliproxyapi: {
+        modelHint:
+          "設定済みの CLIProxyAPI ゲートウェイ（/v1/audio/transcriptions）を使用します。空にすると chatgpt-transcribe を使用します。",
+        notConfigured: "ゲートウェイ未設定",
+        notConfiguredHint:
+          "CLIProxyAPI で文字起こしするには、ホストの config.json に agents.cliproxyapi（または環境変数 PASEO_CLIPROXYAPI_*）を設定してください。",
       },
       models: {
         loading: "モデルを読み込み中...",

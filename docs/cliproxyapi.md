@@ -155,6 +155,10 @@ The shim registers the provider with an empty `models` map. The agent path popul
 
 Resolving routing writes the shims to disk, so it can fail — an unwritable `$PASEO_HOME`, a full disk. Terminal creation catches that and opens the terminal without routing, logging a warning. A terminal that loses its gateway is recoverable; a terminal that will not open is not.
 
+## Speech-to-text (dictation)
+
+Voice typing (`features.dictation.stt`) and Voice mode listening (`features.voiceMode.stt`) can use `provider: "cliproxyapi"` in Settings → Voice or `config.json` (or `PASEO_DICTATION_STT_PROVIDER=cliproxyapi`). Paseo sends recordings to `${baseUrl}/v1/audio/transcriptions` using the configured `agents.cliproxyapi` gateway credentials and defaults the model to `chatgpt-transcribe` (override with `model` or `PASEO_CLIPROXYAPI_STT_MODEL` for any OpenAI-compatible transcription model CLIProxyAPI serves).
+
 ## Out of scope
 
 - Pi: verified env-deaf. `OPENAI_BASE_URL`/`ANTHROPIC_BASE_URL` are ignored at inference (bogus endpoints still reach vendor APIs), the model list is a static bundled catalog, and custom endpoints require `models.json` in the agent dir — a config file. No `--config` overlay flag and no project-level `models.json` exist.

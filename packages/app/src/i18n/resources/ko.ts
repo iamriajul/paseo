@@ -2579,15 +2579,6 @@ export const ko: TranslationResources = {
       holdDesktopFallback: "스페이스를 길게 눌러 말하세요",
     },
   },
-  readAloud: {
-    play: "소리 내어 읽기",
-    playRewritten: "말하기용으로 다듬어 읽기",
-    stop: "소리 내어 읽기 중지",
-    rewriting: "말하기용으로 다듬는 중…",
-    errors: {
-      failed: "소리 내어 읽지 못했습니다",
-    },
-  },
   rewind: {
     tooltip: "이 메시지로 되감기",
     warning: "이 작업은 되돌릴 수 없습니다",
@@ -3175,6 +3166,7 @@ export const ko: TranslationResources = {
       providers: {
         local: "로컬",
         openai: "OpenAI",
+        cliproxyapi: "CLIProxyAPI",
       },
       voice: "목소리",
       save: "저장",
@@ -3209,6 +3201,13 @@ export const ko: TranslationResources = {
         missingKey: "API 키 없음",
         baseUrl: "기본 URL",
         baseUrlHint: "OpenAI 호환 서버용입니다. OpenAI를 사용하려면 비워 두세요.",
+      },
+      cliproxyapi: {
+        modelHint:
+          "설정된 CLIProxyAPI 게이트웨이(/v1/audio/transcriptions)를 사용합니다. 비워 두면 chatgpt-transcribe를 사용합니다.",
+        notConfigured: "게이트웨이 미설정",
+        notConfiguredHint:
+          "CLIProxyAPI로 음성 입력을 변환하려면 호스트의 config.json에 agents.cliproxyapi(또는 PASEO_CLIPROXYAPI_* 환경 변수)를 설정하세요.",
       },
       models: {
         loading: "모델을 불러오는 중...",

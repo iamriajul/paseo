@@ -2607,15 +2607,6 @@ export const ru: TranslationResources = {
       holdDesktopFallback: "Удерживайте пробел чтобы говорить",
     },
   },
-  readAloud: {
-    play: "Прочитать вслух",
-    playRewritten: "Прочитать вслух, перефразировано для речи",
-    stop: "Остановить чтение вслух",
-    rewriting: "Перефразирую для речи…",
-    errors: {
-      failed: "Не удалось прочитать вслух",
-    },
-  },
   rewind: {
     tooltip: "Вернуться к этому сообщению",
     warning: "Это действие нельзя отменить.",
@@ -3213,6 +3204,7 @@ export const ru: TranslationResources = {
       providers: {
         local: "Локально",
         openai: "OpenAI",
+        cliproxyapi: "CLIProxyAPI",
       },
       voice: "Голос",
       save: "Сохранить",
@@ -3248,6 +3240,13 @@ export const ru: TranslationResources = {
         baseUrl: "Базовый URL",
         baseUrlHint:
           "Для серверов, совместимых с OpenAI. Оставьте пустым, чтобы использовать OpenAI.",
+      },
+      cliproxyapi: {
+        modelHint:
+          "Использует настроенный шлюз CLIProxyAPI (/v1/audio/transcriptions). Оставьте пустым для chatgpt-transcribe.",
+        notConfigured: "Шлюз не настроен",
+        notConfiguredHint:
+          "Настройте agents.cliproxyapi в config.json хоста (или переменные PASEO_CLIPROXYAPI_*), чтобы использовать транскрибацию через CLIProxyAPI.",
       },
       models: {
         loading: "Загрузка моделей...",

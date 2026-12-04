@@ -2568,15 +2568,6 @@ export const ar: TranslationResources = {
       holdDesktopFallback: "اضغط باستمرار مسافة للتحدث",
     },
   },
-  readAloud: {
-    play: "قراءة بصوت عالٍ",
-    playRewritten: "قراءة بصوت عالٍ بعد إعادة الصياغة للنطق",
-    stop: "إيقاف القراءة بصوت عالٍ",
-    rewriting: "جارٍ إعادة الصياغة للنطق…",
-    errors: {
-      failed: "تعذّرت القراءة بصوت عالٍ",
-    },
-  },
   rewind: {
     tooltip: "الترجيع إلى هذه الرسالة",
     warning: "لا يمكن التراجع عن هذا الإجراء",
@@ -3208,6 +3199,7 @@ export const ar: TranslationResources = {
       providers: {
         local: "محلي",
         openai: "OpenAI",
+        cliproxyapi: "CLIProxyAPI",
       },
       voice: "الصوت",
       save: "حفظ",
@@ -3242,6 +3234,13 @@ export const ar: TranslationResources = {
         missingKey: "مفتاح API مفقود",
         baseUrl: "عنوان URL الأساسي",
         baseUrlHint: "للخوادم المتوافقة مع OpenAI. اتركه فارغًا لاستخدام OpenAI.",
+      },
+      cliproxyapi: {
+        modelHint:
+          "يستخدم بوابة CLIProxyAPI المُعدّة (/v1/audio/transcriptions). اتركه فارغًا لاستخدام chatgpt-transcribe.",
+        notConfigured: "البوابة غير مُعدّة",
+        notConfiguredHint:
+          "قم بإعداد agents.cliproxyapi في config.json للمضيف (أو متغيرات البيئة PASEO_CLIPROXYAPI_*) للنسخ عبر CLIProxyAPI.",
       },
       models: {
         loading: "جارٍ تحميل النماذج...",

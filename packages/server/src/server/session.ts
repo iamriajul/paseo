@@ -208,7 +208,6 @@ import {
   isMetadataCustomEndpointReady,
   listMetadataOpenAIModels,
 } from "./agent/metadata-openai-client.js";
-import { rewriteWithCustomEndpoint } from "./session/voice/voice-read-aloud-rewrite.js";
 import { lookupModelsDevModel } from "./models-dev/catalog.js";
 import { polishWithCustomEndpoint } from "./session/voice/voice-dictation-polish.js";
 import {
@@ -2253,73 +2252,6 @@ export class Session {
     });
   }
 
-  private async handleVoiceReadAloudRewriteRequest(
-    msg: Extract<SessionInboundMessage, { type: "voice.read_aloud.rewrite.request" }>,
-  ): Promise<void> {
-    const endpoint = this.daemonConfigStore.get().metadataGeneration.customEndpoint;
-    if (!isMetadataCustomEndpointReady(endpoint)) {
-      this.emit({
-        type: "voice.read_aloud.rewrite.response",
-        payload: {
-          requestId: msg.requestId,
-          rewrittenText: null,
-          error: {
-            code: "endpoint_not_configured",
-            message: "Custom metadata endpoint is not configured",
-          },
-        },
-      });
-      return;
-    }
-    if (!msg.text.trim()) {
-      this.emit({
-        type: "voice.read_aloud.rewrite.response",
-        payload: {
-          requestId: msg.requestId,
-          rewrittenText: null,
-          error: { code: "empty_text", message: "Text must not be empty" },
-        },
-      });
-      return;
-    }
-    try {
-      const result = await rewriteWithCustomEndpoint({ text: msg.text, endpoint });
-      if ("error" in result) {
-        this.emit({
-          type: "voice.read_aloud.rewrite.response",
-          payload: {
-            requestId: msg.requestId,
-            rewrittenText: null,
-            error: {
-              code:
-                result.error.code === "endpoint_not_configured"
-                  ? "endpoint_not_configured"
-                  : "rewrite_failed",
-              message: result.error.message,
-            },
-          },
-        });
-        return;
-      }
-      this.emit({
-        type: "voice.read_aloud.rewrite.response",
-        payload: { requestId: msg.requestId, rewrittenText: result.rewrittenText, error: null },
-      });
-    } catch (error) {
-      this.emit({
-        type: "voice.read_aloud.rewrite.response",
-        payload: {
-          requestId: msg.requestId,
-          rewrittenText: null,
-          error: {
-            code: "rewrite_failed",
-            message: error instanceof Error ? error.message : String(error),
-          },
-        },
-      });
-    }
-  }
-
   private async handleVoiceDictationPolishRequest(
     msg: Extract<SessionInboundMessage, { type: "voice.dictation.polish.request" }>,
   ): Promise<void> {
@@ -4189,8 +4121,6 @@ export class Session {
     switch (msg.type) {
       case "metadataGeneration.customEndpoint.listModels.request":
         return this.handleMetadataCustomEndpointListModelsRequest(msg);
-      case "voice.read_aloud.rewrite.request":
-        return this.handleVoiceReadAloudRewriteRequest(msg);
       case "voice.dictation.polish.request":
         return this.handleVoiceDictationPolishRequest(msg);
       case "models.dev.lookup_model.request":

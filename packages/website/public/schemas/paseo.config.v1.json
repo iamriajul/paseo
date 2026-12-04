@@ -157,6 +157,24 @@
         "autoArchiveAfterMerge": {
           "type": "boolean"
         },
+        "autoResumeOnRateLimit": {
+          "type": "boolean"
+        },
+        "cacheWarmSubagents": {
+          "type": "boolean"
+        },
+        "cacheAutoCompact": {
+          "type": "boolean"
+        },
+        "cacheExpiryStop": {
+          "type": "string"
+        },
+        "childReportExpiredCache": {
+          "type": "string"
+        },
+        "cacheWarmMode": {
+          "type": "string"
+        },
         "enableTerminalAgentHooks": {
           "type": "boolean"
         },
@@ -298,6 +316,15 @@
               "description": "Deprecated and ignored. Removed in favor of tunnel providers.",
               "type": "string",
               "format": "uri"
+            }
+          },
+          "additionalProperties": false
+        },
+        "browserPreview": {
+          "type": "object",
+          "properties": {
+            "urlTemplate": {
+              "type": "string"
             }
           },
           "additionalProperties": false
@@ -482,6 +509,50 @@
                     "isDefault": {
                       "type": "boolean"
                     },
+                    "contextWindowMaxTokens": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxOutputTokens": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "autoCompactThresholdPercent": {
+                      "type": "integer",
+                      "minimum": 50,
+                      "maximum": 99
+                    },
+                    "modelsDevProviderId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "modelsDevMatchedId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "inputModalities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "outputModalities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "capabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
                     "thinkingOptions": {
                       "type": "array",
                       "items": {
@@ -525,6 +596,50 @@
                     },
                     "isDefault": {
                       "type": "boolean"
+                    },
+                    "contextWindowMaxTokens": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxOutputTokens": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "autoCompactThresholdPercent": {
+                      "type": "integer",
+                      "minimum": 50,
+                      "maximum": 99
+                    },
+                    "modelsDevProviderId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "modelsDevMatchedId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "inputModalities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "outputModalities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "capabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
                     },
                     "thinkingOptions": {
                       "type": "array",
@@ -595,6 +710,21 @@
         "resumePrompt": {
           "type": "string"
         },
+        "cliproxyapi": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "baseUrl": {
+              "type": "string"
+            },
+            "apiKey": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
         "catalogRefreshTimeoutMs": {
           "type": "integer",
           "exclusiveMinimum": 0,
@@ -627,6 +757,24 @@
             },
             "instructions": {
               "type": "string"
+            },
+            "customEndpoint": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "baseUrl": {
+                  "type": "string"
+                },
+                "apiKey": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

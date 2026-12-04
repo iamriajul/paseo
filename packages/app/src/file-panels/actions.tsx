@@ -66,7 +66,9 @@ export function FileTabActionButtons() {
       ) : null}
       {download ? (
         <ToolbarButton
-          label={isNative ? t("panels.file.actions.share") : t("panels.file.actions.download")}
+          label={
+            isNative ? t("panels.file.actions.shareFile") : t("panels.file.actions.downloadFile")
+          }
           onPress={download}
           testID="file-download"
         >

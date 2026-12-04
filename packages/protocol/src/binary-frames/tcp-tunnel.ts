@@ -1,4 +1,4 @@
-import { asUint8Array } from "./terminal.js";
+import { asUint8Array } from "./terminal-wire.js";
 
 // Opcodes 0x60-0x6f are reserved for TCP tunnel frames (plugins own 0x20-0x2f, diff owns 0x40-0x4f).
 export const TcpTunnelOpcode = {

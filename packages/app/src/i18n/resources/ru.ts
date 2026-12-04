@@ -2802,6 +2802,8 @@ export const ru: TranslationResources = {
         showChanges: "Показать изменения",
         download: "Скачать",
         share: "Поделиться",
+        downloadFile: "Скачать файл",
+        shareFile: "Поделиться файлом",
       },
       documentUnsupported: "Файлы {{type}} нельзя показать на этом устройстве",
       failedToLoad: "Не удалось загрузить файл",

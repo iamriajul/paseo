@@ -2733,6 +2733,8 @@ export const zhCN: TranslationResources = {
         showChanges: "显示更改",
         download: "下载",
         share: "分享",
+        downloadFile: "下载文件",
+        shareFile: "分享文件",
       },
       documentUnsupported: "无法在此设备上显示 {{type}} 文件",
       failedToLoad: "加载文件失败",

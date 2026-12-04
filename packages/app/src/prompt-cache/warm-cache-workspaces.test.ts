@@ -35,7 +35,7 @@ function agent(input: {
     status: "idle",
     labels: {},
     pendingPermissions: [],
-    features: [{ type: "select", id: "prompt_cache_ttl", value: input.ttl ?? "5m" }],
+    options: { prompt_cache_ttl: input.ttl ?? "5m" },
     promptCache: { lastRequest: sample, turnFirstRequest: sample },
     ...input.overrides,
   } as unknown as Agent;

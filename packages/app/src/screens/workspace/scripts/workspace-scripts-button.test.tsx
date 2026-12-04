@@ -1078,8 +1078,6 @@ describe("WorkspaceScriptsButton", () => {
       scriptName: "web",
       type: "service" as const,
       preview: true,
-      localProxyUrl: "http://web--repo.localhost:6767",
-      proxyUrl: "http://web--repo.localhost:6767",
     };
     current = renderScripts([script(stopped), script({ scriptName: "lint" })]);
 
@@ -1103,6 +1101,6 @@ describe("WorkspaceScriptsButton", () => {
     ]);
     await act(async () => {});
 
-    expect(openExternalUrl).toHaveBeenCalledWith("http://web--repo.localhost:6767");
+    expect(openExternalUrl).toHaveBeenCalledWith("http://localhost:4100");
   });
 });

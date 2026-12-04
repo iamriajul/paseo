@@ -2800,6 +2800,8 @@ export const ptBR: TranslationResources = {
         showChanges: "Mostrar alterações",
         download: "Baixar",
         share: "Compartilhar",
+        downloadFile: "Baixar arquivo",
+        shareFile: "Compartilhar arquivo",
       },
       documentUnsupported: "Arquivos {{type}} não podem ser exibidos neste dispositivo",
       failedToLoad: "Falha ao carregar arquivo",

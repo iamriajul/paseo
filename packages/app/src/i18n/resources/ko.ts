@@ -2770,6 +2770,8 @@ export const ko: TranslationResources = {
         showChanges: "변경 사항 보기",
         download: "다운로드",
         share: "공유",
+        downloadFile: "파일 다운로드",
+        shareFile: "파일 공유",
       },
       documentUnsupported: "{{type}} 파일은 이 기기에서 표시할 수 없습니다",
       failedToLoad: "파일을 불러오지 못했습니다",

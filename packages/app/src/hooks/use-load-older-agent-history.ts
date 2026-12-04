@@ -2,7 +2,11 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToastApi } from "@/components/toast-host";
 import { i18n } from "@/i18n/i18next";
-import { useSessionStore, type AgentTimelineCursorState } from "@/stores/session-store";
+import {
+  selectAgentTimelineState,
+  useSessionStore,
+  type AgentTimelineCursorState,
+} from "@/stores/session-store";
 import { planTimelineOlderFetch } from "@/timeline/timeline-sync-plan";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 
@@ -53,7 +57,8 @@ export async function loadOlderAgentHistory(
     return "complete";
   }
 
-  const request = (async (): Promise<LoadOlderAgentHistoryResult> => {
+  let request: Promise<LoadOlderAgentHistoryResult> | undefined;
+  request = (async (): Promise<LoadOlderAgentHistoryResult> => {
     setInFlight(true);
     try {
       await client.fetchAgentTimeline(agentId, {
@@ -69,17 +74,17 @@ export async function loadOlderAgentHistory(
       });
       return "failed";
     } finally {
+      // Clear the deduplication slot before setInFlight(false): Zustand notifies subscribers
+      // synchronously, and a layout-effect pagination step that wakes on isLoadingOlder === false
+      // would otherwise receive this already-settled promise instead of fetching the next page.
+      if (request && olderHistoryRequests.get(requestKey) === request) {
+        olderHistoryRequests.delete(requestKey);
+      }
       setInFlight(false);
     }
   })();
   olderHistoryRequests.set(requestKey, request);
-  try {
-    return await request;
-  } finally {
-    if (olderHistoryRequests.get(requestKey) === request) {
-      olderHistoryRequests.delete(requestKey);
-    }
-  }
+  return await request;
 }
 
 export async function loadAllOlderAgentHistory({
@@ -116,15 +121,17 @@ export function useLoadOlderAgentHistory({
   toast?: ToastApi | null;
 }) {
   const { t } = useTranslation();
-  const hasOlder =
-    useSessionStore((state) => state.sessions[serverId]?.agentTimelineHasOlder.get(agentId)) ===
-    true;
+  const hasOlder = useSessionStore((state) => {
+    const timeline = selectAgentTimelineState(state.sessions[serverId], agentId);
+    return timeline.status === "synced" && timeline.older === "available";
+  });
   const isLoadingOlder =
     useSessionStore((state) =>
       state.sessions[serverId]?.agentTimelineOlderFetchInFlight.get(agentId),
     ) === true;
   const progressKey = useSessionStore((state) => {
-    const cursor = state.sessions[serverId]?.agentTimelineCursor.get(agentId);
+    const timeline = selectAgentTimelineState(state.sessions[serverId], agentId);
+    const cursor = timeline.status === "synced" ? timeline.range : null;
     return cursor ? `${cursor.epoch}:${cursor.startSeq}` : null;
   });
   const setOlderFetchInFlight = useSessionStore(
@@ -147,6 +154,7 @@ export function useLoadOlderAgentHistory({
 
   const loadOlder = useCallback(async (): Promise<boolean> => {
     const session = useSessionStore.getState().sessions[serverId];
+    const timeline = selectAgentTimelineState(session, agentId);
     const result = await loadOlderAgentHistory(agentId, {
       client: session?.client
         ? {
@@ -154,16 +162,14 @@ export function useLoadOlderAgentHistory({
               getHostRuntimeStore().fetchAgentTimeline(serverId, timelineAgentId, request),
           }
         : null,
-      cursor: session?.agentTimelineCursor.get(agentId),
-      hasOlder: session?.agentTimelineHasOlder.get(agentId) === true,
+      cursor: timeline.status === "synced" ? (timeline.range ?? undefined) : undefined,
+      hasOlder: timeline.status === "synced" && timeline.older === "available",
       isLoadingOlder: session?.agentTimelineOlderFetchInFlight.get(agentId) === true,
       setInFlight,
       toast,
       failedMessage: t("loadOlderHistory.failed"),
     });
-    // Strategy callers treat a true return as "a load was started/finished";
-    // false means there is nothing left (or no client/cursor) to fetch.
-    return result === "loaded" || result === "failed";
+    return result === "loaded";
   }, [agentId, serverId, setInFlight, toast, t]);
 
   const loadAllOlder = useCallback(

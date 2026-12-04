@@ -293,8 +293,9 @@ describe("reading the layout", () => {
     expect(state.focusedTabId).toBe(state.panes[0].activeTabId);
     expect(state.tabs.map(({ panelId, paneId }) => ({ panelId, paneId }))).toEqual([
       { panelId: "paseo/new_tab", paneId: "main" },
-      { panelId: "paseo/files", paneId: "explorer" },
       { panelId: "paseo/changes", paneId: "explorer" },
+      { panelId: "paseo/files", paneId: "explorer" },
+      { panelId: "paseo/todo", paneId: "explorer" },
     ]);
     expect(tab(layout, state.tabs[1].id).locations).toEqual(["explorer"]);
   });

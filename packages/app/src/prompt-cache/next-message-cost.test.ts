@@ -24,7 +24,7 @@ function stoppedOpusAgent(lastRequestMinutesAgo: number, overrides: Partial<Agen
     runtimeActive: false,
     labels: {},
     pendingPermissions: [],
-    features: [{ type: "select", id: "prompt_cache_ttl", value: "5m" }],
+    options: { prompt_cache_ttl: "5m" },
     promptCache: { lastRequest: sample, turnFirstRequest: sample },
     ...overrides,
   } as unknown as Agent;

@@ -211,18 +211,6 @@ export class AgentStoreProjection {
       agentLastActivity.delete(agentId);
       return { ...state, agentLastActivity };
     });
-    {
-      const draftKey = buildDraftStoreKey({ serverId: this.serverId, agentId });
-      useDraftStore.getState().clearDraftInput({ draftKey });
-      // Best-effort host clear so removed agents do not leave zombie composer drafts on other devices.
-      const serverInfo = useSessionStore.getState().sessions[this.serverId]?.serverInfo;
-      if (hostSupportsFeature(serverInfo, "uiState")) {
-        const client = getHostRuntimeStore().getClient(this.serverId);
-        if (client) {
-          void clearComposerOnHost({ client, clientDraftKey: draftKey });
-        }
-      }
-    }
     const initKey = getInitKey(this.serverId, agentId);
     if (getInitDeferred(initKey)) {
       rejectInitDeferred(initKey, new Error("Agent was removed during initialization"));
@@ -232,9 +220,16 @@ export class AgentStoreProjection {
   remove(agentId: string): void {
     this.removeFromDirectory(agentId);
     useSessionStore.getState().setAgentDetails(this.serverId, withoutAgent(agentId));
-    useDraftStore.getState().clearDraftInput({
-      draftKey: buildDraftStoreKey({ serverId: this.serverId, agentId }),
-    });
+    const draftKey = buildDraftStoreKey({ serverId: this.serverId, agentId });
+    useDraftStore.getState().clearDraftInput({ draftKey });
+    // Best-effort host clear so removed agents do not leave zombie composer drafts on other devices.
+    const serverInfo = useSessionStore.getState().sessions[this.serverId]?.serverInfo;
+    if (hostSupportsFeature(serverInfo, "uiState")) {
+      const client = getHostRuntimeStore().getClient(this.serverId);
+      if (client) {
+        void clearComposerOnHost({ client, clientDraftKey: draftKey });
+      }
+    }
     // Leaving the active list does not release the transcript: an archived chat open in
     // History stays readable. The viewed timeline owner releases it once nobody shows it.
     useSessionStore.getState().releaseAgentTimeline(this.serverId, agentId);

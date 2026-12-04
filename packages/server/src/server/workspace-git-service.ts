@@ -957,7 +957,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
     for (const target of [...this.workingTreeWatchTargets.values(), ...this.repoTargets.values()]) {
       if (!target.fallbackPolling) continue;
       degradedPollTargetCount += 1;
-      if (![...target.workspaceKeys].some((cwd) => this.isRemotePollAdmitted(cwd))) {
+      if (!this.isDegradedPollTargetAdmitted(target)) {
         degradedPollIdleTargetCount += 1;
       }
     }
@@ -1978,8 +1978,26 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
     }
   }
 
-  private degradedPollDelayMs(quietTickCount: number, workspaceKeys: Iterable<string>): number {
-    const ceilingMs = [...workspaceKeys].some((cwd) => this.isRemotePollAdmitted(cwd))
+  private isDegradedPollTargetAdmitted(target: {
+    cwd: string;
+    workspaceKeys: ReadonlySet<string>;
+  }): boolean {
+    if (target.workspaceKeys.size === 0) {
+      return this.isRemotePollAdmitted(target.cwd);
+    }
+    for (const cwd of target.workspaceKeys) {
+      if (this.isRemotePollAdmitted(cwd)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private degradedPollDelayMs(
+    quietTickCount: number,
+    target: { cwd: string; workspaceKeys: ReadonlySet<string> },
+  ): number {
+    const ceilingMs = this.isDegradedPollTargetAdmitted(target)
       ? DEGRADED_GIT_POLL_MAX_INTERVAL_MS
       : DEGRADED_GIT_POLL_IDLE_MAX_INTERVAL_MS;
     return Math.min(ceilingMs, DEGRADED_GIT_POLL_INTERVAL_MS * 2 ** quietTickCount);
@@ -2161,7 +2179,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
           : target.fallbackPollQuietTickCount + 1;
         target.fallbackPollTimer = setTimeout(
           poll,
-          this.degradedPollDelayMs(target.fallbackPollQuietTickCount, target.workspaceKeys),
+          this.degradedPollDelayMs(target.fallbackPollQuietTickCount, target),
         );
       } else {
         target.fallbackPolling = false;
@@ -3330,7 +3348,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
           : target.fallbackPollQuietTickCount + 1;
         target.fallbackPollTimer = setTimeout(
           poll,
-          this.degradedPollDelayMs(target.fallbackPollQuietTickCount, target.workspaceKeys),
+          this.degradedPollDelayMs(target.fallbackPollQuietTickCount, target),
         );
       } else {
         target.fallbackPolling = false;

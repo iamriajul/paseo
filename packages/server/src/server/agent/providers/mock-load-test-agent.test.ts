@@ -672,7 +672,7 @@ describe("MockLoadTestAgentClient", () => {
           provider: "mock",
           cwd: workdir,
           model: "ten-second-stream",
-          featureValues: {
+          providerOptions: {
             mockStreamingAssistantResponse: response,
             mockStreamingAssistantIntervalMs: 150,
           },

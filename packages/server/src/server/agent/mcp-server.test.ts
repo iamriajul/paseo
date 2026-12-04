@@ -3556,7 +3556,7 @@ describe("create_agent MCP tool", () => {
       settings: { modeId: "default" },
     });
     expect(spies.agentManager.createAgent).toHaveBeenLastCalledWith(
-      expect.not.objectContaining({ providerOptions: expect.anything() }),
+      expect.objectContaining({ providerOptions: { prompt_cache_ttl: "5m" } }),
       undefined,
       expect.any(Object),
     );

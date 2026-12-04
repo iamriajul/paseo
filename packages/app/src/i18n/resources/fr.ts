@@ -2815,6 +2815,8 @@ export const fr: TranslationResources = {
         showChanges: "Afficher les modifications",
         download: "Télécharger",
         share: "Partager",
+        downloadFile: "Télécharger le fichier",
+        shareFile: "Partager le fichier",
       },
       documentUnsupported: "Les fichiers {{type}} ne peuvent pas être affichés sur cet appareil",
       failedToLoad: "Impossible de charger le fichier",

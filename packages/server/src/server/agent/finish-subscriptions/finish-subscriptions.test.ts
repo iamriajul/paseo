@@ -221,7 +221,7 @@ test("holds a finished child's report until the caller can take it, then checks 
   const release = deferred<void>();
   const holds: string[] = [];
   let held = false;
-  const state = await scenario(undefined, 0, 1, async (callerAgentId) => {
+  const state = await scenario(undefined, 0, 1, undefined, async (callerAgentId) => {
     holds.push(callerAgentId);
     if (held) return false;
     held = true;
@@ -244,7 +244,7 @@ test("holds a finished child's report until the caller can take it, then checks 
 test("drops a held report when the caller is archived while it waits", async () => {
   const release = deferred<void>();
   let held = false;
-  const state = await scenario(undefined, 0, 1, async () => {
+  const state = await scenario(undefined, 0, 1, undefined, async () => {
     if (held) return false;
     held = true;
     await release.promise;

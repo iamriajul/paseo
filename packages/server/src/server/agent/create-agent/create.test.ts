@@ -576,10 +576,10 @@ test("mcp create defaults prompt_cache_ttl to 5m for parented claude agents", as
         kind: "session",
         config: { provider: "claude", cwd: workdir },
         workspaceId: "ws-ttl-parent",
+        background: false,
         labels: {},
         provisionalTitle: null,
         firstAgentContext: { attachments: [] },
-        buildSessionConfig: async (config) => ({ sessionConfig: config }),
       },
     );
 
@@ -602,7 +602,7 @@ test("mcp create defaults prompt_cache_ttl to 5m for parented claude agents", as
     );
 
     const storedChild = await storage.get(child.id);
-    expect(storedChild?.config.featureValues?.prompt_cache_ttl).toBe("5m");
+    expect(storedChild?.config?.providerOptions?.prompt_cache_ttl).toBe("5m");
   } finally {
     await removeRealAgentManagerWorkdir({ agentManager, storage, workdir });
   }
@@ -615,7 +615,7 @@ test("mcp create stamps cache_warm off for children when the host setting turns 
   const snapshotStub = createProviderSnapshotManagerStub();
   snapshotStub.manager.resolveCreateConfig.mockImplementation(async (input) => ({
     modeId: undefined,
-    featureValues: input.featureValues,
+    providerOptions: input.providerOptions,
   }));
   const dependencies = (cacheWarm: boolean) => ({
     agentManager,
@@ -630,12 +630,12 @@ test("mcp create stamps cache_warm off for children when the host setting turns 
       kind: "session",
       config: { provider: "claude", cwd: workdir },
       workspaceId: "ws-warm-parent",
+      background: false,
       labels: {},
       provisionalTitle: null,
       firstAgentContext: { attachments: [] },
-      buildSessionConfig: async (config) => ({ sessionConfig: config }),
     });
-    const spawnChild = (cacheWarm: boolean, features?: Record<string, unknown>) =>
+    const spawnChild = (cacheWarm: boolean, providerOptions?: Record<string, unknown>) =>
       createAgentCommand(dependencies(cacheWarm), {
         kind: "mcp",
         provider: "claude",
@@ -644,22 +644,24 @@ test("mcp create stamps cache_warm off for children when the host setting turns 
         background: true,
         notifyOnFinish: false,
         callerAgentId: parent.id,
-        ...(features ? { features } : {}),
+        ...(providerOptions ? { providerOptions } : {}),
       });
 
     const off = await spawnChild(false);
-    expect((await storage.get(off.snapshot.id))?.config.featureValues).toMatchObject({
+    expect((await storage.get(off.snapshot.id))?.config?.providerOptions).toMatchObject({
       prompt_cache_ttl: "5m",
       cache_warm: false,
     });
 
     const on = await spawnChild(true);
-    const onValues = (await storage.get(on.snapshot.id))?.config.featureValues;
+    const onValues = (await storage.get(on.snapshot.id))?.config?.providerOptions;
     expect(onValues?.prompt_cache_ttl).toBe("5m");
     expect(onValues).not.toHaveProperty("cache_warm");
 
     const explicit = await spawnChild(false, { cache_warm: true });
-    expect((await storage.get(explicit.snapshot.id))?.config.featureValues?.cache_warm).toBe(true);
+    expect((await storage.get(explicit.snapshot.id))?.config?.providerOptions?.cache_warm).toBe(
+      true,
+    );
   } finally {
     await removeRealAgentManagerWorkdir({ agentManager, storage, workdir });
   }
@@ -690,7 +692,7 @@ test("mcp create starts non-parented claude agents on a 1h Cache window", async 
     );
 
     const stored = await storage.get(snapshot.id);
-    expect(stored?.config.featureValues?.prompt_cache_ttl).toBe("1h");
+    expect(stored?.config?.providerOptions?.prompt_cache_ttl).toBe("1h");
   } finally {
     await removeRealAgentManagerWorkdir({ agentManager, storage, workdir });
   }
@@ -713,10 +715,10 @@ test("mcp create respects an explicit prompt_cache_ttl feature from the caller",
         kind: "session",
         config: { provider: "claude", cwd: workdir },
         workspaceId: "ws-ttl-parent",
+        background: false,
         labels: {},
         provisionalTitle: null,
         firstAgentContext: { attachments: [] },
-        buildSessionConfig: async (config) => ({ sessionConfig: config }),
       },
     );
 
@@ -735,12 +737,12 @@ test("mcp create respects an explicit prompt_cache_ttl feature from the caller",
         background: true,
         notifyOnFinish: false,
         callerAgentId: parent.id,
-        features: { prompt_cache_ttl: "1h" },
+        providerOptions: { prompt_cache_ttl: "1h" },
       },
     );
 
     const storedChild = await storage.get(child.id);
-    expect(storedChild?.config.featureValues?.prompt_cache_ttl).toBe("1h");
+    expect(storedChild?.config?.providerOptions?.prompt_cache_ttl).toBe("1h");
   } finally {
     await removeRealAgentManagerWorkdir({ agentManager, storage, workdir });
   }

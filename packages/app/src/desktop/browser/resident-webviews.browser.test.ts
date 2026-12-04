@@ -354,9 +354,12 @@ describe("resident browser webviews", () => {
       profileHost,
     };
     const first = ensureTestBrowser(input);
-    expect(ensureResidentBrowserWebview({ ...input, partition: "persist:paseo-browser" })).toBe(
-      first,
-    );
+    expect(
+      ensureResidentBrowserWebview({
+        ...input,
+        partition: "persist:paseo-browser-workspace-workspace",
+      }),
+    ).toBe(first);
     const partition = "persist:paseo-profile-work";
     const replaced = ensureResidentBrowserWebview({ ...input, partition });
     expect(replaced).not.toBe(first);
@@ -403,14 +406,14 @@ describe("resident browser webviews", () => {
         browserId: "browser-first",
         serverId: "server-a",
         workspaceId: "workspace-a",
-        partition: "persist:paseo-browser",
+        partition: "persist:paseo-browser-workspace-workspace-a",
         webContentsId: 101,
       },
       {
         browserId: "browser-second",
         serverId: "server-a",
         workspaceId: "workspace-b",
-        partition: "persist:paseo-browser",
+        partition: "persist:paseo-browser-workspace-workspace-b",
         webContentsId: 202,
       },
     ]);
@@ -443,11 +446,16 @@ describe("resident browser webviews", () => {
     await expect
       .poll(() => attachedBrowsers, { timeout: 1_000 })
       .toEqual([
-        { browserId: "browser-slow-page", workspaceId: "workspace-slow-page", webContentsId: 404 },
+        {
+          browserId: "browser-slow-page",
+          workspaceId: "workspace-slow-page",
+          partition: "persist:paseo-browser-workspace-workspace-slow-page",
+          webContentsId: 404,
+        },
       ]);
   });
 
-  it("registers a guest whose id is not readable at did-attach on a later event", () => {
+  it("registers a guest whose id is not readable at did-attach on a later event", async () => {
     const webview = ensureTestBrowser({
       browserId: "browser-late-id",
       workspaceId: "workspace-late-id",
@@ -472,9 +480,16 @@ describe("resident browser webviews", () => {
     guestId = 303;
     webview.dispatchEvent(new Event("did-stop-loading"));
     webview.dispatchEvent(new Event("dom-ready"));
-    expect(attachedBrowsers).toEqual([
-      { browserId: "browser-late-id", workspaceId: "workspace-late-id", webContentsId: 303 },
-    ]);
+    await expect
+      .poll(() => attachedBrowsers, { timeout: 1_000 })
+      .toEqual([
+        {
+          browserId: "browser-late-id",
+          workspaceId: "workspace-late-id",
+          partition: "persist:paseo-browser-workspace-workspace-late-id",
+          webContentsId: 303,
+        },
+      ]);
   });
 
   it("normalizes an existing resident host back to permanent parking", () => {

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/contexts/toast-api-context";
 import type { WorkspaceDescriptor } from "@/stores/session-store";
+import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { useWorkspaceScriptActions } from "@/screens/workspace/scripts/use-workspace-script-actions";
 import { useWorkspaceServiceOpener } from "@/workspace-services/use-workspace-services";
 import { findMainPreviewService } from "@/workspace-services/workspace-services";
@@ -25,7 +26,13 @@ export function useWorkspacePreviewRequests(input: {
   const ready = focused && workspace != null;
   const key = previewRequestKey(serverId, workspaceId);
   const requested = usePreviewRequestStore((state) => state.pending.has(key));
-  const { openService, start } = useWorkspaceScriptActions({ serverId, workspaceId, scripts });
+  const client = useHostRuntimeClient(serverId);
+  const { openService, start } = useWorkspaceScriptActions({
+    serverId,
+    workspaceId,
+    client,
+    scripts,
+  });
   const { open: openPreview } = useWorkspaceServiceOpener({
     scripts,
     start,

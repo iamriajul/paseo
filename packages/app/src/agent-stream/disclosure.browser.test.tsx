@@ -53,6 +53,7 @@ function mountRow(rowId: string, isApplied: () => boolean, children: ReactNode) 
   const holds: Hold[] = [];
   const viewport: StreamViewportHandle = {
     scrollToBottom: vi.fn(),
+    scrollToItem: vi.fn(),
     prepareForViewportChange: vi.fn(),
     holdRow: (heldRowId, apply, triggerEdge) => {
       holds.push({ rowId: heldRowId, triggerEdge, appliedBefore: isApplied() });

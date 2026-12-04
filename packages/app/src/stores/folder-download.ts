@@ -74,11 +74,7 @@ export async function startFolderDownload({
     const tokenResponse = await requestToken();
     if (!tokenResponse.token) throw new Error(i18n.t("downloads.requestTokenFailed"));
     const zipName = tokenResponse.fileName ?? fileName;
-    const downloadUrl = buildDownloadUrl(
-      downloadTarget.baseUrl,
-      tokenResponse.token,
-      isWeb ? downloadTarget.authCredentials : null,
-    );
+    const downloadUrl = buildDownloadUrl(downloadTarget.baseUrl, tokenResponse.token);
     if (isWeb) {
       triggerBrowserDownload(downloadUrl, zipName);
       store.completeDownload(id);

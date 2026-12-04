@@ -93,7 +93,6 @@ import { BrowserDataSection } from "@/desktop/browser/settings/browser-data-sect
 import { ExternalAppLinksRow } from "@/desktop/components/external-app-links-row";
 import { getExternalProtocolApprovalsHandle } from "@/external-protocol";
 import { IntegrationsSection } from "@/desktop/components/integrations-section";
-import { MobileNotificationsSection } from "@/components/settings/mobile-notifications-section";
 import { isElectronRuntime } from "@/desktop/host";
 import { useDesktopSettings, type DesktopUpdateMode } from "@/desktop/settings/desktop-settings";
 import { useDesktopAppUpdater } from "@/desktop/updates/use-desktop-app-updater";
@@ -528,16 +527,6 @@ function PluginExecutionBypassRow() {
       ) : null}
     </>
   );
-}
-
-function renderPermissionsSection(isDesktopApp: boolean): ReactNode {
-  if (isDesktopApp) {
-    return <DesktopPermissionsSection />;
-  }
-  if (isNative) {
-    return <MobileNotificationsSection />;
-  }
-  return null;
 }
 
 interface DiagnosticsSectionProps {
@@ -1837,8 +1826,6 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
               diagnostics={aboutDiagnostics}
             />
           );
-        case "permissions":
-          return renderPermissionsSection(isDesktopApp);
         default:
           return item.Content ? <item.Content /> : null;
       }

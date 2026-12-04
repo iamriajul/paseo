@@ -1344,9 +1344,7 @@ export class Session {
       fileObserver: this.workspaceFileObserver,
       logger: this.sessionLogger,
       workspaceRoots: async () =>
-        (await this.workspaceRegistry.list())
-          .filter((workspace) => !workspace.archivedAt)
-          .map((workspace) => workspace.cwd),
+        (await this.workspaceRegistry.listActive()).map((workspace) => workspace.cwd),
       thumbnails: resolveExplorerThumbnails(options.explorerThumbnails, paseoHome),
     });
     this.tcpTunnelForwarder = new TcpTunnelForwarder({
@@ -4381,32 +4379,8 @@ export class Session {
         return this.handleAgentQueuePromoteRequest(msg);
       case "agent.provider_subagents.timeline.get.request":
         return this.handleProviderSubagentTimelineRequest(msg, source);
-      case "session.events.set_subscription.request": {
-        const owner = this.delivery.begin("events", undefined, async (id) => {
-          this.eventSubscriptions.delete(id);
-          this.refreshObservationProducers();
-          if (msg.events.includes("checkout_status_update"))
-            await this.workspaceObservation.reconcileNow();
-        });
-        this.eventSubscriptions.set(owner.id, {
-          owner,
-          events: new Set(msg.events),
-          notifications: msg.notifications === true,
-        });
-        this.emitForSource(
-          {
-            type: "session.events.set_subscription.response",
-            payload: { requestId: msg.requestId, subscriptionId: owner.responseId },
-          },
-          source,
-        );
-        this.refreshObservationProducers();
-        if (!msg.events.includes("checkout_status_update")) return undefined;
-        return this.workspaceObservation.reconcileNow().catch(async (error) => {
-          await owner.release();
-          throw error;
-        });
-      }
+      case "session.events.set_subscription.request":
+        return this.handleSessionEventsSetSubscription(msg, source);
       case "agent.timeline.set_subscription.request":
         return this.handleAgentTimelineSubscription(msg, source);
       case "agent.fork_context.request":
@@ -4420,6 +4394,36 @@ export class Session {
       default:
         return undefined;
     }
+  }
+
+  private handleSessionEventsSetSubscription(
+    msg: Extract<SessionInboundMessage, { type: "session.events.set_subscription.request" }>,
+    source?: object,
+  ): Promise<void> | undefined {
+    const owner = this.delivery.begin("events", undefined, async (id) => {
+      this.eventSubscriptions.delete(id);
+      this.refreshObservationProducers();
+      if (msg.events.includes("checkout_status_update"))
+        await this.workspaceObservation.reconcileNow();
+    });
+    this.eventSubscriptions.set(owner.id, {
+      owner,
+      events: new Set(msg.events),
+      notifications: msg.notifications === true,
+    });
+    this.emitForSource(
+      {
+        type: "session.events.set_subscription.response",
+        payload: { requestId: msg.requestId, subscriptionId: owner.responseId },
+      },
+      source,
+    );
+    this.refreshObservationProducers();
+    if (!msg.events.includes("checkout_status_update")) return undefined;
+    return this.workspaceObservation.reconcileNow().catch(async (error) => {
+      await owner.release();
+      throw error;
+    });
   }
 
   private dispatchHubExecutionMessage(msg: SessionInboundMessage): Promise<void> | undefined {
@@ -4844,6 +4848,8 @@ export class Session {
         return this.handleWorkspaceRecoveryInspectRequest(msg);
       case "workspace.recovery.restore.request":
         return this.handleWorkspaceRecoveryRestoreRequest(msg);
+      case "workspace.archive.undo.request":
+        return this.handleWorkspaceArchiveUndoRequest(msg);
       case "workspace.clear_attention.request":
         return this.handleWorkspaceClearAttentionRequest(msg);
       case "workspace.mark_unread.request":
@@ -5153,6 +5159,9 @@ export class Session {
 
     // File-backed storage still needs an early delete fence before closeAgent().
     beginAgentDeleteIfSupported(this.agentStorage, agentId);
+    // Drop the recipient's queued messages before closeAgent() cancels an active turn,
+    // otherwise the turn ending during close can dispatch a queued message to a deleted agent.
+    await this.agentMessages.clearRecipient?.(agentId);
 
     try {
       try {
@@ -11143,7 +11152,10 @@ export class Session {
         const markableAgentIds = agents
           .filter((agent) => !agent.archivedAt && agent.workspaceId === workspace.workspaceId)
           .filter((agent) => resolveWorkspaceRootAgent(agent, agentsById)?.id === agent.id)
-          .filter((agent) => agent.status === "idle" || agent.status === "closed")
+          .filter(
+            (agent) =>
+              agent.status === "idle" || agent.status === "closed" || agent.status === "error",
+          )
           .filter((agent) => agent.requiresAttention !== true)
           .filter((agent) => (agent.pendingPermissions?.length ?? 0) === 0)
           .sort(
@@ -11153,44 +11165,11 @@ export class Session {
           .slice(0, 1)
           .map((agent) => agent.id);
         if (markableAgentIds.length === 0) {
-          throw new Error(
-            `Workspace has no finished agent to mark unread: ${requestedWorkspaceId}`,
-          );
+          throw new Error(`Workspace has no read agent to mark unread: ${requestedWorkspaceId}`);
         }
 
-        const now = new Date();
-        const nowIso = now.toISOString();
-
         for (const agentId of markableAgentIds) {
-          const liveAgent = this.agentManager.getAgent(agentId);
-          if (liveAgent) {
-            await this.agentManager.markAgentAttention(agentId, "finished");
-            markedAgentIds.push(agentId);
-            continue;
-          }
-
-          const record = await this.agentStorage.get(agentId);
-          if (!record || record.internal || record.archivedAt) {
-            continue;
-          }
-          const nextRecord: StoredAgentRecord = {
-            ...record,
-            updatedAt: nowIso,
-            requiresAttention: true,
-            attentionReason: "finished",
-            attentionTimestamp: nowIso,
-          };
-          await this.agentStorage.upsert(nextRecord);
-          const agent = this.buildStoredAgentPayload(nextRecord);
-          const project = await this.buildProjectPlacementForWorkspace(workspace);
-          this.emit({
-            type: "agent_update",
-            payload: {
-              kind: "upsert",
-              agent,
-              project,
-            },
-          });
+          await this.agentManager.markAgentUnread(agentId);
           markedAgentIds.push(agentId);
         }
 
@@ -12754,6 +12733,11 @@ export class Session {
       let queuedReceipt:
         | { messageId: string; activeTurnBehavior: AgentMessageBehavior; guidance: string }
         | undefined;
+      let heldByCompaction = false;
+      let releaseHold: (() => void) | null = null;
+      const heldPromise = new Promise<void>((resolveHold) => {
+        releaseHold = resolveHold;
+      });
       const enqueue = async () => {
         if (!msg.sourceAgentId) await this.prepareAgentMessage(agentId, msg.text);
         const receipt = await this.agentMessages.enqueue({
@@ -12810,16 +12794,15 @@ export class Session {
           messageId: msg.messageId,
           fingerprint,
           steer: msg.steer === true,
-          activeTurnBehavior:
-            requested === "steer" || msg.steer === true ? "steer" : "interrupt",
+          activeTurnBehavior: requested === "steer" || msg.steer === true ? "steer" : "interrupt",
           sessionMode: msg.sessionMode,
           clearPendingPermissions: true,
           beforeDispatch: msg.compactFirst ? async () => {} : beforeDispatch,
           logger: this.sessionLogger,
           // A compaction can take minutes: a send that waits for one is answered as queued now.
           onHold: () => {
-            deliveryStatus = "queued";
-            queued();
+            heldByCompaction = true;
+            releaseHold?.();
           },
         });
         if (result.disposition === "queued") {
@@ -12831,7 +12814,7 @@ export class Session {
           await this.agentQueue.flush({ agentId });
           return "queued";
         }
-        if (result.disposition === "turn_started" && !msg.compactFirst && deliveryStatus !== "queued") {
+        if (result.disposition === "turn_started" && !msg.compactFirst && !heldByCompaction) {
           await waitForAgentRunStartWithTimeout(
             this.agentManager,
             agentId,
@@ -12852,9 +12835,47 @@ export class Session {
         else await enqueue();
         await this.agentQueue.flush({ agentId });
       } else if (msg.messageId) {
-        await this.messageReceipts.send({ agentId, messageId: msg.messageId, request, send });
+        const sendPromise = this.messageReceipts.send({
+          agentId,
+          messageId: msg.messageId,
+          request,
+          send,
+        });
+        await Promise.race([sendPromise, heldPromise]);
+        if (heldByCompaction) {
+          void sendPromise.catch((error) => {
+            if (this.delivery.requestSignal.aborted) return;
+            this.handleAgentRunError(agentId, error, "Failed to send agent message");
+          });
+        }
       } else {
-        await send(async () => {});
+        const sendPromise = send(async () => {});
+        await Promise.race([sendPromise, heldPromise]);
+        if (heldByCompaction) {
+          void sendPromise.catch((error) => {
+            if (this.delivery.requestSignal.aborted) return;
+            this.handleAgentRunError(agentId, error, "Failed to send agent message");
+          });
+        }
+      }
+
+      let deliveryFields:
+        | {
+            deliveryStatus: "queued";
+            messageId?: string;
+            activeTurnBehavior?: NonNullable<typeof queuedReceipt>["activeTurnBehavior"];
+            guidance?: string;
+          }
+        | Record<string, never> = {};
+      if (queuedReceipt) {
+        deliveryFields = {
+          deliveryStatus: "queued",
+          messageId: queuedReceipt.messageId,
+          activeTurnBehavior: queuedReceipt.activeTurnBehavior,
+          guidance: queuedReceipt.guidance,
+        };
+      } else if (heldByCompaction) {
+        deliveryFields = { deliveryStatus: "queued" };
       }
 
       this.emit({
@@ -12863,14 +12884,7 @@ export class Session {
           requestId: msg.requestId,
           agentId,
           accepted: true,
-          ...(queuedReceipt
-            ? {
-                deliveryStatus: "queued" as const,
-                messageId: queuedReceipt.messageId,
-                activeTurnBehavior: queuedReceipt.activeTurnBehavior,
-                guidance: queuedReceipt.guidance,
-              }
-            : {}),
+          ...deliveryFields,
           error: null,
         },
       });

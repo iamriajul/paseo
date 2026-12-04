@@ -63,7 +63,6 @@ import {
   useBacklogPreferences,
   type BacklogViewModePreference,
 } from "@/hooks/use-backlog-preferences";
-import { isWeb } from "@/constants/platform";
 import { useToast } from "@/contexts/toast-context";
 import { useFilePicker } from "@/hooks/use-file-picker";
 import { useProjects } from "@/hooks/use-projects";
@@ -390,7 +389,7 @@ function ProjectBacklogScreen({
       if (!target?.baseUrl) {
         throw new Error("Host download URL is not available");
       }
-      return buildDownloadUrl(target.baseUrl, token, isWeb ? target.authCredentials : null);
+      return buildDownloadUrl(target.baseUrl, token);
     },
     [daemonProfile, serverId],
   );
@@ -885,7 +884,7 @@ function MasterBacklogScreen({ openCreate = false }: { openCreate?: boolean }) {
       if (!target?.baseUrl) {
         throw new Error("Host download URL is not available");
       }
-      return buildDownloadUrl(target.baseUrl, token, isWeb ? target.authCredentials : null);
+      return buildDownloadUrl(target.baseUrl, token);
     },
     [hostProfileByServerId],
   );

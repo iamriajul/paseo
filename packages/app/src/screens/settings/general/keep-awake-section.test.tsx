@@ -16,14 +16,24 @@ const settingsState = vi.hoisted(() => ({
 }));
 
 vi.mock("@/constants/platform", () => platform);
+vi.mock("react-native-keyboard-controller", () => ({
+  KeyboardAwareScrollView: ({ children }: { children?: React.ReactNode }) => children,
+}));
 vi.mock("react-native-reanimated", () => ({
-  default: { View: "div" },
+  default: {
+    View: "div",
+    createAnimatedComponent: (component: unknown) => component,
+  },
   Keyframe: class {
     duration() {
       return this;
     }
   },
-  Easing: { ease: "ease", inOut: (value: unknown) => value },
+  Easing: {
+    ease: "ease",
+    inOut: (value: unknown) => value,
+    bezier: () => (value: unknown) => value,
+  },
   interpolateColor: (value: number, _input: number[], output: string[]) =>
     value >= 1 ? output[1] : output[0],
   useAnimatedStyle: (factory: () => unknown) => factory(),

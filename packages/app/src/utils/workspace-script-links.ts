@@ -5,6 +5,7 @@ import type { ActiveConnection } from "@/runtime/host-runtime";
 export interface WorkspaceScriptLinkTarget {
   label: string;
   url: string;
+  kind?: "public";
 }
 
 function isLoopbackHost(host: string): boolean {

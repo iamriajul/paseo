@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent } from "react";
-import { hasActiveWebOverlay } from "@/lib/overlay-root";
+import { getTopOverlayLayer } from "@/keyboard";
 import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useBlockMobilePanelOpenGestures } from "@/mobile-panels/provider";
@@ -33,7 +33,7 @@ export function GalleryPager({
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.shiftKey || hasActiveWebOverlay() || isImeComposingKeyboardEvent(event)) return;
+      if (event.shiftKey || getTopOverlayLayer() > 0 || isImeComposingKeyboardEvent(event)) return;
       if (isEditableTarget(event.target)) return;
       event.preventDefault();
       onNavigate(event.key === "ArrowLeft" ? -1 : 1);

@@ -106,8 +106,8 @@ describe("resolveWorkspaceScriptLink", () => {
 describe("service Browser route", () => {
   it("opens a local service at its localhost route so it shares the hand-typed origin", () => {
     const link = resolveLink(null);
-    expect(link.primary?.kind).toBe("paseo");
-    expect(resolveServiceBrowserUrl({ script: runningService, selected: link.primary })).toBe(
+    expect(link?.url).toBe("http://localhost:3000");
+    expect(resolveServiceBrowserUrl({ script: runningService, selected: link })).toBe(
       "http://localhost:3000/",
     );
   });

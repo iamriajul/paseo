@@ -85,6 +85,7 @@ export const CLAUDE_MODEL_MANIFEST = [
   },
   {
     id: "claude-opus-5[1m]",
+    legacy: true,
     label: "Opus 5 1M",
     description: "Opus 5 with 1M context window",
     defaultPriority: 2,
@@ -138,6 +139,7 @@ export const CLAUDE_MODEL_MANIFEST = [
   },
   {
     id: "claude-fable-5-1[1m]",
+    legacy: true,
     effortChangeKeepsCache: true,
     label: "Fable 5.1 1M",
     description: "Fable 5.1 with 1M context window",
@@ -155,6 +157,7 @@ export const CLAUDE_MODEL_MANIFEST = [
   },
   {
     id: "claude-fable-5[1m]",
+    legacy: true,
     label: "Fable 5 1M",
     description: "Fable 5 with 1M context window",
     minimumClaudeCodeVersion: "2.1.169",
@@ -355,6 +358,7 @@ export function enrichClaudeCatalogModel(model: AgentModelDefinition): AgentMode
         effortLevels,
         "supportsThinkingDisabled" in entry && entry.supportsThinkingDisabled === true,
         getDefaultThinkingOptionId(entry),
+        supportsIndependentClaudeUltracode(undefined),
       );
       if (!thinkingOptions) {
         return model;

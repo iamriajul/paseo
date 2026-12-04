@@ -53,7 +53,7 @@ describe("useStreamHistoryWindow", () => {
     const items = [...realTurns(15), ...warmUpTurns(10)];
 
     const { result } = renderHook(() =>
-      useStreamHistoryWindow({ agentId: "agent-1", items, loadRemoteOlder: vi.fn() }),
+      useStreamHistoryWindow({ items, loadRemoteOlder: vi.fn() }),
     );
 
     expect(
@@ -76,7 +76,7 @@ describe("useStreamHistoryWindow", () => {
     ];
 
     const { result } = renderHook(() =>
-      useStreamHistoryWindow({ agentId: "agent-1", items, loadRemoteOlder: vi.fn() }),
+      useStreamHistoryWindow({ items, loadRemoteOlder: vi.fn() }),
     );
 
     expect(
@@ -90,7 +90,6 @@ describe("useStreamHistoryWindow", () => {
     const { result, rerender } = renderHook(
       (props: { items: StreamItem[]; remoteHasOlder: boolean; loading: boolean }) =>
         useStreamHistoryWindow({
-          agentId: "agent-1",
           items: props.items,
           loadRemoteOlder,
           remoteHasOlder: props.remoteHasOlder,
@@ -115,7 +114,6 @@ describe("useStreamHistoryWindow", () => {
     const { rerender } = renderHook(
       (props: { remoteHasOlder: boolean; loading: boolean }) =>
         useStreamHistoryWindow({
-          agentId: "agent-1",
           items: tail,
           loadRemoteOlder,
           remoteHasOlder: props.remoteHasOlder,

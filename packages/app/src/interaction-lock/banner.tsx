@@ -111,7 +111,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[2],
     paddingVertical: theme.spacing[1],
     borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.secondary,
+    backgroundColor: theme.colors.surface2,
     minWidth: 64,
     alignItems: "center",
     justifyContent: "center",

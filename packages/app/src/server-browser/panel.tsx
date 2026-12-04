@@ -718,7 +718,7 @@ const styles = StyleSheet.create((theme) => ({
     width: "100%",
     paddingHorizontal: theme.spacing[2],
     paddingVertical: theme.spacing[1],
-    backgroundColor: theme.colors.muted,
+    backgroundColor: theme.colors.surface2,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: theme.colors.border,
   },

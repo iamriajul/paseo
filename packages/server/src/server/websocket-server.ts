@@ -2730,19 +2730,21 @@ export class VoiceAssistantWebSocketServer {
     connection.session.setHostSource(sourceId);
   }
 
-  private buildServerInfoStatusPayload(connection: SessionConnection): ServerInfoStatusPayload {
-    const machineKind = getCachedHostMachineKind();
-    const session = connection.session;
-    const passwordStatus = this.passwordStore.getStatus();
+  private buildServerInfoUrlOpeners(): ServerInfoStatusPayload["urlOpeners"] | null {
     const vscodeProxyUri = normalizeVscodeProxyUri(process.env.VSCODE_PROXY_URI);
     const codeServer = buildCodeServerUrlOpeners({ env: process.env });
-    const urlOpeners =
-      vscodeProxyUri || codeServer
-        ? {
-            ...(vscodeProxyUri ? { vscodeProxyUri } : {}),
-            ...(codeServer ? { codeServer } : {}),
-          }
-        : null;
+    if (!vscodeProxyUri && !codeServer) return null;
+    return {
+      ...(vscodeProxyUri ? { vscodeProxyUri } : {}),
+      ...(codeServer ? { codeServer } : {}),
+    };
+  }
+
+  private buildServerInfoStatusPayload(connection: SessionConnection): ServerInfoStatusPayload {
+    const session = connection.session;
+    const passwordStatus = this.passwordStore.getStatus();
+    const machineKind = getCachedHostMachineKind();
+    const urlOpeners = this.buildServerInfoUrlOpeners();
     return {
       status: "server_info",
       protocolVersion: WS_PROTOCOL_VERSION,

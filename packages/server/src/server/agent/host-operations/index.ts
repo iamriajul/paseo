@@ -613,7 +613,7 @@ export function createHostResolver(input: {
             }
             const updated = await client.findWorkspace(workspaceId);
             if (!updated) throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
-            return result(workspaceSummary(updated,destination));
+            return result(workspaceSummary(updated, destination));
           },
         }),
       );

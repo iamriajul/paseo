@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { build } from "esbuild";
 import { configDefaults, defineConfig } from "vitest/config";
 
 // React's test APIs require its development build, even in a production shell.
@@ -17,6 +18,41 @@ const resolvePackageEntry = (packageName: string) => {
 };
 
 export default defineConfig({
+  plugins: [
+    {
+      name: "bundle-expo-runtime",
+      async transform(_source, id) {
+        if (!id.endsWith("/expo/src/winter/runtime.ts")) return;
+        const result = await build({
+          entryPoints: [id],
+          bundle: true,
+          format: "esm",
+          platform: "neutral",
+          define: { __DEV__: "false" },
+          write: false,
+        });
+        return { code: result.outputFiles[0].text, map: null };
+      },
+    },
+    {
+      name: "bundle-i18n-resources",
+      async transform(_source, id) {
+        if (path.resolve(id) !== path.resolve(appDir, "src/i18n/i18next.ts")) return;
+        const result = await build({
+          entryPoints: [id],
+          bundle: true,
+          format: "esm",
+          platform: "neutral",
+          external: ["i18next", "react-i18next"],
+          write: false,
+        });
+        return { code: result.outputFiles[0].text, map: null };
+      },
+    },
+  ],
+  define: {
+    __DEV__: "false",
+  },
   resolve: {
     extensions: [
       ".web.mjs",
@@ -47,8 +83,33 @@ export default defineConfig({
       { find: /^~\/(.*)$/, replacement: path.resolve(__dirname, "packages/website/src/$1") },
       { find: "@server", replacement: path.resolve(__dirname, "packages/server/src") },
       {
+        find: /^react-native-keyboard-controller$/,
+        replacement: path.resolve(
+          resolvePackageEntry("react-native-keyboard-controller"),
+          "lib/module/index.js",
+        ),
+      },
+      {
+        find: /^react-native-gesture-handler$/,
+        replacement: path.resolve(
+          rootNodeModules,
+          "react-native-gesture-handler/lib/module/index.js",
+        ),
+      },
+      {
+        find: /^react-native\/Libraries\/Renderer\/shims\/ReactFabric$/,
+        replacement: path.resolve(appDir, "test-stubs/react-native-fabric-shim.ts"),
+      },
+      {
+        find: /^@floating-ui\/react-native$/,
+        replacement: path.resolve(
+          rootNodeModules,
+          "@floating-ui/react-native/dist/floating-ui.react-native.esm.js",
+        ),
+      },
+      {
         find: "react-native",
-        replacement: path.resolve(rootNodeModules, "react-native-web/dist/index.js"),
+        replacement: path.resolve(appDir, "test-stubs/react-native.mjs"),
       },
       { find: "react", replacement: resolvePackageEntry("react") },
       { find: "react-dom", replacement: resolvePackageEntry("react-dom") },
@@ -77,8 +138,24 @@ export default defineConfig({
         replacement: path.resolve(appDir, "test-stubs/gorhom-bottom-sheet.ts"),
       },
       {
+        find: /^react-native-reanimated\/scripts\/validate-worklets-version$/,
+        replacement: path.resolve(appDir, "test-stubs/reanimated-validate-worklets-version.ts"),
+      },
+      {
+        find: /^expo-clipboard$/,
+        replacement: path.resolve(appDir, "test-stubs/expo-clipboard.ts"),
+      },
+      {
         find: /^expo-linking$/,
         replacement: path.resolve(appDir, "test-stubs/expo-linking.ts"),
+      },
+      {
+        find: /^expo-router$/,
+        replacement: path.resolve(appDir, "test-stubs/expo-router.ts"),
+      },
+      {
+        find: /^@react-native-async-storage\/async-storage$/,
+        replacement: path.resolve(appDir, "test-stubs/async-storage.ts"),
       },
       {
         find: /^lucide-react-native$/,
@@ -97,7 +174,22 @@ export default defineConfig({
     },
     exclude: [...configDefaults.exclude, "**/.claude/**", "**/.dev/**"],
     // The website installs its own React; bundling its router lets tests render website components
-    // that use router hooks against the one React the tests use.
-    server: { deps: { inline: [/packages\/website\/node_modules\/@tanstack\/(react-)?router/] } },
+    // that use router hooks against the one React the tests use. React Native packages also need
+    // to run through Vite so the `react-native` web alias applies instead of Node loading Flow.
+    server: {
+      deps: {
+        fallbackCJS: true,
+        inline: [
+          /packages\/website\/node_modules\/@tanstack\/(react-)?router/,
+          "react-native-enriched-markdown",
+          "react-native-web",
+          "react-native-reanimated",
+          "react-native-worklets",
+          "react-native-gesture-handler",
+          "react-native-keyboard-controller",
+          "expo-router",
+        ],
+      },
+    },
   },
 });

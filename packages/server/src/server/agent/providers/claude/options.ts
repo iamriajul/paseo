@@ -48,6 +48,12 @@ export const ClaudeProviderOptionsSchema = z
     /** Composer controls applied through Claude flag settings. */
     fast_mode: z.boolean().optional(),
     ultracode: z.boolean().optional(),
+    /** Prompt cache window and warm-up controls. */
+    prompt_cache_ttl: z.enum(["default", "5m", "1h"]).optional(),
+    cache_warm: z.boolean().optional(),
+    /** Daemon-owned cache policy overrides stored alongside providerOptions. */
+    cache_auto_compact: z.boolean().optional(),
+    cache_warm_max_pings: z.number().int().min(1).max(12).optional(),
     allowedTools: z.array(z.string()).optional(),
     disallowedTools: z.array(z.string()).optional(),
     additionalDirectories: z.array(z.string()).optional(),

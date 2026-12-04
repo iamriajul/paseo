@@ -3,7 +3,7 @@ import { CACHE_AUTO_COMPACT_PROMPT } from "@getpaseo/protocol/agent-cache-warm";
 import type { AgentManager } from "./agent-manager.js";
 import type { AgentStorage } from "./agent-storage.js";
 import { ensureAgentLoaded } from "./agent-loading.js";
-import { sendPromptToAgent } from "./agent-prompt.js";
+import { sendPreparedPromptToAgent } from "./agent-prompt.js";
 
 /** A compaction of a 1M context takes minutes; past this the message is not sent. */
 const COMPACTION_TIMEOUT_MS = 10 * 60_000;
@@ -44,7 +44,7 @@ export async function compactWithModel(input: CompactWithModelInput): Promise<vo
   try {
     await agentManager.setAgentModel(agentId, input.model);
     await agentManager.setAgentThinkingOption(agentId, input.thinkingOptionId);
-    const { disposition } = await sendPromptToAgent({
+    const { disposition } = await sendPreparedPromptToAgent({
       agentManager,
       agentStorage: input.agentStorage,
       agentId,

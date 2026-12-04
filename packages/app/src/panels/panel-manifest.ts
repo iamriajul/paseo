@@ -171,16 +171,20 @@ const manifests = {
     supportedHosts: ["main", "explorer"],
     showCloseButton: true,
     singleton: false,
+    oneTabPerInstance: false,
     compactSheet: null,
     resourceKey: (target) => `${target.parentAgentId}:${target.taskId}`,
+    public: null,
   },
   loop: {
     kind: "loop",
     supportedHosts: ["main", "explorer"],
     showCloseButton: true,
     singleton: false,
+    oneTabPerInstance: false,
     compactSheet: null,
     resourceKey: (target) => target.loopId,
+    public: null,
   },
   terminal: {
     kind: "terminal",
@@ -217,16 +221,20 @@ const manifests = {
     supportedHosts: ["main"],
     showCloseButton: true,
     singleton: false,
+    oneTabPerInstance: true,
     compactSheet: null,
     resourceKey: (target) => target.browserId,
+    public: null,
   },
   codeServer: {
     kind: "codeServer",
     supportedHosts: ["main"],
     showCloseButton: true,
     singleton: false,
+    oneTabPerInstance: true,
     compactSheet: null,
     resourceKey: (target) => target.codeServerId,
+    public: null,
   },
   changes_tree: {
     kind: "changes_tree",
@@ -250,8 +258,10 @@ const manifests = {
     // Not singleton: the + menu always offers Todo, matching the behavior the
     // explorer rail menu pins.
     singleton: false,
+    oneTabPerInstance: false,
     compactSheet: null,
     resourceKey: () => "todo",
+    public: null,
   },
   ports: {
     kind: "ports",
@@ -259,8 +269,10 @@ const manifests = {
     supportedHosts: ["explorer"],
     showCloseButton: true,
     singleton: true,
+    oneTabPerInstance: true,
     compactSheet: null,
     resourceKey: () => "ports",
+    public: null,
   },
   files: {
     kind: "files",

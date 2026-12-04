@@ -5,7 +5,6 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { SPACING, type Theme } from "@/styles/theme";
 import type { TurnTiming } from "@/timeline/turn-time";
 import { getAssistantReply, type StreamItem, type TimelinePosition } from "@/types/stream";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import {
   collectAssistantResponseContentForStreamRenderStrategy,
   type StreamStrategy,
@@ -59,8 +58,6 @@ export const TurnFooter = memo(function TurnFooter({
   strategy,
   supportsTimelineCursor,
   supportsNativeFork = false,
-  serverId,
-  client,
   onForkAssistantTurn,
   onForkInFlightTurn,
 }: {
@@ -70,8 +67,6 @@ export const TurnFooter = memo(function TurnFooter({
   strategy: TurnContentStrategy;
   supportsTimelineCursor: boolean;
   supportsNativeFork?: boolean;
-  serverId?: string;
-  client?: DaemonClient | null;
   onForkAssistantTurn?: AssistantTurnForkHandler;
   onForkInFlightTurn?: InFlightTurnForkHandler;
 }) {
@@ -98,8 +93,6 @@ export const TurnFooter = memo(function TurnFooter({
       turnMetrics={host.turnMetrics}
       supportsTimelineCursor={supportsTimelineCursor}
       supportsNativeFork={supportsNativeFork}
-      serverId={serverId}
-      client={client}
       onForkAssistantTurn={onForkAssistantTurn}
     />
   );
@@ -114,8 +107,6 @@ export const CompletedTurnFooterRow = memo(function CompletedTurnFooterRow({
   nextTurnCursor,
   supportsTimelineCursor,
   supportsNativeFork = false,
-  serverId,
-  client,
   onForkAssistantTurn,
 }: {
   strategy: TurnContentStrategy;
@@ -126,8 +117,6 @@ export const CompletedTurnFooterRow = memo(function CompletedTurnFooterRow({
   nextTurnCursor?: TimelinePosition;
   supportsTimelineCursor: boolean;
   supportsNativeFork?: boolean;
-  serverId?: string;
-  client?: DaemonClient | null;
   onForkAssistantTurn?: AssistantTurnForkHandler;
 }) {
   return (
@@ -141,8 +130,6 @@ export const CompletedTurnFooterRow = memo(function CompletedTurnFooterRow({
         nextTurnCursor={nextTurnCursor}
         supportsTimelineCursor={supportsTimelineCursor}
         supportsNativeFork={supportsNativeFork}
-        serverId={serverId}
-        client={client}
         onForkAssistantTurn={onForkAssistantTurn}
       />
     </TurnFooterRow>
@@ -202,8 +189,6 @@ function CompletedTurnFooter({
   nextTurnCursor,
   supportsTimelineCursor,
   supportsNativeFork = false,
-  serverId,
-  client,
   onForkAssistantTurn,
 }: {
   strategy: TurnContentStrategy;
@@ -214,8 +199,6 @@ function CompletedTurnFooter({
   nextTurnCursor?: TimelinePosition;
   supportsTimelineCursor: boolean;
   supportsNativeFork?: boolean;
-  serverId?: string;
-  client?: DaemonClient | null;
   onForkAssistantTurn?: AssistantTurnForkHandler;
 }) {
   const turnText = useMemo(
@@ -257,10 +240,6 @@ function CompletedTurnFooter({
     messageId: quoteMessageId,
     timing,
   });
-  const readAloud = useMemo(
-    () => (turnText.trim() ? { text: turnText, serverId, client } : null),
-    [turnText, serverId, client],
-  );
   const money = usePromptCacheMoney();
   const completedAtMs = timing?.completedAt.getTime();
   const durationMs = timing?.durationMs;
@@ -282,7 +261,6 @@ function CompletedTurnFooter({
         }
         metrics={turnMetrics}
         showNativeForkOption={supportsNativeFork}
-        readAloud={readAloud}
         costLabel={sideQuestionActions.usageLabel ?? costLabel}
         onQuote={addQuote && turnText.trim() ? handleQuote : undefined}
         sideQuestionActions={sideQuestionActions.node}

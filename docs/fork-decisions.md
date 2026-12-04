@@ -412,15 +412,15 @@ grep -q '"browser.server.tab.annotate.start.request"' packages/server/src/server
 grep -q "serverBrowserAnnotate: z.boolean().optional()" packages/protocol/src/messages.ts
 grep -q "serverBrowserAnnotate: serverBrowserOf" packages/server/src/server/websocket-server.ts
 grep -q "async serverBrowserAnnotate(" packages/client/src/daemon-client-core.ts
-grep -q "observeServerBrowserScreencast" packages/client/src/daemon-client.ts
+grep -q "observeServerBrowserScreencast" packages/client/src/daemon-client-core.ts
 grep -q "serverBrowserPanelRegistration" packages/app/src/panels/register-panels.ts
 grep -q "server_browser: {" packages/app/src/panels/panel-manifest.ts
 grep -q 'case "server_browser"' packages/app/src/workspace-tabs/identity.ts
 grep -q "openInServerBrowser(url)" packages/app/src/screens/workspace/workspace-screen.tsx
 grep -q "useServerBrowserSync(normalizedServerId)" packages/app/src/screens/workspace/workspace-screen.tsx
-grep -q "closeServerBrowserTab(normalizedServerId, input.target.browserId)" packages/app/src/screens/workspace/workspace-screen.tsx
+grep -q "closeServerBrowserTab(serverId, target.browserId)" packages/app/src/workspace-tabs/close/internal/command.ts
 grep -q "data-testid='server-browser-surface'" packages/app/src/keyboard/focus-scope.ts
-grep -q "<ServerBrowserSettingsRow" packages/app/src/screens/settings/browser-tools-card.tsx
+grep -q "<ServerBrowserSettingsRow" packages/app/src/screens/settings/host-page.tsx
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/browser-tools/tools.test.ts --bail=1 -t "target"
 grep -q "target?: BrowserAutomationTabLocation" packages/server/src/server/browser-tools/broker.ts
 grep -q "location: z.string().optional()" packages/protocol/src/browser-automation/rpc-schemas.ts
@@ -437,8 +437,8 @@ grep -q "serverBrowserTabTarget: serverBrowserOf" packages/server/src/server/web
 grep -q "serverBrowserVideo: z.boolean().optional()" packages/protocol/src/messages.ts
 grep -q "serverBrowserVideo: serverBrowserOf" packages/server/src/server/websocket-server.ts
 grep -q "case ServerBrowserOpcode.VideoKeyframeRequest:" packages/protocol/src/binary-frames/demux.ts
-grep -q "serverBrowserVideoListeners" packages/client/src/daemon-client.ts
-grep -q "encodeServerBrowserVideoKeyframeRequest" packages/client/src/daemon-client.ts
+grep -q "serverBrowserVideoListeners" packages/client/src/daemon-client-core.ts
+grep -q "encodeServerBrowserVideoKeyframeRequest" packages/client/src/daemon-client-core.ts
 grep -q "src/server/server-browser/tab-video-extension" packages/server/package.json
 npx vitest run packages/protocol/src/binary-frames/server-browser.test.ts --bail=1
 ```

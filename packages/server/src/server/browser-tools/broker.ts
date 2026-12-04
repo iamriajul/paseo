@@ -260,7 +260,7 @@ export class BrowserToolsBroker {
 
     const apps = new Map<string, RegisteredBrowserHost[]>();
     for (const host of hosts) {
-      const app = host.client.appId ?? host.client.id;
+      const app = browserAppReconnectKey(host.client);
       apps.set(app, [...(apps.get(app) ?? []), host]);
     }
     const hostResponses = await Promise.all(
@@ -343,11 +343,12 @@ export class BrowserToolsBroker {
 
     if (this.clients.size === 0)
       return { ok: false, payload: this.noBrowserHostFailure(requestId) };
-    // Fork: collapse lingering reconnect connections for the same appId to the newest one.
+    // Fork: collapse lingering reconnect connections for the same app window to the newest one,
+    // keeping distinct windows (different instanceIds) separate so ambiguity is preserved.
     const latestEligibleByApp = new Map<string, RegisteredBrowserHost>();
     for (const host of this.clients.values()) {
       if (!host.target.canOpenTabs) continue;
-      latestEligibleByApp.set(host.client.appId ?? host.client.id, host);
+      latestEligibleByApp.set(browserAppReconnectKey(host.client), host);
     }
     const eligible = Array.from(latestEligibleByApp.values());
     if (eligible.length === 1) return { ok: true, value: eligible[0] };
@@ -526,6 +527,11 @@ function attachBrowserHost(
     return { ...payload, result: { ...result, tabs } };
   }
   return { ...payload, result };
+}
+
+function browserAppReconnectKey(client: BrowserHostClient): string {
+  if (!client.appId) return client.id;
+  return client.instanceId ? `${client.appId}:${client.instanceId}` : client.appId;
 }
 
 function describeBrowserHost(host: RegisteredBrowserHost): string {

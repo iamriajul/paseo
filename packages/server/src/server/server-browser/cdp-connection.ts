@@ -230,7 +230,7 @@ export const HEADLESS_SHELL_ARGS = [
 ];
 
 const NO_SANDBOX_PATTERN = /No usable sandbox|setuid sandbox|zygote_host_impl/i;
-const LAUNCH_TIMEOUT_MS = 15_000;
+const LAUNCH_TIMEOUT_MS = 30_000;
 
 export class ChromiumLaunchError extends Error {
   public constructor(
@@ -296,7 +296,7 @@ async function launchOnce(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new ChromiumLaunchError("Chromium did not answer within 15s", false)),
+      () => reject(new ChromiumLaunchError("Chromium did not answer within 30s", false)),
       LAUNCH_TIMEOUT_MS,
     );
   });

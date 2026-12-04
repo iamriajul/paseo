@@ -3015,6 +3015,8 @@ export const ar: TranslationResources = {
         showChanges: "إظهار التغييرات",
         download: "تنزيل",
         share: "مشاركة",
+        downloadFile: "تنزيل الملف",
+        shareFile: "مشاركة الملف",
       },
       documentUnsupported: "لا يمكن عرض ملفات {{type}} على هذا الجهاز",
       failedToLoad: "فشل تحميل الملف",

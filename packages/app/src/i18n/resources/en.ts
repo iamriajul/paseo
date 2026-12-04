@@ -3016,6 +3016,8 @@ export const en = {
         showChanges: "Show changes",
         download: "Download",
         share: "Share",
+        downloadFile: "Download file",
+        shareFile: "Share file",
       },
       documentUnsupported: "{{type}} files can't be shown on this device",
       failedToLoad: "Failed to load file",

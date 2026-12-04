@@ -2553,9 +2553,18 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
               {leftContent}
             </View>
 
-            {/* Right: dictation, then the trailing action (voice mode, send or stop) */}
+            {/* Right: optional schedule button, context/voice controls, then the trailing action (voice mode, send or stop) */}
             {!isFullscreen && (
               <View style={styles.rightButtonGroup}>
+                <ScheduleButtonTooltip
+                  visible={showScheduleButton}
+                  disabled={disabled}
+                  isConnected={isConnected}
+                  onPress={onSchedulePrompt}
+                  buttonIconSize={toolbarGlyph.size}
+                  accessibilityLabel={t("composer.schedule.schedulePrompt")}
+                  tooltipLabel={t("composer.schedule.schedulePrompt")}
+                />
                 {beforeVoiceContent}
                 <VoiceButtonTooltip
                   visible={mode.showVoice}
@@ -2568,15 +2577,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
                   isRealtimeVoiceForCurrentAgent={isRealtimeVoiceForCurrentAgent}
                   voiceMuteToggleKeys={voiceMuteToggleKeys}
                   dictationToggleKeys={dictationToggleKeys}
-                />
-                <ScheduleButtonTooltip
-                  visible={showScheduleButton}
-                  disabled={disabled}
-                  isConnected={isConnected}
-                  onPress={onSchedulePrompt}
-                  buttonIconSize={toolbarGlyph.size}
-                  accessibilityLabel={t("composer.schedule.schedulePrompt")}
-                  tooltipLabel={t("composer.schedule.schedulePrompt")}
                 />
                 <AlternateSendButtonTooltip
                   action={alternateSendButtonAction}

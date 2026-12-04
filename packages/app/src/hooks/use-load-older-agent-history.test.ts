@@ -220,6 +220,43 @@ describe("loadOlderAgentHistory", () => {
     await expect(Promise.all([first, second])).resolves.toEqual(["loaded", "loaded"]);
   });
 
+  it("starts a new page when a subscriber triggers loadOlder synchronously on setInFlight(false)", async () => {
+    const client = createClient();
+    let followUp: Promise<string> | null = null;
+    const setInFlight = (value: boolean) => {
+      if (!value && !followUp) {
+        followUp = loadOlderAgentHistory(
+          agentId,
+          {
+            client,
+            cursor: { ...someCursor, startSeq: 20 },
+            hasOlder: true,
+            isLoadingOlder: false,
+            setInFlight: () => {},
+          },
+          "reentrant",
+        );
+      }
+    };
+
+    const first = await loadOlderAgentHistory(
+      agentId,
+      {
+        client,
+        cursor: someCursor,
+        hasOlder: true,
+        isLoadingOlder: false,
+        setInFlight,
+      },
+      "reentrant",
+    );
+
+    expect(first).toBe("loaded");
+    await expect(followUp).resolves.toBe("loaded");
+    expect(client.calls).toHaveLength(2);
+    expect(client.calls.map((call) => call.request.cursor.seq)).toEqual([someCursor.startSeq, 20]);
+  });
+
   it("backfills sequential 100-item pages and can stop between pages", async () => {
     const requests: number[] = [];
     let page = 0;

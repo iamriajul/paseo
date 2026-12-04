@@ -261,17 +261,17 @@ function promptCacheAt(
 
 function claudeAgent(overrides: Partial<Agent> & { ttl?: string; cacheWarm?: boolean }): Agent {
   const { ttl, cacheWarm, ...rest } = overrides;
-  const features = [
-    ...(ttl ? [{ type: "select", id: "prompt_cache_ttl", value: ttl }] : []),
-    ...(cacheWarm !== undefined ? [{ type: "toggle", id: "cache_warm", value: cacheWarm }] : []),
-  ];
+  const options: Record<string, unknown> = {
+    ...(ttl ? { prompt_cache_ttl: ttl } : {}),
+    ...(cacheWarm !== undefined ? { cache_warm: cacheWarm } : {}),
+  };
   return {
     id: "agent-1",
     provider: "claude",
     status: "idle",
     labels: {},
     pendingPermissions: [],
-    features,
+    options,
     ...rest,
   } as unknown as Agent;
 }

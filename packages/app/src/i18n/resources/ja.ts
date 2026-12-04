@@ -3010,6 +3010,8 @@ export const ja: TranslationResources = {
         showChanges: "変更を表示",
         download: "ダウンロード",
         share: "共有",
+        downloadFile: "ファイルをダウンロード",
+        shareFile: "ファイルを共有",
       },
       documentUnsupported: "{{type}} ファイルはこのデバイスでは表示できません",
       failedToLoad: "ファイルの読み込みに失敗しました",

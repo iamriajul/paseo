@@ -435,6 +435,7 @@ interface ResumeAgentOptions {
   attention?: AttentionState;
   internal?: boolean;
   approveProjectResources?: boolean;
+  importMissingHistory?: boolean;
 }
 
 interface PluginToolCall {
@@ -3157,7 +3158,7 @@ export class AgentManager {
       launchEnv,
       persistence,
       restoring: true,
-      importMissingHistory: true,
+      importMissingHistory: options?.importMissingHistory ?? true,
     };
   }
 
@@ -7765,6 +7766,9 @@ export class AgentManager {
       undefined,
       {
         workspaceId,
+        // A side question starts with an empty timeline of its own Q&A rather than duplicating
+        // the source chat's transcript into the side pane.
+        importMissingHistory: false,
         // Only its own labels: the source's would make it a subagent or open its tab.
         labels: {
           [SIDE_QUESTION_OF_LABEL]: source.id,

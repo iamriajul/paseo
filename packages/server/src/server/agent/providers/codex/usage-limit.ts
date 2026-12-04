@@ -83,7 +83,9 @@ export interface CodexQuotaFailure {
  * error. The latest rate-limit snapshot covers an error whose text carries no time.
  */
 export function resolveCodexQuotaResetAt(failure: CodexQuotaFailure): Date | null {
-  const fromMessage = parseCodexTryAgainAt(failure.message, failure.now);
-  if (!isCodexQuotaErrorInfo(failure.codexErrorInfo) && !fromMessage) return null;
-  return fromMessage ?? exhaustedWindowsResetAt(failure.rateLimits);
+  if (!isCodexQuotaErrorInfo(failure.codexErrorInfo)) return null;
+  return (
+    parseCodexTryAgainAt(failure.message, failure.now) ??
+    exhaustedWindowsResetAt(failure.rateLimits)
+  );
 }

@@ -33,17 +33,12 @@ describe("metadataGeneration.customEndpoint mutable config", () => {
     });
   });
 
-  test("defaults custom endpoint to disabled empty strings when omitted", () => {
+  test("omits custom endpoint when not configured", () => {
     const parsed = MutableDaemonConfigSchema.parse({
       mcp: { injectIntoAgents: true },
     });
 
-    expect(parsed.metadataGeneration.customEndpoint).toEqual({
-      enabled: false,
-      baseUrl: "",
-      apiKey: "",
-      model: "",
-    });
+    expect(parsed.metadataGeneration.customEndpoint).toBeUndefined();
   });
 
   test("accepts a partial customEndpoint patch", () => {

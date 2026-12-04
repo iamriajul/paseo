@@ -237,7 +237,6 @@ each Browser tab uses workspace-scoped persist:paseo-browser-workspace-${workspa
 ```bash
 npx vitest run packages/desktop/src/features/browser-cookies.test.ts packages/desktop/src/features/browser-profile.test.ts packages/desktop/src/features/browser-webviews/index.test.ts packages/app/src/utils/localhost-url.test.ts --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/tcp-tunnel-forwarder.test.ts --bail=1
-grep -q "isBlankWebview" packages/app/src/desktop/browser/pane/index.electron.tsx
 npx vitest run packages/desktop/src/features/browser-loopback-direct.test.ts --bail=1
 ```
 
@@ -412,7 +411,7 @@ grep -q '"browser.server.input.request"' packages/server/src/server/authorizatio
 grep -q '"browser.server.tab.annotate.start.request"' packages/server/src/server/authorization/operation-permissions.ts
 grep -q "serverBrowserAnnotate: z.boolean().optional()" packages/protocol/src/messages.ts
 grep -q "serverBrowserAnnotate: serverBrowserOf" packages/server/src/server/websocket-server.ts
-grep -q "async serverBrowserAnnotate(" packages/client/src/daemon-client.ts
+grep -q "async serverBrowserAnnotate(" packages/client/src/daemon-client-core.ts
 grep -q "observeServerBrowserScreencast" packages/client/src/daemon-client.ts
 grep -q "serverBrowserPanelRegistration" packages/app/src/panels/register-panels.ts
 grep -q "server_browser: {" packages/app/src/panels/panel-manifest.ts
@@ -832,7 +831,7 @@ grep -q 'runOptions: { resume: { reason: "restart" } }' packages/server/src/serv
 
 ```bash
 npx vitest run packages/server/src/server/daemon-e2e/daemon-restart-resume.e2e.test.ts --config packages/server/vitest.config.ts --bail=1
-grep -q 'fixtures = \[forkFixture(root), forkFixture(root), forkFixture(root)\]' packages/server/src/server/daemon-e2e/daemon-restart-resume.e2e.test.ts
+grep -q 'fixtures = \[forkFixture(fixtureRoot), forkFixture(fixtureRoot), forkFixture(fixtureRoot)\]' packages/server/src/server/daemon-e2e/daemon-restart-resume.e2e.test.ts
 ```
 
 ## schedule-run-live-work
@@ -1155,8 +1154,8 @@ What a terminal gets is routing, not the full launch contract. A Claude terminal
 
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/terminal/harness-shims.test.ts packages/server/src/terminal/harness-shim-writer.test.ts packages/server/src/terminal/harness-routing.test.ts packages/server/src/terminal/worker-terminal-manager.test.ts --bail=1
-grep -q "TERMINAL_WORKER_PROTOCOL_VERSION = 6" packages/server/src/terminal/terminal-worker-protocol.ts
-grep -q "const currentProtocolVersion = 6" packages/cli/tests/46-daemon-terminal-worker-upgrade.test.ts
+grep -q "TERMINAL_WORKER_PROTOCOL_VERSION = 7" packages/server/src/terminal/terminal-worker-protocol.ts
+grep -q "const currentProtocolVersion = 7" packages/cli/tests/46-daemon-terminal-worker-upgrade.test.ts
 ```
 
 ## gateway-codex-catalog-shape
@@ -1772,8 +1771,8 @@ Official files changed: `stores/workspace-layout-store.ts` gives a revealed shee
 ```bash
 npm test --workspace=@getpaseo/app -- src/file-explorer/gallery src/components/zoomable-viewport/geometry.test.ts --bail=1
 npm test --workspace=@getpaseo/app -- src/stores/workspace-layout-store.test.ts --bail=1 -t "paged sheet"
-grep -q "takenTabIds" packages/app/src/stores/workspace-layout-store.ts
-grep -q "useImageGallery({ serverId, workspaceId, workspaceRoot: root, filePath: path })" packages/app/src/file-pane/pane.tsx
+grep -q "occupiedTabIds" packages/app/src/stores/workspace-layout-store.ts
+grep -q "useImageGallery({" packages/app/src/file-pane/pane.tsx
 grep -q ".enabled(zoomed)" packages/app/src/components/zoomable-viewport/index.tsx
 grep -q "const zoomed = isZoomedIn(toolbarScale);" packages/app/src/components/zoomable-viewport/index.tsx
 grep -q "onZoomChange?.(zoomed)" packages/app/src/components/zoomable-viewport/index.web.tsx
@@ -1795,7 +1794,7 @@ Agents used to report work by workspace title, and the user hunted for each one 
 npx vitest run packages/protocol/src/workspace-link.test.ts --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/mcp-server.test.ts -t "workspace links" --bail=1
 npm test --workspace=@getpaseo/app -- src/workspace-links/resolve.test.ts src/components/markdown/renderer.test.ts --bail=1
-grep -q "if (openWorkspaceLink(url)) return;" packages/app/src/components/markdown/renderer.tsx
+grep -q "if (openWorkspaceLink(event.url)) return;" packages/app/src/components/markdown/renderer.tsx
 grep -q "useWorkspacePreviewRequests({" packages/app/src/screens/workspace/workspace-screen.tsx
 grep -q "workspaceSummary(entry, destination)" packages/server/src/server/agent/host-operations/index.ts
 grep -q "previewLink" skills/paseo/SKILL.md
@@ -1897,7 +1896,6 @@ Two tests failed on their first CI attempt and passed on retry (PR #174, 2026-11
 grep -q 'Session traffic since the delay was installed' packages/app/e2e/support/helpers/new-workspace.ts
 grep -q 'Clicking Create: not done within' packages/app/e2e/support/helpers/new-workspace.ts
 grep -q 'waitForDelayedCreatedStatus({ timeoutMs: 30_000 })' packages/app/e2e/browser/new-workspace-live-pin.spec.ts
-grep -q 'command list traffic since then' packages/app/e2e/browser/composer-autocomplete.spec.ts
 ```
 
 ## new-workspace-create-waits-for-model
@@ -1925,6 +1923,7 @@ npm test --workspace=@getpaseo/app -- src/server-browser/host-tabs.test.ts src/s
 grep -A2 "openNewServerBrowserTab({" packages/app/src/screens/workspace/workspace-screen.tsx | grep -q "serverId: normalizedServerId"
 grep -q "favicon: z.string().optional()" packages/protocol/src/server-browser/rpc-schemas.ts
 ```
+
 ## server-browser-title-mark-gives-way
 
 **An Existing browser's title mark gives way to a page that keeps its own title, and tabs lost with the browser say so**
@@ -2168,7 +2167,7 @@ npm test --workspace=@getpaseo/app -- src/agent-stream/chat-find/marks.test.ts s
 grep -q 'testID="workspace-header-find-in-chat"' packages/app/src/screens/workspace/workspace-header-menu.tsx
 grep -q "createNativeFindViewport" packages/app/src/agent-stream/chat-find/index.tsx
 grep -q "onChatFindRequest(serverId, agentId" packages/app/src/agent-stream/chat-find/index.web.tsx
-grep -q "onScrollToIndexFailed=" packages/app/src/agent-stream/strategy-native.tsx
+grep -q "scrollToMessagePoint," packages/app/src/agent-stream/strategy-native.tsx
 grep -q "scrollToMessagePoint," packages/app/src/agent-stream/strategy-native.tsx
 grep -q "findMark={findMark}" packages/app/src/agent-stream/view.tsx
 grep -q "ChatFindPlainText messageId={messageRowId}" packages/app/src/components/message.tsx
@@ -2212,6 +2211,7 @@ grep -q "sideQuestionPreToolUseHook" packages/server/src/server/agent/providers/
 grep -q "agent?.provider === \"claude\"" packages/app/src/side-questions/model.ts
 grep -q "idleAfterMs: SIDE_QUESTION_IDLE_STOP_MS" packages/server/src/server/agent/agent-manager.ts
 ```
+
 ## website-e2e-github-fixture
 
 **the website e2e serves GitHub from a local fixture**

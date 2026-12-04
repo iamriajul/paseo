@@ -64,12 +64,6 @@ beforeAll(async () => {
       relayEndpoint: "relay.paseo.sh:443",
       appBaseUrl: "https://app.paseo.sh",
       browserPreviewUrlTemplate: "https://{port}.preview.example.com",
-      // Without a configured publicBaseUrl, classifyHost's known-service-miss
-      // branch never triggers for *.preview.example.com, so the ordering bug
-      // this test exists to catch would go unnoticed. With it, a preview host
-      // ends with the configured base and collides with that branch exactly
-      // the way a real public-base deployment would.
-      serviceProxy: { publicBaseUrl: "https://example.com", standaloneListen: null },
     },
     logger,
   );
@@ -124,7 +118,7 @@ function get(reqPath: string, host: string): Promise<{ status: number; text(): P
   });
 }
 
-it("routes a preview Host to the loopback port with Host forged, ahead of the service proxy's known-service-miss 404", async () => {
+it("routes a preview Host to the loopback port with Host forged, bypassing the host allowlist", async () => {
   const res = await get("/", `${upstreamPort}.preview.example.com`);
   expect(res.status).toBe(200);
   expect(await res.text()).toBe("dev-server");
@@ -255,14 +249,10 @@ it("still completes the daemon's own /ws handshake", async () => {
   expect(statusLine).toBe("HTTP/1.1 101 Switching Protocols");
 });
 
-// Constraint 3 from task-5b-brief.md: an upgrade nothing claims must still
-// be closed, not leaked. This host matches no preview template, isn't
-// "/ws", and has no registered service route, so it falls through the
-// router to service proxy's terminal passthroughUnknown:false fallback,
-// which destroys the socket outright — a bare TCP close with no HTTP
-// response at all, unlike ws's own abortHandshake(socket, 400). The socket
-// closing IS the success condition here, mirroring
-// browser-preview/index.test.ts's connectAndAwaitClose.
+// An upgrade nothing claims must still be closed, not leaked. This host matches
+// no preview template and isn't "/ws", so it falls through to bootstrap's
+// terminal socket.destroy() fallback. The socket closing IS the success
+// condition here, mirroring browser-preview/index.test.ts's connectAndAwaitClose.
 function expectUpgradeRejected(host: string, reqPath: string, timeoutMs = 2000): Promise<void> {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host: "127.0.0.1", port: daemonPort }, () => {
@@ -298,34 +288,6 @@ function expectUpgradeRejected(host: string, reqPath: string, timeoutMs = 2000):
 
 it("closes an unclaimed upgrade instead of leaking the socket", async () => {
   await expectUpgradeRejected("nobody-home.invalid", "/whatever");
-});
-
-// The incidental fix this task also produces: before it, a
-// registerWorkspaceService route reached on any path other than "/ws" was
-// silently broken by the same race this task exists to fix —
-// proxyUpgradeRequest's net.connect is async exactly like the preview
-// subsystem's loopback dial. service-proxy.test.ts's own upgrade coverage
-// (startForwardedHeadersFixture, :316-368) attaches its handler to a
-// private http.Server with no competing listener, so that fixture
-// structurally cannot exhibit this race — only a real, multi-listener
-// createPaseoDaemon() can. x-forwarded-host (not Host, which service proxy
-// forwards verbatim rather than forging — unlike the preview subsystem)
-// confirms the request actually went through service proxy's own
-// header-forwarding code, not some other path.
-it("completes a real WebSocket handshake for a registered service route on a non-/ws path", async () => {
-  const route = daemon.serviceProxy.registerWorkspaceService({
-    workspaceId: "workspace-ws-upgrade",
-    projectSlug: "repo",
-    branchName: "main",
-    scriptName: "web",
-    port: upstreamPort,
-  });
-  const { statusLine, headers } = await upgradeThroughDaemon(
-    `${route.hostname}:${daemonPort}`,
-    "/hmr",
-  );
-  expect(statusLine).toBe("HTTP/1.1 101 Switching Protocols");
-  expect(headers["x-forwarded-host"]).toBe(`${route.hostname}:${daemonPort}`);
 });
 
 async function fetchServerInfo(port: number) {

@@ -236,7 +236,10 @@ export function ProviderModels({
           },
         },
       })
-        .then(() => refreshSnapshot([provider as AgentProvider]))
+        .then(() => {
+          void refreshSnapshot([provider as AgentProvider]).catch(() => undefined);
+          return undefined;
+        })
         .finally(() => {
           setDeletingModelId((current) => (current === modelId ? null : current));
         });
@@ -865,6 +868,16 @@ function CustomModelFormSheet({
   const [lookingUp, setLookingUp] = useState(false);
   const lastAutofilledRef = useRef(createEmptyAutofillSnapshot());
   const lookupRequestIdRef = useRef(0);
+  const blurLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelPendingBlurLookup = useCallback(() => {
+    if (blurLookupTimerRef.current !== null) {
+      clearTimeout(blurLookupTimerRef.current);
+      blurLookupTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelPendingBlurLookup, [cancelPendingBlurLookup]);
 
   const isEdit = mode.kind === "edit";
   // The auto-compact threshold only takes effect for Claude-backed providers
@@ -915,6 +928,8 @@ function CustomModelFormSheet({
 
   useEffect(() => {
     if (!visible) {
+      cancelPendingBlurLookup();
+      lookupRequestIdRef.current += 1;
       setModelId("");
       setLabel("");
       setContextWindow("");
@@ -950,7 +965,7 @@ function CustomModelFormSheet({
           maxOutput: fields.maxOutput,
         }
       : createEmptyAutofillSnapshot();
-  }, [mode, visible]);
+  }, [cancelPendingBlurLookup, mode, visible]);
 
   const applyCandidate = useCallback(
     (candidate: ModelsDevCandidateLike, options?: { forceSource?: boolean }) => {
@@ -1033,8 +1048,20 @@ function CustomModelFormSheet({
   }, [applyCandidate, client, mode, modelId, t]);
 
   const handleModelIdLookup = useCallback(() => {
+    cancelPendingBlurLookup();
     void runModelsDevLookup();
-  }, [runModelsDevLookup]);
+  }, [cancelPendingBlurLookup, runModelsDevLookup]);
+
+  const handleModelIdBlur = useCallback(() => {
+    cancelPendingBlurLookup();
+    // Defer blur lookup past the mousedown -> mouseup -> click sequence so rendering
+    // lookup status text above the action row cannot shift the Add/Cancel buttons
+    // under a pointer click in progress.
+    blurLookupTimerRef.current = setTimeout(() => {
+      blurLookupTimerRef.current = null;
+      void runModelsDevLookup();
+    }, 150);
+  }, [cancelPendingBlurLookup, runModelsDevLookup]);
 
   const openSourcePicker = useCallback(() => {
     setSourceOpen(true);
@@ -1075,6 +1102,9 @@ function CustomModelFormSheet({
     });
     const nextModels = buildCustomModelList(additionalModels, nextModel, originalId);
 
+    cancelPendingBlurLookup();
+    lookupRequestIdRef.current += 1;
+    setLookingUp(false);
     setError(null);
     setSaving(true);
     void patchConfig({
@@ -1084,8 +1114,11 @@ function CustomModelFormSheet({
         },
       },
     })
-      .then(() => onSaved())
-      .then(() => onClose())
+      .then(() => {
+        void onSaved().catch(() => undefined);
+        onClose();
+        return undefined;
+      })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : t("settings.providers.models.failedToSave"));
       })
@@ -1094,6 +1127,7 @@ function CustomModelFormSheet({
     additionalModels,
     autoCompactThresholdPercent,
     canSave,
+    cancelPendingBlurLookup,
     candidates,
     contextWindow,
     idConflict,

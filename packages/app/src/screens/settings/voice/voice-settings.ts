@@ -7,10 +7,15 @@ import type {
 // What the Voice page needs to know about speech providers and models, kept free of React
 // so the option lists and model states are testable on their own.
 
-export type SpeechProvider = "local" | "openai";
+export type SpeechProvider = "local" | "openai" | "cliproxyapi";
 export type SpeechModelKind = "stt" | "tts";
 
 export const SPEECH_PROVIDERS: readonly SpeechProvider[] = ["local", "openai"];
+export const SPEECH_PROVIDERS_BY_KIND: Record<SpeechModelKind, readonly SpeechProvider[]> = {
+  stt: ["local", "openai", "cliproxyapi"],
+  tts: ["local", "openai"],
+};
+export const DEFAULT_CLIPROXYAPI_STT_MODEL = "chatgpt-transcribe";
 
 // The three places that use speech. Each carries its own provider settings in config.json
 // under `features.<site>`.
@@ -37,6 +42,12 @@ export type SpeechSite =
       model?: string;
       language?: string;
       voice?: string;
+    }
+  | {
+      provider: "cliproxyapi";
+      gatewayConfigured: boolean;
+      model?: string;
+      language?: string;
     }
   | { provider: "unknown"; id: string };
 
@@ -65,6 +76,14 @@ function toSpeechSite(settings: SpeechSiteSettings): SpeechSite {
       model: text(settings.model),
       language: text(settings.language),
       voice: text(settings.voice),
+    };
+  }
+  if (settings.provider === "cliproxyapi") {
+    return {
+      provider: "cliproxyapi",
+      gatewayConfigured: settings.gatewayConfigured !== false,
+      model: text(settings.model),
+      language: text(settings.language),
     };
   }
   return { provider: "unknown", id: settings.provider };
@@ -105,6 +124,10 @@ const DEFAULT_OPENAI_VOICE = "alloy";
 export interface SpeechModelOption {
   value: string;
   label: string;
+}
+
+export function resolveCliProxyApiModel(model: string | undefined): string {
+  return model ?? DEFAULT_CLIPROXYAPI_STT_MODEL;
 }
 
 export function resolveOpenAiModel(kind: SpeechModelKind, model: string | undefined): string {
@@ -151,6 +174,7 @@ function withSelected(options: SpeechModelOption[], selected: string): SpeechMod
 export type SpeechSiteSummary =
   | { kind: "local"; model: string | null }
   | { kind: "openai"; model: string; missingKey: boolean }
+  | { kind: "cliproxyapi"; model: string; missingGateway: boolean }
   | { kind: "unknown"; provider: string };
 
 export function summarizeSpeechSite(input: {
@@ -171,6 +195,12 @@ export function summarizeSpeechSite(input: {
         kind: "openai",
         model: resolveOpenAiModel(kind, site.model),
         missingKey: !site.hasApiKey && !input.envOverrides[speechSiteFieldPath(siteId, "apiKey")],
+      };
+    case "cliproxyapi":
+      return {
+        kind: "cliproxyapi",
+        model: resolveCliProxyApiModel(site.model),
+        missingGateway: !site.gatewayConfigured,
       };
     case "unknown":
       return { kind: "unknown", provider: site.id };

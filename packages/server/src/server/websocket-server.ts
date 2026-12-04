@@ -2382,8 +2382,6 @@ export class VoiceAssistantWebSocketServer {
         commitsList: true,
         // COMPAT(metadataCustomEndpoint): added 2026-07-28, remove after 2027-01-28.
         metadataCustomEndpoint: true,
-        // COMPAT(voiceReadAloudRewrite): added in v0.10.0, remove gate after 2027-04-03 once daemon floor advertises it.
-        voiceReadAloudRewrite: true,
         // COMPAT(voiceDictationPolish): added in v0.10.0, remove gate after 2027-04-03 once daemon floor advertises it.
         voiceDictationPolish: true,
         modelsDevLookup: true,

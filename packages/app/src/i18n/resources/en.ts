@@ -2268,15 +2268,6 @@ export const en = {
       holdDesktopFallback: "Hold Space to talk",
     },
   },
-  readAloud: {
-    play: "Read aloud",
-    playRewritten: "Read aloud, rewritten for speech",
-    stop: "Stop reading aloud",
-    rewriting: "Rewriting for speech…",
-    errors: {
-      failed: "Couldn't read this aloud",
-    },
-  },
   rewind: {
     tooltip: "Rewind to this message",
     warning: "This action cannot be undone",
@@ -2892,6 +2883,7 @@ export const en = {
       providers: {
         local: "Local",
         openai: "OpenAI",
+        cliproxyapi: "CLIProxyAPI",
       },
       voice: "Voice",
       save: "Save",
@@ -2926,6 +2918,13 @@ export const en = {
         missingKey: "API key missing",
         baseUrl: "Base URL",
         baseUrlHint: "For OpenAI-compatible servers. Leave empty to use OpenAI.",
+      },
+      cliproxyapi: {
+        modelHint:
+          "Uses your configured CLIProxyAPI gateway (/v1/audio/transcriptions). Leave empty for chatgpt-transcribe.",
+        notConfigured: "Gateway not configured",
+        notConfiguredHint:
+          "Configure agents.cliproxyapi in the host's config.json (or PASEO_CLIPROXYAPI_* env vars) to transcribe through CLIProxyAPI.",
       },
       models: {
         loading: "Loading models...",

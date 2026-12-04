@@ -171,4 +171,24 @@ describe("speech provider form", () => {
       voiceMode: { tts: { provider: "openai", apiKey: "sk-test", voice: "nova" } },
     });
   });
+
+  it("saves CLIProxyAPI dictation provider with optional custom model", async () => {
+    const form = open({ siteId: "dictation.stt" });
+    form.setProvider("cliproxyapi");
+    expect(form.getState().canSave).toBe(true);
+    expect(await savedPatch(form)).toEqual({
+      dictation: { stt: { provider: "cliproxyapi" } },
+    });
+
+    const withModel = open({
+      siteId: "dictation.stt",
+      site: { provider: "cliproxyapi", gatewayConfigured: true },
+    });
+    expect(withModel.getState().canSave).toBe(false);
+    withModel.setCliProxyApiModel("whisper-large-v3");
+    expect(withModel.getState().canSave).toBe(true);
+    expect(await savedPatch(withModel)).toEqual({
+      dictation: { stt: { provider: "cliproxyapi", model: "whisper-large-v3" } },
+    });
+  });
 });

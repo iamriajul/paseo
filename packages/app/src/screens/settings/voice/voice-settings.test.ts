@@ -119,4 +119,24 @@ describe("voice settings", () => {
       "English, Chinese, German, Spanish, Russian, Korean, French, Japanese, Portuguese, Turkish and 2 more",
     );
   });
+
+  it("summarizes CLIProxyAPI dictation with default model and gateway status", () => {
+    expect(
+      summarizeSpeechSite({
+        siteId: "dictation.stt",
+        site: { provider: "cliproxyapi", gatewayConfigured: true },
+        envOverrides: {},
+        localModels: catalog,
+      }),
+    ).toEqual({ kind: "cliproxyapi", model: "chatgpt-transcribe", missingGateway: false });
+
+    expect(
+      summarizeSpeechSite({
+        siteId: "dictation.stt",
+        site: { provider: "cliproxyapi", gatewayConfigured: false, model: "whisper-large-v3" },
+        envOverrides: {},
+        localModels: catalog,
+      }),
+    ).toEqual({ kind: "cliproxyapi", model: "whisper-large-v3", missingGateway: true });
+  });
 });

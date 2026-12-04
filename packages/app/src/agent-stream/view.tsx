@@ -269,8 +269,6 @@ function renderStreamItemWithTurnFooter(input: {
   strategy: TurnContentStrategy;
   supportsTimelineCursor: boolean;
   supportsNativeFork?: boolean;
-  serverId?: string;
-  client?: DaemonClient | null;
   onForkAssistantTurn?: AssistantTurnForkHandler;
   /** Below the row and its turn footer: the warm-ups that followed it. */
   after?: ReactNode;
@@ -290,8 +288,6 @@ function renderStreamItemWithTurnFooter(input: {
       nextTurnCursor={input.layoutItem.belowItem?.timelineCursor}
       supportsTimelineCursor={input.supportsTimelineCursor}
       supportsNativeFork={input.supportsNativeFork}
-      serverId={input.serverId}
-      client={input.client}
       onForkAssistantTurn={input.onForkAssistantTurn}
     />
   ) : null;
@@ -1565,19 +1561,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           strategy: streamRenderStrategy,
           supportsTimelineCursor: supportsAgentForkContextCursor,
           supportsNativeFork,
-          serverId: resolvedServerId,
-          client,
           onForkAssistantTurn: readOnly ? undefined : handleForkAssistantTurn,
         });
       },
       [
         getTurnIndent,
         getWarmUpStretch,
-        client,
         handleForkAssistantTurn,
         readOnly,
         renderStreamItemContent,
-        resolvedServerId,
         streamRenderStrategy,
         supportsAgentForkContextCursor,
         supportsNativeFork,
@@ -1604,8 +1596,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               strategy={streamRenderStrategy}
               supportsTimelineCursor={supportsAgentForkContextCursor}
               supportsNativeFork={supportsNativeFork}
-              serverId={resolvedServerId}
-              client={client}
               onForkAssistantTurn={readOnly ? undefined : handleForkAssistantTurn}
               onForkInFlightTurn={readOnly ? undefined : handleForkInFlightTurn}
             />
@@ -1621,7 +1611,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           </>
         ) : null,
       [
-        client,
         footerWarmUps,
         handleForkAssistantTurn,
         handleForkInFlightTurn,
@@ -1629,7 +1618,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         isTurnActive,
         baseRenderModel.turnTiming.runningStartedAt,
         bottomTurnFooterHost,
-        resolvedServerId,
         streamRenderStrategy,
         supportsAgentForkContextCursor,
         supportsNativeFork,

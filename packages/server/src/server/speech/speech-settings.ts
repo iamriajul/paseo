@@ -1,11 +1,13 @@
 import type { SpeechSettings, SpeechSettingsPatch } from "@getpaseo/protocol/speech/rpc-schemas";
 
+import { resolveGatewayConfig } from "../agent/gateway/config.js";
 import {
   PersistedConfigSchema,
   SpeechSttConfigSchema,
   SpeechTtsConfigSchema,
   type PersistedConfig,
 } from "../persisted-config.js";
+import { CLIPROXYAPI_STT_MODEL_ENV } from "./providers/cliproxyapi/config.js";
 import { resolveRequestedSpeechProviders, resolveSpeechConfig } from "./speech-config-resolver.js";
 import type { SpeechService } from "./speech-runtime.js";
 import { LocalSttModelIdSchema, LocalTtsModelIdSchema } from "./providers/local/models.js";
@@ -65,7 +67,10 @@ export function readSpeechSettings(persisted: PersistedConfig, env: NodeJS.Proce
     const configured = site?.provider === provider ? site : undefined;
     const { apiKey, ...fields } = configured ?? {};
     const openaiModelEnv = kind === "stt" ? "STT_MODEL" : "TTS_MODEL";
-    recordOverride(`${path}.model`, [provider === "openai" ? openaiModelEnv : localModelEnv]);
+    let modelEnv = localModelEnv;
+    if (provider === "openai") modelEnv = openaiModelEnv;
+    else if (provider === "cliproxyapi") modelEnv = CLIPROXYAPI_STT_MODEL_ENV;
+    recordOverride(`${path}.model`, [modelEnv]);
     if (kind === "stt") {
       const languageVars =
         path === "features.dictation.stt"
@@ -87,6 +92,8 @@ export function readSpeechSettings(persisted: PersistedConfig, env: NodeJS.Proce
       if (kind === "stt") {
         recordOverride(`${path}.confidenceThreshold`, ["STT_CONFIDENCE_THRESHOLD"]);
       } else recordOverride(`${path}.voice`, ["TTS_VOICE"]);
+    } else if (provider === "cliproxyapi" && kind === "stt") {
+      recordOverride(`${path}.confidenceThreshold`, ["STT_CONFIDENCE_THRESHOLD"]);
     } else if (kind === "tts") {
       recordOverride(`${path}.speakerId`, ["PASEO_VOICE_LOCAL_TTS_SPEAKER_ID"]);
       recordOverride(`${path}.speed`, ["PASEO_VOICE_LOCAL_TTS_SPEED"]);
@@ -96,6 +103,11 @@ export function readSpeechSettings(persisted: PersistedConfig, env: NodeJS.Proce
       provider,
       ...(provider === "openai"
         ? { hasApiKey: typeof apiKey === "string" && apiKey.trim().length > 0 }
+        : {}),
+      ...(provider === "cliproxyapi"
+        ? {
+            gatewayConfigured: resolveGatewayConfig(persisted.agents?.cliproxyapi, env) !== null,
+          }
         : {}),
     };
   }

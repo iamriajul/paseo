@@ -2954,6 +2954,8 @@ export const es: TranslationResources = {
         showChanges: "Mostrar cambios",
         download: "Descargar",
         share: "Compartir",
+        downloadFile: "Descargar archivo",
+        shareFile: "Compartir archivo",
       },
       documentUnsupported: "Los archivos {{type}} no se pueden mostrar en este dispositivo",
       failedToLoad: "No se pudo cargar el archivo",

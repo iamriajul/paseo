@@ -83,7 +83,11 @@ import {
   setWorkspaceActivePaseoBrowserId,
   unregisterPaseoBrowserHost,
 } from "./features/browser-webviews/index.js";
-import { isNamedBrowserProfileSlug, parseBrowserPartition } from "./features/browser-partition.js";
+import {
+  PASEO_BROWSER_PROFILE_PARTITION,
+  isNamedBrowserProfileSlug,
+  parseBrowserPartition,
+} from "./features/browser-partition.js";
 import {
   handleLoopbackTunnelClose,
   handleLoopbackTunnelData,
@@ -203,7 +207,12 @@ function readAttachedBrowserInput(input: unknown): AttachedBrowserInput | null {
   }
   const record = input as Record<string, unknown>;
   const partition = record.partition;
-  if (typeof partition !== "string" || parseBrowserPartition(partition) === null) {
+  const isForkPartition =
+    typeof partition === "string" && partition.startsWith(`${PASEO_BROWSER_PROFILE_PARTITION}-`);
+  if (
+    typeof partition !== "string" ||
+    (parseBrowserPartition(partition) === null && !isForkPartition)
+  ) {
     return null;
   }
   if (typeof record.browserId !== "string" || record.browserId.trim().length === 0) {

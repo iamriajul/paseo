@@ -131,5 +131,13 @@ describe("resolveCodexQuotaResetAt", () => {
         now: at(),
       }),
     ).toBeNull();
+    expect(
+      resolveCodexQuotaResetAt({
+        message: "Upstream maintenance, try again at 4:45 PM.",
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 503 } },
+        rateLimits: NO_LIMITS,
+        now: at(),
+      }),
+    ).toBeNull();
   });
 });

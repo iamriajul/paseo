@@ -665,7 +665,6 @@ describe("dispatchComposerAgentMessage", () => {
           quote: { id: "q2", origin: "side_question", text: "aside answer", partial: false },
         },
       ],
-      encodeImages: async () => [],
       submission: stream,
     });
 
@@ -689,7 +688,6 @@ describe("dispatchComposerAgentMessage", () => {
       attachments: [
         { kind: "quote", quote: { id: "q1", origin: "user", text: "do X", partial: false } },
       ],
-      encodeImages: async () => [],
       submission: createFakeStream(),
     });
     expect(client.calls[0]?.text).toBe("> [Quoted from my earlier message]\n> do X");

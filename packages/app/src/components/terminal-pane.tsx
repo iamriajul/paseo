@@ -113,7 +113,6 @@ import {
   type WorkspaceFileOpenRequest,
 } from "@/workspace/file-open";
 import { shouldRouteWorkspaceUrlToProxiedBrowser } from "@/desktop/browser/proxy";
-import { openExternalUrl } from "@/utils/open-external-url";
 
 interface TerminalPaneProps {
   serverId: string;
@@ -1140,13 +1139,18 @@ export function TerminalPane({
     [onOpenWorkspaceFile],
   );
   const handleOpenExternalUrl = useStableEvent((url: string) => {
+    if (onOpenBrowserUrl && shouldRouteWorkspaceUrlToProxiedBrowser({ serverId, url })) {
+      onOpenBrowserUrl(url);
+      return;
+    }
+
     const action = resolveWorkspaceUrlOpenAction({
       url,
       hasWorkspaceBrowser,
       vscodeProxyUri,
     });
 
-    if (action.kind === "browser" && onOpenUrlInBrowserTab(action.url)) {
+    if (action.kind === "browser" && onOpenUrlInBrowserTab?.(action.url)) {
       return;
     }
 
@@ -1268,17 +1272,6 @@ export function TerminalPane({
     rendererReadyStreamKey,
     terminalStreamKey,
   });
-
-  const handleOpenExternalUrl = useCallback(
-    async (url: string) => {
-      if (onOpenBrowserUrl && shouldRouteWorkspaceUrlToProxiedBrowser({ serverId, url })) {
-        onOpenBrowserUrl(url);
-        return;
-      }
-      await openExternalUrl(url);
-    },
-    [onOpenBrowserUrl, serverId],
-  );
 
   if (!client || !isConnected) {
     return (

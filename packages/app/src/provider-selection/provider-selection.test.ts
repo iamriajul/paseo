@@ -120,9 +120,10 @@ describe("combined model selector data", () => {
         },
       ],
     };
-    const [provider] = buildSelectableProviderSelectorProviders([
-      snapshotEntry({ provider: "claude", models: [warningModel] }),
-    ]);
+    const [provider] = buildSelectableProviderSelectorProviders(
+      [snapshotEntry({ provider: "claude", models: [warningModel] })],
+      { isConnected: true, selectedProvider: "claude" },
+    );
 
     expect(provider?.modelSelection).toMatchObject({
       kind: "models",
@@ -137,21 +138,24 @@ describe("combined model selector data", () => {
   });
 
   it("marks CLIProxyAPI discovered models and leaves manifest rows unmarked", () => {
-    const [provider] = buildSelectableProviderSelectorProviders([
-      snapshotEntry({
-        provider: "claude",
-        models: [
-          { provider: "claude", id: "claude-opus-4-8", label: "Opus 4.8" },
-          {
-            provider: "claude",
-            id: "space-bunny-free",
-            label: "Space Bunny Free",
-            metadata: { source: "cliproxyapi" },
-          },
-          { provider: "claude", id: "cliproxyapi/grok-4.6", label: "Grok 4.6" },
-        ],
-      }),
-    ]);
+    const [provider] = buildSelectableProviderSelectorProviders(
+      [
+        snapshotEntry({
+          provider: "claude",
+          models: [
+            { provider: "claude", id: "claude-opus-4-8", label: "Opus 4.8" },
+            {
+              provider: "claude",
+              id: "space-bunny-free",
+              label: "Space Bunny Free",
+              metadata: { source: "cliproxyapi" },
+            },
+            { provider: "claude", id: "cliproxyapi/grok-4.6", label: "Grok 4.6" },
+          ],
+        }),
+      ],
+      { isConnected: true, selectedProvider: "claude" },
+    );
 
     expect(provider?.modelSelection).toMatchObject({
       kind: "models",

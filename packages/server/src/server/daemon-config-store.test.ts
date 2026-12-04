@@ -1417,6 +1417,12 @@ describe("DaemonConfigStore", () => {
       undefined,
     );
 
+    const defaultCustomEndpoint = {
+      enabled: false,
+      baseUrl: "",
+      apiKey: "",
+      model: "",
+    };
     const updated = await store.patch({
       metadataGeneration: {
         instructions: "  Write in Simplified Chinese.\nDo not use em dashes.  ",
@@ -1425,6 +1431,7 @@ describe("DaemonConfigStore", () => {
     expect(updated.metadataGeneration).toEqual({
       providers: [{ provider: "claude", model: "haiku" }],
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
+      customEndpoint: defaultCustomEndpoint,
     });
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
@@ -1439,6 +1446,7 @@ describe("DaemonConfigStore", () => {
     expect(withProviders.metadataGeneration).toEqual({
       providers: [{ provider: "codex", model: "gpt-5.4-mini" }],
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
+      customEndpoint: defaultCustomEndpoint,
     });
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({
       providers: [{ provider: "codex", model: "gpt-5.4-mini" }],
@@ -1450,6 +1458,7 @@ describe("DaemonConfigStore", () => {
     expect(afterRemove.metadataGeneration).toEqual({
       providers: [],
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
+      customEndpoint: defaultCustomEndpoint,
     });
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({
       providers: [],
@@ -1460,7 +1469,10 @@ describe("DaemonConfigStore", () => {
     const cleared = await store.patch({
       metadataGeneration: { instructions: "   \n  " },
     });
-    expect(cleared.metadataGeneration).toEqual({ providers: [] });
+    expect(cleared.metadataGeneration).toEqual({
+      providers: [],
+      customEndpoint: defaultCustomEndpoint,
+    });
     expect(cleared.metadataGeneration.instructions).toBeUndefined();
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({ providers: [] });
   });
@@ -1511,7 +1523,6 @@ describe("DaemonConfigStore", () => {
 
     const persisted = loadPersistedConfig(paseoHome);
     expect(persisted.agents?.metadataGeneration).toEqual({
-      providers: [],
       customEndpoint: {
         enabled: true,
         baseUrl: "http://127.0.0.1:11434/v1",
@@ -1620,7 +1631,6 @@ describe("DaemonConfigStore", () => {
       },
     });
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({
-      providers: [{ provider: "claude", model: "haiku" }],
       customEndpoint: {
         enabled: true,
         baseUrl: "https://api.openai.com/v1",

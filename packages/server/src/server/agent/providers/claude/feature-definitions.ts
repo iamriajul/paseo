@@ -52,14 +52,14 @@ export const CLAUDE_PROMPT_CACHE_TTL_CONTROL: AgentOptionSelectControl = {
   label: "Cache window",
   description: "Cache write duration for this conversation",
   icon: "database",
-  options: [
+  choices: [
     {
-      id: "default",
+      value: "default",
       label: "Auto",
       description: "Claude Code chooses based on auth and usage limits",
     },
-    { id: "5m", label: "5m", description: "Cheapest writes; cache cools in 5 minutes" },
-    { id: "1h", label: "1h", description: "Premium writes; cache lasts an hour per request" },
+    { value: "5m", label: "5m", description: "Cheapest writes; cache cools in 5 minutes" },
+    { value: "1h", label: "1h", description: "Premium writes; cache lasts an hour per request" },
   ],
 };
 

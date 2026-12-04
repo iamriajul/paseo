@@ -28,7 +28,9 @@ import {
   type BrowserProfileMutationError,
 } from "@/desktop/host";
 import { removeResidentBrowserWebview } from "@/desktop/browser/resident-webviews";
+import { requestMobileBrowserReload } from "@/desktop/browser/mobile-browser-tunnel-state";
 import { useBrowserStore } from "@/desktop/browser/store";
+import { mobileBrowserProxy } from "@/native/mobile-browser-proxy";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { collectAllTabs, useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
@@ -391,24 +393,29 @@ export function BrowserDataSection() {
         });
         if (!confirmed) return;
 
-        const clearProfile = getDesktopHost()?.browser?.clearProfile;
-        if (!clearProfile) {
-          throw new Error("Electron browser profile bridge is unavailable");
+        if (Platform.OS === "android") {
+          await mobileBrowserProxy.clearBrowserData();
+          requestMobileBrowserReload();
+        } else {
+          const clearProfile = getDesktopHost()?.browser?.clearProfile;
+          if (!clearProfile) {
+            throw new Error("Electron browser profile bridge is unavailable");
+          }
+          const hostServerIds = isDefault
+            ? getHostRuntimeStore()
+                .getHosts()
+                .map((host) => host.serverId)
+            : undefined;
+          await clearProfile({
+            slug,
+            ...(isDefault
+              ? {
+                  legacyBrowserIds: Object.keys(useBrowserStore.getState().browsersById),
+                  hostServerIds,
+                }
+              : {}),
+          });
         }
-        const hostServerIds = isDefault
-          ? getHostRuntimeStore()
-              .getHosts()
-              .map((host) => host.serverId)
-          : undefined;
-        await clearProfile({
-          slug,
-          ...(isDefault
-            ? {
-                legacyBrowserIds: Object.keys(useBrowserStore.getState().browsersById),
-                hostServerIds,
-              }
-            : {}),
-        });
         toast.show(t("settings.general.browserData.success"), { variant: "success" });
       } catch {
         toast.error(t("settings.general.browserData.error"));
@@ -539,11 +546,13 @@ export function BrowserDataSection() {
               onRemove={handleRemoveCustom}
             />
           ))}
-          <SettingsAddRow
-            label={t("workspace.browser.profiles.newProfile")}
-            onPress={handleOpenCreate}
-            testID="settings-browser-profile-add"
-          />
+          {Platform.OS !== "android" ? (
+            <SettingsAddRow
+              label={t("workspace.browser.profiles.newProfile")}
+              onPress={handleOpenCreate}
+              testID="settings-browser-profile-add"
+            />
+          ) : null}
         </SettingsCard>
       </SettingsSection>
       <BrowserProfileEditorModal

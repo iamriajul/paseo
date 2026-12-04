@@ -194,7 +194,7 @@ describe("useAgentInputDraft live contract", () => {
     hostSync.upserts = [];
     asyncStorage.clear();
     document.body.innerHTML = "<div id='root'></div>";
-    localStorage.clear();
+    globalThis.localStorage?.clear?.();
 
     useDraftStore.setState({
       drafts: {},

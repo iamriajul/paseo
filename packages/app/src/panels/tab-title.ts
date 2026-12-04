@@ -29,6 +29,28 @@ interface TabTitleInput {
   target: WorkspaceTabTarget;
 }
 
+function readForkPanelTitle(
+  target: Extract<
+    WorkspaceTabTarget,
+    { kind: "background_task" | "loop" | "server_browser" | "codeServer" | "todo" | "ports" }
+  >,
+): string {
+  switch (target.kind) {
+    case "background_task":
+      return target.taskId;
+    case "loop":
+      return i18n.t("panels.loop.label", { defaultValue: "Loop" });
+    case "server_browser":
+      return i18n.t("panels.browser.label", { defaultValue: "Browser" });
+    case "codeServer":
+      return i18n.t("panels.codeServer.label", { defaultValue: "VS Code" });
+    case "todo":
+      return i18n.t("panels.todo.label", { defaultValue: "Todo" });
+    case "ports":
+      return i18n.t("panels.ports.label", { defaultValue: "Ports" });
+  }
+}
+
 /**
  * What a tab is called, from what the client already holds. Reads only: a terminal or pull
  * request nobody has loaded yet keeps its generic name.
@@ -72,6 +94,8 @@ export function readTabTitle({ serverId, workspaceId, target }: TabTitleInput): 
       return i18n.t("workspace.setup.descriptor.label");
     case "commit_diff":
       return commitDiffTabLabel(target.sha);
+    default:
+      return readForkPanelTitle(target);
   }
 }
 

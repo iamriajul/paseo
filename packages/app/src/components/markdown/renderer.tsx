@@ -108,6 +108,15 @@ function pickMarkdownStyle({
   return isCompactLayout ? compactCompactLayoutStyle : compactWideLayoutStyle;
 }
 
+function pickMd4cFlags(softBreaks: MarkdownSoftBreaks, highlightMarks: boolean) {
+  if (softBreaks === "join") {
+    return highlightMarks
+      ? JOINED_SOFT_BREAKS_MD4C_FLAGS_WITH_HIGHLIGHT
+      : JOINED_SOFT_BREAKS_MD4C_FLAGS;
+  }
+  return highlightMarks ? MD4C_FLAGS_WITH_HIGHLIGHT : MD4C_FLAGS;
+}
+
 export interface MarkdownRendererProps extends MarkdownImageContext {
   text: string;
   compact?: boolean;
@@ -355,15 +364,7 @@ const MarkdownPart = memo(function MarkdownPart({
                 uniProps={pickMarkdownStyle({ compact, muted, isCompactLayout })}
                 flavor="github"
                 selectable={selectable}
-                md4cFlags={
-                  softBreaks === "join"
-                    ? highlightMarks
-                      ? JOINED_SOFT_BREAKS_MD4C_FLAGS_WITH_HIGHLIGHT
-                      : JOINED_SOFT_BREAKS_MD4C_FLAGS
-                    : highlightMarks
-                      ? MD4C_FLAGS_WITH_HIGHLIGHT
-                      : MD4C_FLAGS
-                }
+                md4cFlags={pickMd4cFlags(softBreaks, highlightMarks)}
                 linkRecognition={linkRecognition}
                 enableTaskListItemToggle={false}
                 enableLinkPreview={false}

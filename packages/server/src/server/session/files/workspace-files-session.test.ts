@@ -176,7 +176,6 @@ describe("WorkspaceFilesSession", () => {
   test("allows changes in a subfolder of a workspace but not through a symlink out of it", async () => {
     const workspace = makeDir("workspace-files-ws-");
     const evidence = makeDir("workspace-files-evidence-");
-    const { mkdirSync, symlinkSync } = await import("node:fs");
     mkdirSync(join(workspace, "docs"));
     symlinkSync(evidence, join(workspace, "linked"));
     const { subsystem, emitted } = makeSubsystem({ workspaceRoots: [workspace] });

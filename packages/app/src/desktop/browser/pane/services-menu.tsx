@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { useWorkspaceScriptActions } from "@/screens/workspace/scripts/use-workspace-script-actions";
 import { findServiceForBrowserUrl } from "@/utils/workspace-script-links";
 import {
@@ -77,9 +78,11 @@ export function BrowserServicesMenu(props: {
   const { t } = useTranslation();
   const { onNavigate } = props;
   const { services, previewService } = useWorkspaceServices(props.serverId, props.workspaceId);
+  const client = useHostRuntimeClient(props.serverId);
   const actions = useWorkspaceScriptActions({
     serverId: props.serverId,
     workspaceId: props.workspaceId,
+    client,
     scripts: services,
   });
   const handleOpen = useCallback(

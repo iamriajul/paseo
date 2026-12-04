@@ -12,6 +12,7 @@ export const ENGINE_FILES = [
   "actionability.ts",
   "aria-snapshot-script.ts",
   "cdp-session-queue.ts",
+  "focus-guard.ts",
   "service.ts",
   "snapshot-engine.ts",
   "trusted-input.ts",

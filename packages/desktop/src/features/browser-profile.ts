@@ -207,6 +207,44 @@ export function readHostBrowserProxyPartitions(input: unknown): string[] {
   return [...partitions];
 }
 
+function collectBrowserProfilePartitions(
+  directories: readonly string[],
+  options: {
+    hostPartitions?: readonly string[];
+    workspacePartitions?: readonly string[];
+    slug?: string;
+  },
+  includes: (profileSlug: string) => boolean,
+): Set<string> {
+  const partitions = new Set<string>([
+    getBrowserPartition({ kind: "local" }, options.slug ?? DEFAULT_BROWSER_PROFILE_SLUG),
+  ]);
+  for (const name of directories) {
+    const profileSlug = readDirectoryProfileSlug(name);
+    if (
+      profileSlug !== null
+        ? includes(profileSlug)
+        : isLegacyDirectory(name) && includes(DEFAULT_BROWSER_PROFILE_SLUG)
+    ) {
+      partitions.add(`persist:${name}`);
+    }
+  }
+  for (const partition of options.hostPartitions ?? []) {
+    const parsed = parseBrowserPartition(partition);
+    if (parsed?.route === "host" && includes(parsed.profileSlug)) {
+      partitions.add(partition);
+    }
+  }
+  if (includes(DEFAULT_BROWSER_PROFILE_SLUG)) {
+    for (const partition of options.workspacePartitions ?? []) {
+      if (partition && partition.trim().length > 0) {
+        partitions.add(partition.trim());
+      }
+    }
+  }
+  return partitions;
+}
+
 /**
  * Sessions that hold a profile's data on every route. With a slug, only that profile
  * (Default also owns legacy per-tab partitions). Without a slug, every Paseo profile.
@@ -232,33 +270,7 @@ export function getPaseoBrowserProfileSessions<S extends BrowserProfileSession>(
     return [];
   }
   const includes = (profileSlug: string) => slug === undefined || profileSlug === slug;
-
-  const partitions = new Set<string>([
-    getBrowserPartition({ kind: "local" }, slug ?? DEFAULT_BROWSER_PROFILE_SLUG),
-  ]);
-  for (const name of directories) {
-    const profileSlug = readDirectoryProfileSlug(name);
-    if (
-      profileSlug !== null
-        ? includes(profileSlug)
-        : isLegacyDirectory(name) && includes(DEFAULT_BROWSER_PROFILE_SLUG)
-    ) {
-      partitions.add(`persist:${name}`);
-    }
-  }
-  for (const partition of options.hostPartitions ?? []) {
-    const parsed = parseBrowserPartition(partition);
-    if (parsed?.route === "host" && includes(parsed.profileSlug)) {
-      partitions.add(partition);
-    }
-  }
-  if (includes(DEFAULT_BROWSER_PROFILE_SLUG)) {
-    for (const partition of options.workspacePartitions ?? []) {
-      if (partition && partition.trim().length > 0) {
-        partitions.add(partition.trim());
-      }
-    }
-  }
+  const partitions = collectBrowserProfilePartitions(directories, options, includes);
 
   const result = new Set<S>([...partitions].map((partition) => sessions.fromPartition(partition)));
   if (slug === undefined) {

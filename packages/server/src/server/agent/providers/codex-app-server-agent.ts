@@ -4858,11 +4858,13 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
   }
 
-  private async ensureThreadLoaded(): Promise<void> {
-    if (!this.client || !this.currentThreadId) return;
+  private buildThreadResumeParams(
+    threadId: string,
+    codexConfig: Record<string, unknown> | null | undefined,
+  ): Record<string, unknown> {
     // Paseo reads history only when it replays it; the resume response needs no turns.
     const params: Record<string, unknown> = {
-      threadId: this.currentThreadId,
+      threadId,
       cwd: this.config.cwd ?? null,
       excludeTurns: true,
     };
@@ -4883,16 +4885,22 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (developerInstructions) {
       params.developerInstructions = developerInstructions;
     }
-    const codexConfig = this.buildCodexInnerConfig();
     if (codexConfig) {
       params.config = codexConfig;
     }
+    return params;
+  }
+
+  private async ensureThreadLoaded(): Promise<void> {
+    if (!this.client || !this.currentThreadId) return;
+    const codexConfig = this.buildCodexInnerConfig();
+    const params = this.buildThreadResumeParams(this.currentThreadId, codexConfig);
     try {
       const loaded = toObjectRecord(await this.client.request("thread/loaded/list", {}));
       const ids = Array.isArray(loaded?.data) ? loaded.data : [];
       if (!ids.includes(this.currentThreadId)) {
         const customConfig = this.deps.customCodexConfig;
-        if (customConfig && codexConfig) {
+        if (customConfig && codexConfig && typeof codexConfig.model_provider === "string") {
           const metadata = toObjectRecord(
             await this.client.request("thread/read", {
               threadId: this.currentThreadId,
@@ -6994,7 +7002,6 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
     if (method === "account/rateLimits/updated") {
       this.rememberRateLimits(params);
-      return;
     }
     const parsed = CodexNotificationSchema.parse({ method, params });
     this.traceParsedNotification(method, params, parsed);
@@ -9369,6 +9376,7 @@ export class CodexAppServerAgentClient implements AgentClient {
       environment,
       goalsEnabled,
       agentId: launchContext?.agentId,
+      model: sessionConfig.model,
       wrap: launchContext?.wrap,
     });
     const session = new CodexAppServerAgentSession(
@@ -9433,6 +9441,7 @@ export class CodexAppServerAgentClient implements AgentClient {
       environment,
       goalsEnabled,
       agentId: launchContext?.agentId,
+      model: merged.model,
       wrap: launchContext?.wrap,
     });
     const purpose = options?.purpose ?? "interactive";

@@ -1,4 +1,4 @@
-import { normalizeHostHeader } from "../service-proxy.js";
+import { normalizeHostHeader } from "./http-utils.js";
 
 const PLACEHOLDER = "{port}";
 const MAX_DNS_LABEL_LENGTH = 63;

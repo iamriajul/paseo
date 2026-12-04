@@ -138,6 +138,50 @@ function resolveScheduleTarget(args: {
   return { type: "agent", agentId: targetValue };
 }
 
+function buildNewAgentScheduleTarget(params: {
+  provider?: string;
+  cwdInput?: string;
+  modeId?: string;
+  thinkingOptionId?: string;
+  archiveOnFinish?: boolean;
+}): ScheduleTarget {
+  const resolvedProviderModel = resolveProviderAndModel({
+    provider: params.provider,
+  });
+  return {
+    type: "new-agent",
+    config: {
+      provider: resolvedProviderModel.provider,
+      cwd: params.cwdInput ?? process.cwd(),
+      ...(resolvedProviderModel.model ? { model: resolvedProviderModel.model } : {}),
+      ...(params.modeId ? { modeId: params.modeId } : {}),
+      ...(params.thinkingOptionId ? { thinkingOptionId: params.thinkingOptionId } : {}),
+      ...(params.archiveOnFinish !== undefined ? { archiveOnFinish: params.archiveOnFinish } : {}),
+    },
+  };
+}
+
+function parseScheduleOptionalFields(options: {
+  name?: string;
+  maxRuns?: string;
+  expiresIn?: string;
+  skipWhileActive?: boolean;
+}): Pick<CreateScheduleInput, "name" | "maxRuns" | "expiresAt" | "skipWhileActive"> {
+  const name = options.name?.trim();
+  const maxRuns =
+    options.maxRuns === undefined ? undefined : parsePositiveInt(options.maxRuns, "--max-runs");
+  const expiresAt =
+    options.expiresIn === undefined
+      ? undefined
+      : new Date(Date.now() + parseDuration(options.expiresIn)).toISOString();
+  return {
+    ...(name ? { name } : {}),
+    ...(maxRuns !== undefined ? { maxRuns } : {}),
+    ...(expiresAt ? { expiresAt } : {}),
+    ...(options.skipWhileActive ? { skipWhileActive: true } : {}),
+  };
+}
+
 export function parseScheduleCreateInput(options: {
   prompt: string;
   every?: string;
@@ -198,46 +242,26 @@ export function parseScheduleCreateInput(options: {
     options.mode !== undefined ||
     options.thinking !== undefined ||
     options.archiveOnFinish !== undefined;
-  const createNewAgentTarget = (): ScheduleTarget => {
-    const resolvedProviderModel = resolveProviderAndModel({
+  const createNewAgentTarget = (): ScheduleTarget =>
+    buildNewAgentScheduleTarget({
       provider: options.provider,
+      cwdInput,
+      modeId,
+      thinkingOptionId,
+      archiveOnFinish: options.archiveOnFinish,
     });
-    return {
-      type: "new-agent",
-      config: {
-        provider: resolvedProviderModel.provider,
-        cwd: cwdInput ?? process.cwd(),
-        ...(resolvedProviderModel.model ? { model: resolvedProviderModel.model } : {}),
-        ...(modeId ? { modeId } : {}),
-        ...(thinkingOptionId ? { thinkingOptionId } : {}),
-        ...(options.archiveOnFinish !== undefined
-          ? { archiveOnFinish: options.archiveOnFinish }
-          : {}),
-      },
-    };
-  };
   const target = resolveScheduleTarget({
     targetValue,
     hasExplicitNewAgentOption,
     createNewAgentTarget,
   });
 
-  const maxRuns =
-    options.maxRuns === undefined ? undefined : parsePositiveInt(options.maxRuns, "--max-runs");
-  const expiresAt =
-    options.expiresIn === undefined
-      ? undefined
-      : new Date(Date.now() + parseDuration(options.expiresIn)).toISOString();
-
   return {
     prompt,
     cadence,
     target,
     runOnCreate,
-    ...(options.name?.trim() ? { name: options.name.trim() } : {}),
-    ...(maxRuns !== undefined ? { maxRuns } : {}),
-    ...(expiresAt ? { expiresAt } : {}),
-    ...(options.skipWhileActive ? { skipWhileActive: true } : {}),
+    ...parseScheduleOptionalFields(options),
   };
 }
 

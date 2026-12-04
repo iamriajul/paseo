@@ -1032,7 +1032,7 @@ describe("schedule form model", () => {
           serverId: "host-a",
           projectTargets: PROJECT_TARGETS,
           preferences: {
-            providerPreferences: { claude: { featureValues: { prompt_cache_ttl: "5m" } } },
+            providerPreferences: { claude: { options: { prompt_cache_ttl: "5m" } } },
           },
         },
       });
@@ -1067,7 +1067,7 @@ describe("schedule form model", () => {
           serverId: "host-a",
           projectTargets: PROJECT_TARGETS,
           preferences: {
-            providerPreferences: { claude: { featureValues: { prompt_cache_ttl: "5m" } } },
+            providerPreferences: { claude: { options: { prompt_cache_ttl: "5m" } } },
           },
         },
       });

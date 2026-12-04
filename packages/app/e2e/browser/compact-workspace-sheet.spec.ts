@@ -339,6 +339,10 @@ test("a sheet dismissed while it is still opening closes its tab", async ({ page
       .filter({ visible: true })
       .click();
     await expect(page.getByText("Workspace tabs", { exact: true })).toBeVisible();
+  } finally {
+    await workspace.cleanup();
+  }
+});
 
 test("nothing inside a sheet can scroll it off its snap", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

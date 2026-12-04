@@ -155,7 +155,6 @@ import {
   TaskListResponseSchema,
   TaskUpdateRequestSchema,
   TaskUpdateResponseSchema,
-  TaskUploadedFileAttachmentSchema,
 } from "./tasks/rpc-schemas.js";
 import {
   UiStateClearRequestMessageSchema,
@@ -277,15 +276,6 @@ const MutableMetadataGenerationConfigSchema = z
       apiKey: "",
       model: "",
     }),
-  })
-  .passthrough();
-
-const MutableMetadataGenerationConfigPatchSchema = z
-  .object({
-    providers: z.array(MutableStructuredGenerationProviderSchema).optional(),
-    // COMPAT(metadataGenerationInstructions): added in v0.18.0, keep optional while older daemons omit it.
-    instructions: z.string().optional(),
-    customEndpoint: MetadataCustomEndpointSchema.optional(),
   })
   .passthrough();
 
@@ -454,6 +444,8 @@ const MetadataCustomEndpointPatchSchema = z
 const MutableMetadataGenerationConfigPatchSchema = z
   .object({
     providers: z.array(MutableStructuredGenerationProviderSchema).optional(),
+    // COMPAT(metadataGenerationInstructions): added in v0.18.0, keep optional while older daemons omit it.
+    instructions: z.string().optional(),
     customEndpoint: MetadataCustomEndpointPatchSchema.optional(),
   })
   .passthrough();

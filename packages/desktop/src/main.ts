@@ -108,7 +108,6 @@ import {
   clearPaseoBrowserProfile,
   deleteBrowserProfilePartitionDirectories,
   getLegacyPaseoBrowserProfileSession,
-  getPaseoBrowserProfileSession,
   getPaseoBrowserWorkspacePartition,
   getPaseoBrowserProfileSessions,
   listBrowserPartitionDirectories,

@@ -808,6 +808,7 @@ export class ServerBrowserTab {
       goForward: () => void this.goHistory(1).catch(() => {}),
       reload: () => void this.reload().catch(() => {}),
       captureFrame: () => this.captureFrame(),
+      decodePng: (png) => this.wrapPng(png),
       invalidate: () => {},
       withFrameProduction: (capture) => capture(),
       sendInputEvent: (event) => this.sendElectronKey(event),
@@ -994,13 +995,24 @@ export class ServerBrowserTab {
     });
   }
 
+  private wrapPng(png: Uint8Array): TabImage {
+    const buffer = Buffer.from(png);
+    const size = pngSize(buffer);
+    // Headless Chromium pages paint on an opaque canvas (unlike transparent Electron guest views).
+    const painted =
+      size.width > 0 && size.height > 0 ? new Uint8Array([0, 0, 0, 255]) : new Uint8Array(0);
+    return {
+      toPNG: () => buffer,
+      getSize: () => size,
+      toBitmap: () => painted,
+    };
+  }
+
   private async captureFrame(): Promise<TabImage> {
     const result = (await this.send("Page.captureScreenshot", { format: "png" })) as {
       data: string;
     };
-    const png = Buffer.from(result.data, "base64");
-    const size = pngSize(png);
-    return { toPNG: () => png, getSize: () => size };
+    return this.wrapPng(Buffer.from(result.data, "base64"));
   }
 
   private sendElectronKey(event: IsolatedKeyboardInputEvent): void {

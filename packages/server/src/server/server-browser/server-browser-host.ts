@@ -2,12 +2,25 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Logger } from "pino";
-import type { BrowserAutomationExecuteRequest } from "@getpaseo/protocol/browser-automation/rpc-schemas";
+import type {
+  BrowserAutomationExecuteRequest,
+  BrowserAutomationExecuteResponse,
+} from "@getpaseo/protocol/browser-automation/rpc-schemas";
 import type {
   ServerBrowserStatus,
   ServerBrowserTab as ServerBrowserTabInfo,
 } from "@getpaseo/protocol/server-browser/rpc-schemas";
-import { browserToolsFailure, type BrowserToolsResponsePayload } from "../browser-tools/errors.js";
+import {
+  browserToolsFailure,
+  type BrowserHostTarget,
+  type BrowserToolsResponsePayload,
+} from "../browser-tools/errors.js";
+
+const SERVER_BROWSER_HOST_TARGET: BrowserHostTarget = {
+  browserHostId: "server-browser",
+  label: "Server browser",
+  canOpenTabs: true,
+};
 import type { ChromiumExecutableResolution } from "./chromium-executable.js";
 import { ServerBrowserUnavailableError, type CdpEvent } from "./cdp-connection.js";
 import { TabVideoCapture } from "./tab-video.js";
@@ -290,6 +303,7 @@ export class ServerBrowserHost {
             browserId: tab.browserId,
             workspaceId,
             url: tab.currentUrl,
+            browserHost: SERVER_BROWSER_HOST_TARGET,
           },
           ...(suspended.length > 0 ? { notice: roomNotice(this.limits.maxTabs, suspended) } : {}),
         };
@@ -327,7 +341,7 @@ export class ServerBrowserHost {
 
   /** What the host adds to a command's answer: titles unmarked, suspended tabs, the notice. */
   private finishResponse(
-    response: BrowserToolsResponsePayload,
+    response: BrowserAutomationExecuteResponse["payload"] | BrowserToolsResponsePayload,
     tab: ServerBrowserTab | undefined,
     notice: string | undefined,
   ): BrowserToolsResponsePayload {
@@ -337,11 +351,22 @@ export class ServerBrowserHost {
       response.result.snapshot = stripSnapshotTitle(response.result.snapshot, mark);
     }
     if (response.ok && response.result.command === "list_tabs") {
-      response.result.tabs = response.result.tabs.map((info) =>
-        this.tabs.get(info.browserId)?.isSuspended ? { ...info, suspended: true } : info,
-      );
+      const result = {
+        ...response.result,
+        tabs: response.result.tabs.map((info) => ({
+          ...info,
+          ...(this.tabs.get(info.browserId)?.isSuspended ? { suspended: true } : {}),
+          browserHost: SERVER_BROWSER_HOST_TARGET,
+        })),
+      };
+      return {
+        ...response,
+        result,
+        ...(notice ? { notice } : {}),
+      };
     }
-    return notice ? { ...response, notice } : response;
+    const base = response as BrowserToolsResponsePayload;
+    return notice ? { ...base, notice } : base;
   }
 
   /**

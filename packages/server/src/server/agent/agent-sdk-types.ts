@@ -40,7 +40,6 @@ export type {
   ProviderSwitchContextSummary,
   ProviderSwitchTimelineItem,
 };
-export type AgentModelDefinition = ProtocolAgentModelDefinition;
 
 export type AgentProvider = string;
 

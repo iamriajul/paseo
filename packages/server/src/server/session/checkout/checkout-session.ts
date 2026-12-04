@@ -1496,7 +1496,10 @@ type PullRequestTimelinePayload = Extract<
   SessionOutboundMessage,
   { type: "pull_request_timeline_response" }
 >["payload"];
-type PullRequestTimelinePayloadItem = PullRequestTimelinePayload["items"][number];
+type PullRequestTimelinePayloadItem = Extract<
+  PullRequestTimelinePayload,
+  { items: readonly unknown[] }
+>["items"][number];
 
 function isValidPullRequestTimelineIdentity(options: {
   prNumber: number;

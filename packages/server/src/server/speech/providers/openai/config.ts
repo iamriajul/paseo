@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { PersistedConfig } from "../../../persisted-config.js";
 import type { RequestedSpeechProviders } from "../../speech-types.js";
+import { resolveCliProxyApiSttConfig } from "../cliproxyapi/config.js";
 import type { STTConfig } from "./stt.js";
 import type { TTSConfig } from "./tts.js";
 
@@ -69,9 +70,23 @@ export function resolveOpenAiSpeechConfig(params: {
   persisted: PersistedConfig;
   providers: RequestedSpeechProviders;
 }): OpenAiSpeechProviderConfig | undefined {
-  const { env, persisted } = params;
-  const dictationStt = resolveStt(persisted.features?.dictation?.stt, env);
-  const stt = resolveStt(persisted.features?.voiceMode?.stt, env);
+  const { env, persisted, providers } = params;
+  const dictationStt =
+    providers.dictationStt.provider === "cliproxyapi"
+      ? resolveCliProxyApiSttConfig({
+          site: persisted.features?.dictation?.stt,
+          persisted,
+          env,
+        })
+      : resolveStt(persisted.features?.dictation?.stt, env);
+  const stt =
+    providers.voiceStt.provider === "cliproxyapi"
+      ? resolveCliProxyApiSttConfig({
+          site: persisted.features?.voiceMode?.stt,
+          persisted,
+          env,
+        })
+      : resolveStt(persisted.features?.voiceMode?.stt, env);
   const tts = resolveTts(persisted.features?.voiceMode?.tts, env);
   if (!dictationStt && !stt && !tts) return undefined;
   return {

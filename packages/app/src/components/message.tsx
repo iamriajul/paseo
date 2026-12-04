@@ -93,8 +93,6 @@ import { getCompactionMarkerLabel } from "./message-compaction-label";
 import { PlanCard } from "./plan-card";
 import { ToolCallDetailsContent } from "./tool-call-details";
 import { useToolCallSheet } from "./tool-call-sheet";
-import { ReadAloudButton, ReadAloudButtons } from "@/components/read-aloud-buttons";
-import { useHostFeature } from "@/runtime/host-features";
 import { usePromptCacheMoney } from "@/prompt-cache/money-stats-context";
 import { formatUsdEstimate } from "@/prompt-cache/prompt-cache-cost";
 import { parseQuotedPrompt } from "@/quotes/quote-format";
@@ -660,11 +658,6 @@ interface AssistantTurnFooterProps {
   onFork?: (target: AssistantForkTarget) => Promise<void> | void;
   /** Offer the experimental native fork (Claude, Codex) in the fork menu. */
   showNativeForkOption?: boolean;
-  readAloud?: {
-    text: string;
-    serverId?: string;
-    client?: DaemonClient | null;
-  } | null;
   /** The turn's ≈ $ estimate while money stats are on; drawn after the duration. */
   costLabel?: string | null;
   /** Quotes the whole turn into the composer. */
@@ -707,24 +700,6 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
     fontSize: STREAM_METADATA_FONT_SIZE,
     marginLeft: -theme.spacing[1],
   },
-  // Pinned slot for the footer read-aloud pair: always mounted so the footer
-  // never shifts when the buttons reveal, hidden via opacity on web wide
-  // (hover.md failure mode 2 — conditional rendering would reflow the label).
-  readAloudSlot: {
-    minHeight: 24,
-    minWidth: 56,
-    justifyContent: "center",
-  },
-  readAloudContent: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  readAloudVisible: {
-    opacity: 1,
-  },
-  readAloudHidden: {
-    opacity: 0,
-  },
 }));
 
 const TIMESTAMP_REVEAL_MS = 3000;
@@ -740,14 +715,12 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
   durationMs,
   onFork,
   showNativeForkOption = false,
-  readAloud = null,
   costLabel = null,
   onQuote,
   sideQuestionActions,
 }: AssistantTurnFooterProps) {
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
-  const [footerHovered, setFooterHovered] = useState(false);
   const [pressedReveal, setPressedReveal] = useState(false);
   const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -776,8 +749,6 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
 
   const handleHoverIn = useCallback(() => setHovered(true), []);
   const handleHoverOut = useCallback(() => setHovered(false), []);
-  const handleFooterPointerEnter = useCallback(() => setFooterHovered(true), []);
-  const handleFooterPointerLeave = useCallback(() => setFooterHovered(false), []);
   const handlePress = useCallback(() => {
     if (isWeb || !canSwap) return;
     if (revealTimerRef.current) {
@@ -798,11 +769,7 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
   const canFork = Boolean(onFork);
 
   return (
-    <View
-      style={assistantTurnFooterStylesheet.container}
-      onPointerEnter={isWeb ? handleFooterPointerEnter : undefined}
-      onPointerLeave={isWeb ? handleFooterPointerLeave : undefined}
-    >
+    <View style={assistantTurnFooterStylesheet.container}>
       {getContent ? (
         <TurnCopyButton
           getContent={getContent}
@@ -813,14 +780,6 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
       {sideQuestionActions}
       {canFork ? (
         <AssistantForkMenu onFork={handleFork} showNativeTabOption={showNativeForkOption} />
-      ) : null}
-      {readAloud ? (
-        <AssistantTurnFooterReadAloud
-          text={readAloud.text}
-          serverId={readAloud.serverId}
-          client={readAloud.client}
-          footerHovered={footerHovered}
-        />
       ) : null}
       {primaryLabel ? (
         <Pressable
@@ -850,70 +809,6 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
     </View>
   );
 });
-
-const EMPTY_ACTIVE_KINDS: ReadonlySet<string> = new Set();
-
-function AssistantTurnFooterReadAloud({
-  text,
-  serverId,
-  client,
-  footerHovered,
-}: {
-  text: string;
-  serverId?: string;
-  client?: DaemonClient | null;
-  footerHovered: boolean;
-}) {
-  const supportsRewrite = useHostFeature(serverId, "voiceReadAloudRewrite");
-  const isCompact = useIsCompactFormFactor();
-  const [activeKinds, setActiveKinds] = useState<ReadonlySet<string>>(EMPTY_ACTIVE_KINDS);
-  const handleActivityChange = useCallback((kind: string, active: boolean) => {
-    setActiveKinds((previous) => {
-      if (active) {
-        if (previous.has(kind)) {
-          return previous;
-        }
-        return new Set(previous).add(kind);
-      }
-      if (!previous.has(kind)) {
-        return previous;
-      }
-      const next = new Set(previous);
-      next.delete(kind);
-      return next;
-    });
-  }, []);
-  // Keep the slot visible while either button reports activity (rewriting,
-  // error, or speaking): the stop control and error text must survive the
-  // cursor leaving the footer. Each button derives this from its own state
-  // plus its own player key, so only this turn's own activity — never
-  // another turn's — holds its slot open.
-  const isOwnActivity = activeKinds.size > 0;
-  const revealed = footerHovered || isNative || isCompact || isOwnActivity;
-  return (
-    <View
-      style={assistantTurnFooterStylesheet.readAloudSlot}
-      pointerEvents={revealed ? "auto" : "none"}
-    >
-      <View
-        style={[
-          assistantTurnFooterStylesheet.readAloudContent,
-          revealed
-            ? assistantTurnFooterStylesheet.readAloudVisible
-            : assistantTurnFooterStylesheet.readAloudHidden,
-        ]}
-      >
-        <ReadAloudButtons
-          text={text}
-          client={client}
-          supportsRewrite={supportsRewrite}
-          visible
-          onActivityChange={handleActivityChange}
-        />
-      </View>
-    </View>
-  );
-}
 
 interface LiveElapsedProps {
   startedAt: Date;
@@ -1484,10 +1379,6 @@ interface SpeakMessageProps {
   isLastInSequence?: boolean;
 }
 
-function stopEventPropagation(event: GestureResponderEvent): void {
-  event.stopPropagation?.();
-}
-
 function getSpeakPreview(message: string): string {
   const firstLine = message.split("\n", 1)[0] ?? "";
   return firstLine.trim();
@@ -1511,14 +1402,6 @@ export const SpeakMessage = memo(function SpeakMessage({
     ),
     [message],
   );
-  const renderTrailing = useCallback(
-    () => (
-      <Pressable onPress={stopEventPropagation} style={speakMessageStylesheet.replaySlot}>
-        <ReadAloudButton text={message} kind="raw" supportsRewrite={false} visible />
-      </Pressable>
-    ),
-    [message],
-  );
 
   return (
     <ExpandableBadge
@@ -1529,7 +1412,6 @@ export const SpeakMessage = memo(function SpeakMessage({
       isExpanded={isExpanded}
       onToggle={handleToggle}
       renderDetails={renderDetails}
-      renderTrailing={renderTrailing}
       isLastInSequence={isLastInSequence}
       disableOuterSpacing={disableOuterSpacing}
     />
@@ -1540,11 +1422,6 @@ const speakMessageStylesheet = StyleSheet.create((theme) => ({
   detailContent: {
     paddingHorizontal: theme.spacing[3],
     paddingVertical: theme.spacing[2],
-  },
-  replaySlot: {
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
   },
   text: {
     fontFamily: theme.fontFamily.ui,

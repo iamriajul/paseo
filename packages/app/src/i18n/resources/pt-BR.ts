@@ -2274,15 +2274,6 @@ export const ptBR: TranslationResources = {
       holdDesktopFallback: "Segure Espaço para falar",
     },
   },
-  readAloud: {
-    play: "Ler em voz alta",
-    playRewritten: "Ler em voz alta, reescrito para fala",
-    stop: "Parar leitura em voz alta",
-    rewriting: "Reescrevendo para fala…",
-    errors: {
-      failed: "Não foi possível ler em voz alta",
-    },
-  },
   rewind: {
     tooltip: "Voltar para esta mensagem",
     warning: "Esta ação não pode ser desfeita",
@@ -2802,6 +2793,7 @@ export const ptBR: TranslationResources = {
       providers: {
         local: "Local",
         openai: "OpenAI",
+        cliproxyapi: "CLIProxyAPI",
       },
       voice: "Voz",
       save: "Salvar",
@@ -2836,6 +2828,13 @@ export const ptBR: TranslationResources = {
         missingKey: "Chave de API ausente",
         baseUrl: "URL base",
         baseUrlHint: "Para servidores compatíveis com a OpenAI. Deixe vazio para usar a OpenAI.",
+      },
+      cliproxyapi: {
+        modelHint:
+          "Usa o gateway CLIProxyAPI configurado (/v1/audio/transcriptions). Deixe vazio para chatgpt-transcribe.",
+        notConfigured: "Gateway não configurado",
+        notConfiguredHint:
+          "Configure agents.cliproxyapi no config.json do host (ou variáveis PASEO_CLIPROXYAPI_*) para transcrever via CLIProxyAPI.",
       },
       models: {
         loading: "Carregando modelos...",

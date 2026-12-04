@@ -49,6 +49,8 @@ export interface SpeechProviderFormState {
   hasSavedApiKey: boolean;
   baseUrl: string;
   openAiModel: string;
+  cliproxyapiModel: string;
+  gatewayConfigured: boolean;
   language: string;
   voice: string;
   fields: Record<SpeechProviderField, SpeechProviderFieldSource>;
@@ -70,6 +72,7 @@ export interface SpeechProviderFormModel {
   setApiKey: (value: string) => void;
   setBaseUrl: (value: string) => void;
   setOpenAiModel: (value: string) => void;
+  setCliProxyApiModel: (value: string) => void;
   setLanguage: (value: string) => void;
   setVoice: (value: string) => void;
   /** Sends the changed fields through `save`; the inputs survive a failed save. */
@@ -90,11 +93,13 @@ export function openSpeechProviderForm(
   const { siteId, site, envOverrides } = snapshot;
   const kind = SPEECH_SITE_KIND[siteId];
   const savedOpenAi = site.provider === "openai" ? site : undefined;
+  const savedCliProxyApi = site.provider === "cliproxyapi" ? site : undefined;
   const initialOpenAi: OpenAiValues = {
     baseUrl: savedOpenAi?.baseUrl ?? "",
     openAiModel: resolveOpenAiModel(kind, savedOpenAi?.model),
     voice: resolveOpenAiVoice(savedOpenAi?.voice),
   };
+  const initialCliProxyApiModel = savedCliProxyApi?.model ?? "";
   const initialLanguage = site.language ?? "";
   // The daemon reports env vars for the provider that is in effect, so they only describe the
   // provider-specific fields while that provider is selected. Language applies to either STT provider.
@@ -115,6 +120,8 @@ export function openSpeechProviderForm(
     apiKey: "",
     hasSavedApiKey: savedOpenAi?.hasApiKey ?? false,
     ...initialOpenAi,
+    cliproxyapiModel: initialCliProxyApiModel,
+    gatewayConfigured: savedCliProxyApi?.gatewayConfigured ?? true,
     language: initialLanguage,
     fields: savedFields,
     saving: false,
@@ -135,6 +142,9 @@ export function openSpeechProviderForm(
     if (next.provider === "local") {
       return next.localModel !== null && next.localModel !== next.savedLocalModel;
     }
+    if (next.provider === "cliproxyapi") {
+      return next.cliproxyapiModel.trim() !== initialCliProxyApiModel;
+    }
     return next.apiKey.trim().length > 0 || changedOpenAiFields(next).length > 0;
   }
 
@@ -142,6 +152,22 @@ export function openSpeechProviderForm(
     const keys: (keyof OpenAiValues)[] =
       kind === "stt" ? ["baseUrl", "openAiModel"] : ["baseUrl", "openAiModel", "voice"];
     return keys.filter((key) => next[key].trim() !== initialOpenAi[key]);
+  }
+
+  function buildCliProxyApiPatch(
+    next: SpeechProviderFormState,
+    languagePatch: Record<string, string | null>,
+  ): SpeechSitePatch {
+    const modelValue = next.cliproxyapiModel.trim();
+    const shouldIncludeModel =
+      !next.fields.model.readOnly &&
+      (modelValue !== initialCliProxyApiModel ||
+        (next.provider !== site.provider && modelValue.length > 0));
+    return {
+      provider: "cliproxyapi",
+      ...languagePatch,
+      ...(shouldIncludeModel ? { model: modelValue || null } : {}),
+    } as SpeechSitePatch;
   }
 
   function buildSitePatch(next: SpeechProviderFormState): SpeechSitePatch {
@@ -160,6 +186,9 @@ export function openSpeechProviderForm(
           ? { model: next.localModel }
           : {}),
       };
+    }
+    if (next.provider === "cliproxyapi") {
+      return buildCliProxyApiPatch(next, languagePatch);
     }
     const patch: Record<string, string | null> = { provider: "openai", ...languagePatch };
     const apiKey = next.apiKey.trim();
@@ -204,6 +233,7 @@ export function openSpeechProviderForm(
     setApiKey: (apiKey) => edit({ apiKey }),
     setBaseUrl: (baseUrl) => edit({ baseUrl }),
     setOpenAiModel: (openAiModel) => edit({ openAiModel }),
+    setCliProxyApiModel: (cliproxyapiModel) => edit({ cliproxyapiModel }),
     setLanguage: (language) => edit({ language }),
     setVoice: (voice) => edit({ voice }),
     async save(save) {

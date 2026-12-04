@@ -20,6 +20,7 @@ export interface STTConfig {
   baseUrl?: string;
   model?: "whisper-1" | "gpt-4o-transcribe" | "gpt-4o-mini-transcribe" | (string & {});
   confidenceThreshold?: number; // Default: -3.0
+  providerId?: "openai" | "cliproxyapi";
 }
 
 function isObject(value: unknown): value is { [key: string]: unknown } {
@@ -50,11 +51,12 @@ export class OpenAISTT implements SpeechToTextProvider {
   private readonly openaiClient: OpenAI;
   private readonly config: STTConfig;
   private readonly logger: pino.Logger;
-  public readonly id = "openai" as const;
+  public readonly id: "openai" | "cliproxyapi";
 
   constructor(sttConfig: STTConfig, parentLogger: pino.Logger) {
     this.config = sttConfig;
-    this.logger = parentLogger.child({ module: "agent", provider: "openai", component: "stt" });
+    this.id = sttConfig.providerId ?? "openai";
+    this.logger = parentLogger.child({ module: "agent", provider: this.id, component: "stt" });
     this.openaiClient = new OpenAI({
       apiKey: sttConfig.apiKey,
       ...(sttConfig.baseUrl ? { baseURL: sttConfig.baseUrl } : {}),

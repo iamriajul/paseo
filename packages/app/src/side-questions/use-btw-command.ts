@@ -24,7 +24,7 @@ export function useBtwCommand(): (input: {
         quotes: collectComposerQuotes(attachments),
         text: command.question,
       });
-      void open(command.question ? { question } : undefined);
+      void open(question.length > 0 ? { question } : undefined);
       return true;
     },
     [open],

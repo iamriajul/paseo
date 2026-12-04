@@ -52,6 +52,10 @@ export function getOpenAiSpeechAvailability(
   };
 }
 
+function isOpenAiCompatibleSttProvider(provider: string): boolean {
+  return provider === "openai" || provider === "cliproxyapi";
+}
+
 export function validateOpenAiCredentialRequirements(params: {
   providers: RequestedSpeechProviders;
   openaiConfig: OpenAiSpeechProviderConfig | undefined;
@@ -63,7 +67,7 @@ export function validateOpenAiCredentialRequirements(params: {
   const missingOpenAiCredentialsFor: string[] = [];
   if (
     providers.voiceStt.enabled !== false &&
-    providers.voiceStt.provider === "openai" &&
+    isOpenAiCompatibleSttProvider(providers.voiceStt.provider) &&
     !openAiCredentials.openaiSttApiKey
   ) {
     missingOpenAiCredentialsFor.push("voice.stt");
@@ -77,7 +81,7 @@ export function validateOpenAiCredentialRequirements(params: {
   }
   if (
     providers.dictationStt.enabled !== false &&
-    providers.dictationStt.provider === "openai" &&
+    isOpenAiCompatibleSttProvider(providers.dictationStt.provider) &&
     !openAiCredentials.openaiDictationApiKey
   ) {
     missingOpenAiCredentialsFor.push("dictation.stt");
@@ -143,13 +147,15 @@ export function initializeOpenAiSpeechServices(params: {
   const turnDetectionService = existing.turnDetectionService;
 
   const needsOpenAiStt =
-    !sttService && providers.voiceStt.enabled !== false && providers.voiceStt.provider === "openai";
+    !sttService &&
+    providers.voiceStt.enabled !== false &&
+    isOpenAiCompatibleSttProvider(providers.voiceStt.provider);
   const needsOpenAiTts =
     !ttsService && providers.voiceTts.enabled !== false && providers.voiceTts.provider === "openai";
   const needsOpenAiDictation =
     !dictationSttService &&
     providers.dictationStt.enabled !== false &&
-    providers.dictationStt.provider === "openai";
+    isOpenAiCompatibleSttProvider(providers.dictationStt.provider);
 
   const needsAnyOpenAi = needsOpenAiStt || needsOpenAiTts || needsOpenAiDictation;
   const hasAnyOpenAiCredential =

@@ -125,6 +125,14 @@ export const SpeechSttConfigSchema = z.discriminatedUnion("provider", [
       confidenceThreshold: z.number().optional(),
     })
     .strict(),
+  z
+    .object({
+      provider: z.literal("cliproxyapi"),
+      model: SpeechModelSchema,
+      language: z.string().trim().min(1).optional(),
+      confidenceThreshold: z.number().optional(),
+    })
+    .strict(),
 ]);
 
 export const SpeechTtsConfigSchema = z.discriminatedUnion("provider", [

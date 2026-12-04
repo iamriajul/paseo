@@ -236,6 +236,10 @@ function summaryLabel(t: TFunction, summary: SpeechSiteSummary): string {
       return `${t("settings.voice.providers.openai")} · ${
         summary.missingKey ? t("settings.voice.openai.missingKey") : summary.model
       }`;
+    case "cliproxyapi":
+      return `${t("settings.voice.providers.cliproxyapi")} · ${
+        summary.missingGateway ? t("settings.voice.cliproxyapi.notConfigured") : summary.model
+      }`;
     case "unknown":
       return t("settings.voice.unknownProvider", { provider: summary.provider });
   }

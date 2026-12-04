@@ -14,11 +14,18 @@ const SttReadFields = {
 };
 const LocalTtsFields = { speakerId: z.number().int().optional(), speed: z.number().optional() };
 
+const CliProxyApiSttReadFields = {
+  ...ModelFields,
+  ...SttReadFields,
+  gatewayConfigured: z.boolean().optional(),
+};
+
 export const SpeechSttSettingsSchema = z.union([
   z
     .object({ provider: z.literal("local"), ...ModelFields, language: z.string().optional() })
     .passthrough(),
   z.object({ provider: z.literal("openai"), ...OpenAiReadFields, ...SttReadFields }).passthrough(),
+  z.object({ provider: z.literal("cliproxyapi"), ...CliProxyApiSttReadFields }).passthrough(),
   z.object({ provider: z.string(), ...ModelFields }).passthrough(),
 ]);
 export const SpeechTtsSettingsSchema = z.union([
@@ -71,6 +78,9 @@ const SpeechSttSettingsPatchSchema = z.union([
     .passthrough(),
   z
     .object({ provider: z.literal("openai"), ...OpenAiPatchFields, ...SttPatchFields })
+    .passthrough(),
+  z
+    .object({ provider: z.literal("cliproxyapi"), ...ModelPatchFields, ...SttPatchFields })
     .passthrough(),
   z.object({ provider: z.string().nullable() }).passthrough(),
   z

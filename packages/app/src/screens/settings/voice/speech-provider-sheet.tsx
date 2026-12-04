@@ -23,6 +23,7 @@ import {
   SettingsRow,
   SettingsSelect,
 } from "@/components/settings";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { controlHeightForLayout } from "@/components/ui/control-geometry";
 import { useContainedControlSize } from "@/components/ui/control-size";
@@ -44,7 +45,8 @@ import {
   type SpeechProviderFormState,
 } from "./speech-provider-form";
 import {
-  SPEECH_PROVIDERS,
+  DEFAULT_CLIPROXYAPI_STT_MODEL,
+  SPEECH_PROVIDERS_BY_KIND,
   buildOpenAiModelOptions,
   buildOpenAiVoiceOptions,
   formatLanguages,
@@ -152,9 +154,9 @@ export function SpeechProviderSheet({
           ) : null}
           <LocalModelList state={state} model={model} localModels={localModels} />
         </>
-      ) : (
-        <OpenAiFields state={state} model={model} />
-      )}
+      ) : null}
+      {state.provider === "cliproxyapi" ? <CliProxyApiFields state={state} model={model} /> : null}
+      {state.provider === "openai" ? <OpenAiFields state={state} model={model} /> : null}
     </AdaptiveModalSheet>
   );
 }
@@ -173,12 +175,12 @@ function ProviderRow({ state, model }: FormProps) {
   const source = state.fields.provider;
   const options = useMemo(
     () =>
-      SPEECH_PROVIDERS.map((provider) => ({
+      SPEECH_PROVIDERS_BY_KIND[state.kind].map((provider) => ({
         value: provider,
         label: t(`settings.voice.providers.${provider}`),
         disabled: source.readOnly,
       })),
-    [source.readOnly, t],
+    [source.readOnly, state.kind, t],
   );
   return (
     <SettingsRow label={t("settings.voice.provider")} hint={setByHint(t, source)}>
@@ -203,6 +205,37 @@ function LanguageField({ state, model }: FormProps) {
       placeholder={t("settings.voice.languagePlaceholder")}
       disabled={state.fields.language.readOnly}
     />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CLIProxyAPI
+// ---------------------------------------------------------------------------
+
+function CliProxyApiFields({ state, model }: FormProps) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {!state.gatewayConfigured ? (
+        <Alert
+          size="md"
+          variant="warning"
+          title={t("settings.voice.cliproxyapi.notConfigured")}
+          description={t("settings.voice.cliproxyapi.notConfiguredHint")}
+        />
+      ) : null}
+      <SettingsCard>
+        <SettingsInput
+          label={t("settings.voice.model")}
+          hint={setByHint(t, state.fields.model) ?? t("settings.voice.cliproxyapi.modelHint")}
+          initialValue={state.cliproxyapiModel}
+          onChangeText={model.setCliProxyApiModel}
+          placeholder={DEFAULT_CLIPROXYAPI_STT_MODEL}
+          disabled={state.fields.model.readOnly}
+        />
+        <LanguageField state={state} model={model} />
+      </SettingsCard>
+    </>
   );
 }
 

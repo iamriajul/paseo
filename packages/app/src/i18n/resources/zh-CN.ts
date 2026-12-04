@@ -2668,15 +2668,6 @@ export const zhCN: TranslationResources = {
       holdDesktopFallback: "按住空格说话",
     },
   },
-  readAloud: {
-    play: "朗读",
-    playRewritten: "改写为口语后朗读",
-    stop: "停止朗读",
-    rewriting: "正在改写为口语…",
-    errors: {
-      failed: "无法朗读",
-    },
-  },
   rewind: {
     tooltip: "回退到此消息",
     warning: "此操作无法撤销",
@@ -3267,6 +3258,7 @@ export const zhCN: TranslationResources = {
       providers: {
         local: "本地",
         openai: "OpenAI",
+        cliproxyapi: "CLIProxyAPI",
       },
       voice: "音色",
       save: "保存",
@@ -3301,6 +3293,13 @@ export const zhCN: TranslationResources = {
         missingKey: "缺少 API 密钥",
         baseUrl: "基础 URL",
         baseUrlHint: "用于兼容 OpenAI 的服务器。留空则使用 OpenAI。",
+      },
+      cliproxyapi: {
+        modelHint:
+          "使用已配置的 CLIProxyAPI 网关（/v1/audio/transcriptions）。留空默认使用 chatgpt-transcribe。",
+        notConfigured: "未配置网关",
+        notConfiguredHint:
+          "在主机的 config.json 中配置 agents.cliproxyapi（或 PASEO_CLIPROXYAPI_* 环境变量）以通过 CLIProxyAPI 进行转录。",
       },
       models: {
         loading: "正在加载模型...",

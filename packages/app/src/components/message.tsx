@@ -744,7 +744,7 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
     rowGap: theme.spacing[1],
   },
   actions: {
-    minHeight: 24,
+    height: 24,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
@@ -758,7 +758,9 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
     marginLeft: -theme.spacing[1],
   },
   labelButton: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 48,
     minHeight: 24,
     flexDirection: "row",
     alignItems: "center",

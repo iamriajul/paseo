@@ -302,8 +302,23 @@ function foldConfigProfiles<T extends { agentProfiles?: AgentProfile[] }>(input:
 
 /** The config API boundary: the unchanged app reads profile options from `featureValues`. */
 export function toWireDaemonConfig(config: MutableDaemonConfig): MutableDaemonConfig {
-  if (!config.agentProfiles) return config;
-  return { ...config, agentProfiles: config.agentProfiles.map(withLegacyProfileFeatureValues) };
+  const stripDefaultCustomEndpoint = isDefaultCustomEndpoint(
+    config.metadataGeneration.customEndpoint,
+  );
+  if (!config.agentProfiles && !stripDefaultCustomEndpoint) return config;
+  const metadataGeneration = stripDefaultCustomEndpoint
+    ? (() => {
+        const { customEndpoint: _omitted, ...rest } = config.metadataGeneration;
+        return rest;
+      })()
+    : config.metadataGeneration;
+  return {
+    ...config,
+    ...(config.agentProfiles
+      ? { agentProfiles: config.agentProfiles.map(withLegacyProfileFeatureValues) }
+      : {}),
+    metadataGeneration,
+  };
 }
 
 function getValueAtPath(config: MutableDaemonConfig, path: string): unknown {

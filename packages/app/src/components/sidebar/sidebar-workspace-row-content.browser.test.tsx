@@ -12,6 +12,7 @@ import { SidebarWorkspaceRowContent } from "./sidebar-workspace-row-content";
 
 // The row's menus reach the toast host, which imports `ToastAndroid`; react-native-web has none.
 vi.mock("@/components/toast-host", () => ({
+  TOAST_FADE_MS: 140,
   useToastHost: () => ({ api: {}, toast: null, dismiss: () => {} }),
   ToastViewport: () => null,
 }));

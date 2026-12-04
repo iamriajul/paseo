@@ -960,6 +960,7 @@ describe("ScheduleService", () => {
       agent.id,
       "Continue implementing feature X after quota reset",
       undefined,
+      expect.any(ForegroundPromptStart),
     ]);
   });
 
@@ -1051,7 +1052,7 @@ describe("ScheduleService", () => {
     const record = await agentStorage.get(agent.id);
     if (!record) throw new Error("Expected a stored record");
     // New Claude agents get a 1h Cache window; the last response was 61 minutes ago.
-    expect(record.config?.featureValues?.prompt_cache_ttl).toBe("1h");
+    expect(record.config?.providerOptions?.prompt_cache_ttl).toBe("1h");
     await agentStorage.upsert({
       ...record,
       lastResponseAt: new Date(now.getTime() - 61 * 60_000).toISOString(),

@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useContext, useId, useMemo } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { DensityIcon } from "@/components/ui/density-icon";
@@ -17,7 +17,12 @@ import {
   type ComposerControlSurface,
 } from "@/composer/agent-controls/composer-control";
 import type { ComposerControlPresentation } from "@/composer/agent-controls/layout";
-import { getAgentControlHintKey, getFeatureHighlightColor } from "@/composer/agent-controls/utils";
+import {
+  getAgentControlHintKey,
+  getFeatureHighlightColor,
+  isCacheWindowFeature,
+} from "@/composer/agent-controls/utils";
+import { CacheWindowLiveContext } from "@/composer/agent-controls/cache-window-live";
 
 import { useKeyboardActionHandler } from "@/hooks/use-keyboard-action-handler";
 import { useShortcutKeys } from "@/hooks/use-shortcut-keys";
@@ -40,14 +45,16 @@ function toFeatureItem(
   control: AgentOptionControl,
   optionControls: ComposerOptionControls,
   surface: ComposerControlSurface,
+  cacheWindowLive: boolean,
   t: TFunction,
 ): ComposerControlItem {
   const { options, onSetOption } = optionControls;
+  const isCacheWindow = isCacheWindowFeature({ id: control.key });
   const base = {
     id: `feature-${control.key}`,
     title: control.label,
     icon: getAgentFeatureIcon(control.icon),
-    highlight: getFeatureHighlight(control, options),
+    highlight: isCacheWindow && cacheWindowLive ? "yellow" : getFeatureHighlight(control, options),
     testID: `agent-feature-${control.key}`,
   };
   if (control.type === "toggle") {
@@ -64,14 +71,18 @@ function toFeatureItem(
     };
   }
   const iconOnly = control.desktopTrigger === "icon";
+  const selectedValue = readSelectOption(control, options);
   return {
     ...base,
     type: "select",
     tooltip: getControlTooltip(control),
-    value: readSelectOption(control, options),
+    value: selectedValue,
     choices: control.choices,
     iconOnly,
-    onChange: (value) => onSetOption(control.key, value),
+    onChange: (value) => {
+      if (isCacheWindow && value === selectedValue) return;
+      onSetOption(control.key, value);
+    },
   };
 }
 
@@ -131,6 +142,7 @@ export function useAgentControlItems({
   optionControls: ComposerOptionControls | undefined;
 }): { thinking: ComposerControlItem[]; features: ComposerControlItem[] } {
   const { t } = useTranslation();
+  const cacheWindowLive = useContext(CacheWindowLiveContext);
 
   const thinkingItem = useMemo(
     () => (thinking ? [toThinkingItem({ thinking, surface, presentation, t })] : []),
@@ -140,10 +152,10 @@ export function useAgentControlItems({
     () =>
       optionControls
         ? optionControls.controls.map((control) =>
-            toFeatureItem(control, optionControls, surface, t),
+            toFeatureItem(control, optionControls, surface, cacheWindowLive, t),
           )
         : [],
-    [optionControls, surface, t],
+    [cacheWindowLive, optionControls, surface, t],
   );
   return { thinking: thinkingItem, features };
 }

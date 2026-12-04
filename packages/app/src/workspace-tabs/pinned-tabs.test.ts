@@ -181,7 +181,6 @@ describe("pinned tab menu", () => {
       onCopyResumeCommand: noop,
       onCopyAgentId: noop,
       onCopyTerminalId: noop,
-      onCopyFilePath: noop,
       onReloadAgent: noop,
       onRenameTab: noop,
       onCloseTab: noop,

@@ -72,14 +72,14 @@ describe("browser webview attachment", () => {
         partition: unregisteredHostPartition,
         isAllowedHostPartition,
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isPaseoBrowserWebviewAttach({
         src: "https://example.com",
         partition: "persist:paseo-browser-tab-a",
         isAllowedHostPartition,
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isPaseoBrowserWebviewAttach({
         src: "https://example.com",

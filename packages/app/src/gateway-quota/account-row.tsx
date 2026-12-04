@@ -140,6 +140,7 @@ export function GatewayQuotaAccountRow({
             <UsageWindowBar
               key={window.id}
               window={window}
+              forecastAt={null}
               displayAs="used"
               pinnable={false}
               pinned={false}

@@ -329,7 +329,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   suggestionChipSelected: {
     borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.secondary,
+    backgroundColor: theme.colors.surface2,
   },
   suggestionText: {
     color: theme.colors.foregroundMuted,

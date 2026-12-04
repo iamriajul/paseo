@@ -103,6 +103,27 @@ function pickRuntimeActive(source: { runtimeActive?: boolean }): { runtimeActive
   return source.runtimeActive === undefined ? {} : { runtimeActive: source.runtimeActive };
 }
 
+function pickAgentRuntimeExtras(
+  agent: Agent,
+): Pick<
+  AgentSnapshotPayload,
+  | "runtimeInfo"
+  | "usageScopeKey"
+  | "lastUsage"
+  | "sessionMetrics"
+  | "lastError"
+  | "rateLimitCooldown"
+> {
+  return {
+    ...(agent.runtimeInfo ? { runtimeInfo: agent.runtimeInfo } : {}),
+    ...(agent.usageScopeKey ? { usageScopeKey: agent.usageScopeKey } : {}),
+    ...(agent.lastUsage ? { lastUsage: agent.lastUsage } : {}),
+    ...(agent.sessionMetrics ? { sessionMetrics: agent.sessionMetrics } : {}),
+    ...(agent.lastError ? { lastError: agent.lastError } : {}),
+    ...(agent.rateLimitCooldown ? { rateLimitCooldown: agent.rateLimitCooldown } : {}),
+  };
+}
+
 export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
   return {
     id: agent.id,
@@ -136,12 +157,7 @@ export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
     availableModes: agent.availableModes,
     pendingPermissions: agent.pendingPermissions,
     persistence: agent.persistence,
-    ...(agent.runtimeInfo ? { runtimeInfo: agent.runtimeInfo } : {}),
-    ...(agent.usageScopeKey ? { usageScopeKey: agent.usageScopeKey } : {}),
-    ...(agent.lastUsage ? { lastUsage: agent.lastUsage } : {}),
-    ...(agent.sessionMetrics ? { sessionMetrics: agent.sessionMetrics } : {}),
-    ...(agent.lastError ? { lastError: agent.lastError } : {}),
-    ...(agent.rateLimitCooldown ? { rateLimitCooldown: agent.rateLimitCooldown } : {}),
+    ...pickAgentRuntimeExtras(agent),
     title: agent.title,
     labels: agent.labels,
     ...(agent.metadata ? { metadata: agent.metadata } : {}),

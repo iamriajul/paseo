@@ -231,6 +231,16 @@ export async function startAgentRun(
   }
 }
 
+function shouldSkipWithoutReplacing(
+  options:
+    | Pick<StartAgentRunOptions, "replaceRunning" | "idleOnly" | "activeTurnBehavior">
+    | undefined,
+): boolean {
+  return (
+    options?.replaceRunning === false && !options.idleOnly && options.activeTurnBehavior !== "steer"
+  );
+}
+
 async function startAgentRunInner(
   agentManager: AgentRunController,
   agentId: string,
@@ -239,7 +249,7 @@ async function startAgentRunInner(
   options: StartAgentRunOptions | undefined,
   promptStart: ForegroundPromptStart,
 ): Promise<PromptDispatchResult> {
-  if (options?.replaceRunning === false && agentManager.hasInFlightRun(agentId)) {
+  if (shouldSkipWithoutReplacing(options) && agentManager.hasInFlightRun(agentId)) {
     logger.debug(
       { agentId },
       "Skipping prompt dispatch: in-flight run active and replaceRunning is false",
@@ -555,17 +565,15 @@ async function isFirstSideQuestionPrompt(
   return isSideQuestionAgent({ labels }) && !record?.lastUserMessageAt;
 }
 
-/** Dispatch daemon-prepared context without reclassifying it as human input. */
-export async function sendPreparedPromptToAgent(
+async function prepareAgentForDispatch(
   params: Omit<SendPromptToAgentParams, "source" | "messageId">,
-): Promise<PromptDispatchResult> {
+): Promise<"skip_archived" | "ready"> {
   const unarchive = params.unarchive ?? true;
-
   const record = await params.agentStorage.get(params.agentId);
   let archivedAtToRestore: string | null = null;
   if (record?.archivedAt) {
     if (!unarchive) {
-      return { disposition: "turn_started", started: Promise.resolve() };
+      return "skip_archived";
     }
     if (await unarchiveAgentState(params.agentStorage, params.agentManager, params.agentId)) {
       archivedAtToRestore = record.archivedAt;
@@ -586,6 +594,16 @@ export async function sendPreparedPromptToAgent(
     }
     throw error;
   }
+  return "ready";
+}
+
+/** Dispatch daemon-prepared context without reclassifying it as human input. */
+export async function sendPreparedPromptToAgent(
+  params: Omit<SendPromptToAgentParams, "source" | "messageId">,
+): Promise<PromptDispatchResult> {
+  if ((await prepareAgentForDispatch(params)) === "skip_archived") {
+    return { disposition: "turn_started", started: Promise.resolve() };
+  }
 
   if (params.idleOnly && params.agentManager.hasInFlightRun(params.agentId)) {
     throw new AgentTurnBusyError(`Agent ${params.agentId} is running`);
@@ -598,7 +616,15 @@ export async function sendPreparedPromptToAgent(
   if (!params.idleOnly && params.admit?.() === false) {
     throw new Error("Queued agent message was withdrawn");
   }
-  if (params.replaceRunning === false) {
+  const activeTurnBehavior =
+    params.activeTurnBehavior ?? (params.steer === true ? "steer" : undefined);
+  if (
+    shouldSkipWithoutReplacing({
+      replaceRunning: params.replaceRunning,
+      idleOnly: params.idleOnly,
+      activeTurnBehavior,
+    })
+  ) {
     if (!canStartWithoutReplacing(params.agentManager, params.agentId)) {
       params.logger?.debug(
         { agentId: params.agentId },
@@ -612,7 +638,7 @@ export async function sendPreparedPromptToAgent(
     idleOnly: params.idleOnly,
     admit: params.admit,
     onDispatch: params.onDispatch,
-    activeTurnBehavior: params.activeTurnBehavior ?? (params.steer === true ? "steer" : undefined),
+    activeTurnBehavior,
     clearPendingPermissions: params.clearPendingPermissions,
     runOptions: params.runOptions,
     uploadedImages: params.uploadedImages,

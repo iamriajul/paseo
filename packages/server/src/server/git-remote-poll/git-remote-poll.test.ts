@@ -397,7 +397,7 @@ function createGate(now: () => number): {
   const gate = createGitRemotePollGate({
     workspaceGitService: harness.service,
     workspaceRegistry: {
-      list: async () => workspaces,
+      listAll: async () => workspaces,
       subscribeToMutations: () => () => {},
     },
     agentStorage: { list: async () => records },

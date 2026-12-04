@@ -3,7 +3,6 @@ import { useNativeSplashHold } from "@/native-splash";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { LoadingState } from "@/components/ui/loading-state";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { TFunction } from "i18next";
 import { SquarePen } from "lucide-react-native";
 import React, {
@@ -135,7 +134,6 @@ import { storeFetchedAgentDetail } from "@/utils/store-fetched-agent-detail";
 import { applyLegacyDaemonWorkspaceOwnership } from "@/workspace/legacy-daemon-workspaces";
 import type { WorkspaceFileOpenRequest } from "@/workspace/file-open";
 import { buildDraftAgentSetup, type ClientSlashCommand } from "@/client-slash-commands";
-import { useIsRateLimitCooldownActive } from "@/rate-limit-cooldown/use-rate-limit-cooldown";
 
 interface ChatAgentStateShape {
   serverId: string | null;
@@ -314,53 +312,6 @@ function renderChatAgentNonReadyView(args: {
     return <AgentLoadingView serverId={serverId} agentId={agentId} />;
   }
   return null;
-}
-
-function shouldStoreFetchedAgentInActiveDirectory(agent: Agent): boolean {
-  return !agent.archivedAt && Boolean(agent.projectPlacement);
-}
-
-type FetchAgentResult = Awaited<ReturnType<DaemonClient["fetchAgent"]>>;
-
-function storeFetchedAgentDetail(input: {
-  serverId: string;
-  result: NonNullable<FetchAgentResult>;
-}): Agent {
-  const normalized = normalizeAgentSnapshot(input.result.agent, input.serverId);
-  const hydrated: Agent = applyLegacyDaemonWorkspaceOwnership({
-    serverId: input.serverId,
-    agent: {
-      ...normalized,
-      projectPlacement: input.result.project,
-    },
-  });
-  const store = useSessionStore.getState();
-
-  if (shouldStoreFetchedAgentInActiveDirectory(hydrated)) {
-    getHostRuntimeStore().acceptAgentSnapshot(input.serverId, hydrated);
-  } else {
-    store.setAgentDetails(input.serverId, (previous) => {
-      const next = new Map(previous);
-      next.set(hydrated.id, hydrated);
-      return next;
-    });
-  }
-
-  store.setPendingPermissions(input.serverId, (previous) => {
-    const next = new Map(previous);
-    for (const [key, pending] of next.entries()) {
-      if (pending.agentId === hydrated.id) {
-        next.delete(key);
-      }
-    }
-    for (const request of hydrated.pendingPermissions) {
-      const key = derivePendingPermissionKey(hydrated.id, request);
-      next.set(key, { key, agentId: hydrated.id, request });
-    }
-    return next;
-  });
-
-  return hydrated;
 }
 
 type ConversationTarget = Extract<WorkspaceTabTarget, { kind: "agent" } | { kind: "draft" }>;
@@ -1122,6 +1073,35 @@ function ChatAgentContent({
   );
 }
 
+function resolveChatAgentReadyFlags(input: {
+  draft: DraftConversation | null;
+  paneHost: string;
+  sideQuestionMainId: string | null;
+  archivedAt: Date | null | undefined;
+  isArchivingCurrentAgent: boolean;
+  routeBottomAnchorRequest: RouteBottomAnchorRequest;
+  hasCachedHistory: boolean;
+  showHistorySyncError: boolean;
+}) {
+  const showsComposer =
+    input.draft !== null || input.paneHost !== "sheet" || input.sideQuestionMainId !== null;
+  const hasActiveComposer = !input.archivedAt && !input.isArchivingCurrentAgent;
+  const hasAgentComposer = showsComposer && hasActiveComposer && !input.draft;
+  const showAgentTracks = hasActiveComposer && !input.draft && !input.sideQuestionMainId;
+  const isInitialHistoryLoading =
+    input.routeBottomAnchorRequest?.reason === "initial-entry" &&
+    !input.hasCachedHistory &&
+    !input.showHistorySyncError;
+  return {
+    showsComposer,
+    hasActiveComposer,
+    hasAgentComposer,
+    showAgentTracks,
+    isInitialHistoryLoading,
+    revealInitialHistory: input.hasCachedHistory || input.showHistorySyncError,
+  };
+}
+
 const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   serverId,
   workspaceId,
@@ -1189,7 +1169,23 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     rows: sideQuestionRows,
     wiring,
   } = useSideQuestionSurface({ serverId, agentId, workspaceId, scrollTarget: streamViewRef });
-  const showsComposer = draft !== null || paneHost !== "sheet" || sideQuestionMainId !== null;
+  const {
+    showsComposer,
+    hasActiveComposer,
+    hasAgentComposer,
+    showAgentTracks,
+    isInitialHistoryLoading,
+    revealInitialHistory,
+  } = resolveChatAgentReadyFlags({
+    draft,
+    paneHost,
+    sideQuestionMainId,
+    archivedAt: agentState.archivedAt,
+    isArchivingCurrentAgent,
+    routeBottomAnchorRequest,
+    hasCachedHistory,
+    showHistorySyncError,
+  });
   // The dock lays out fullscreen for the same session the composer edits in.
   const composerEditingSession = useComposerEditingSession("chat");
   const isComposerFullscreen = useComposerFullscreen(composerEditingSession);
@@ -1198,7 +1194,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     workspaceId,
     agentId,
   });
-  const hasActiveComposer = !agentState.archivedAt && !isArchivingCurrentAgent;
   const focusRestoredComposer = useStableEvent(() => {
     if (isPaneFocused && showsComposer && hasActiveComposer) {
       composerEditingSession.focus();
@@ -1214,7 +1209,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     },
     [focusRestoredComposer, streamViewRef],
   );
-  const hasAgentComposer = showsComposer && hasActiveComposer && !draft;
   const parentAgentId = useParentAgentId(serverId, agentId);
   // With a composer the parent is a pill above it; without one, the box takes the composer's place.
   const parentPillAgentId = showsComposer ? parentAgentId : null;
@@ -1304,10 +1298,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   ) : (
     agentComposerSection
   );
-  const isInitialHistoryLoading =
-    routeBottomAnchorRequest?.reason === "initial-entry" &&
-    !hasCachedHistory &&
-    !showHistorySyncError;
   const {
     isHidden: isInitialHistoryHidden,
     onVisibilityChange: handleInitialHistoryVisibilityChange,
@@ -1338,7 +1328,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           routeBottomAnchorRequest={routeBottomAnchorRequest}
           hasAppliedAuthoritativeHistory={hasAppliedAuthoritativeHistory}
           isInitialHistoryLoading={isInitialHistoryLoading}
-          revealInitialHistory={hasCachedHistory || showHistorySyncError}
+          revealInitialHistory={revealInitialHistory}
           onInitialHistoryVisibilityChange={handleInitialHistoryVisibilityChange}
           hasActiveComposer={hasActiveComposer}
           toast={toastApi}
@@ -1346,7 +1336,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
         />
       </RenderProfile>
-      {hasActiveComposer && !draft && !sideQuestionMainId ? (
+      {showAgentTracks ? (
         <AgentTracks
           serverId={serverId}
           workspaceId={workspaceId}

@@ -25,7 +25,6 @@ import {
   SquareTerminal,
   X,
 } from "lucide-react-native";
-import { getIsElectron } from "@/constants/platform";
 import { supportsDesktopPaneSplits, useIsCompactFormFactor } from "@/constants/layout";
 import { useWorkspaceBrowserAvailability } from "@/desktop/browser/workspace-browser-availability";
 import { GIT_ACTION_ICONS } from "@/git/action-icons";

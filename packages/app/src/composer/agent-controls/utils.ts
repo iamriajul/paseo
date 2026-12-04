@@ -43,7 +43,7 @@ export function shortModelLabel(label: string): string {
   return label.replace(/^(?:[^\s/]+\/)+(?=\S)/, "");
 }
 
-export function isCacheWindowFeature(feature: Pick<AgentFeature, "id">): boolean {
+export function isCacheWindowFeature(feature: { id: string }): boolean {
   return feature.id === PROMPT_CACHE_TTL_FEATURE_ID;
 }
 

@@ -74,6 +74,7 @@ import {
   getClaudeCustomModelThinkingOptions,
   parseClaudeCodeVersion,
   resolveClaudeDisabledThinkingForModel,
+  resolveClaudeWarmUpRequestSettings,
   supportsClaudeMcpServersViaInitialize,
   supportsIndependentClaudeUltracode,
 } from "./model-manifest.js";
@@ -122,11 +123,12 @@ import { observeReplayWorkflows } from "./subagents/workflow-replay-source.js";
 import { limitAgentTimelineItemContent } from "../../agent-timeline-content.js";
 import { readClaudeWorkflowResultFile } from "./subagents/workflow-output.js";
 import {
+  CLAUDE_CACHE_WARM_FEATURE_ID,
   CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
-  CLAUDE_PROMPT_CACHE_TTL_VALUES,
   buildClaudeControls,
   claudeModelSupportsFastMode,
   resolveClaudePromptCacheTtl,
+  withNewAgentPromptCacheTtl,
 } from "./feature-definitions.js";
 import {
   buildBinaryDiagnosticRows,
@@ -205,6 +207,7 @@ import {
   type AgentSession,
   type AgentSessionConfig,
   type AgentSlashCommand,
+  type CacheWarmResult,
   type SteerActiveTurnOptions,
   type SteerResult,
   type AgentStreamEvent,
@@ -226,15 +229,25 @@ import {
   RewindNotAppliedError,
 } from "../../agent-sdk-types.js";
 import {
+  DEFAULT_CACHE_WARM_PING_PROMPT,
+  resolveCacheWarmEnabled,
   resolveEffectivePromptCacheTtl,
   type PromptCacheRequestTokens,
   type PromptCacheTtl,
 } from "@getpaseo/protocol/agent-cache-warm";
 import {
+  estimateClaudeUsageCostUsd,
+  resolveClaudeTokenPrices,
+} from "@getpaseo/protocol/claude-pricing";
+import {
   CAPPED_SHELL_TOOL_MATCHER,
   CLAUDE_BASH_DEFAULT_TIMEOUT_MS,
   createForegroundShellCapHook,
 } from "./foreground-shell-cap.js";
+import {
+  createSideQuestionCanUseTool,
+  sideQuestionPreToolUseHook,
+} from "./side-question-policy.js";
 import { importSessionFromPersistence } from "../../provider-session-import.js";
 import { runProviderRefreshActivity } from "../../provider-refresh-deadline.js";
 import {
@@ -892,6 +905,31 @@ async function readClaudeCliSettings(value: string, cwd: string): Promise<Claude
   return parsed as ClaudeSettingsObject;
 }
 
+const CACHE_WARM_FORK_TIMEOUT_MS = 120_000;
+
+const SESSION_ID_HEADER = "X-Claude-Code-Session-Id";
+
+/**
+ * Flag-settings env with `X-Claude-Code-Session-Id` set to the session whose account should serve
+ * the request: the forked session for a warm-up fork, the root session for a native fork. A fork is
+ * a new session, so Claude Code sends the fork's own ID, and a gateway that keeps sessions sticky
+ * to accounts (CLIProxyAPI session-affinity) binds it to a fresh account with none of the session's
+ * cache. A custom header replaces Claude Code's own (checked against Claude Code 2.1.316). It sits
+ * in the flag settings layer, which outranks every settings file.
+ */
+function routeAsSession(options: ClaudeOptions, sessionId: string): Record<string, string> {
+  const flagEnv =
+    options.settings && typeof options.settings !== "string" ? options.settings.env : undefined;
+  const existing = flagEnv?.ANTHROPIC_CUSTOM_HEADERS ?? options.env?.ANTHROPIC_CUSTOM_HEADERS ?? "";
+  const headers = existing
+    .split("\n")
+    .filter(
+      (line) => line.trim() && !line.toLowerCase().startsWith(SESSION_ID_HEADER.toLowerCase()),
+    );
+  headers.push(`${SESSION_ID_HEADER}: ${sessionId}`);
+  return { ...flagEnv, ANTHROPIC_CUSTOM_HEADERS: headers.join("\n") };
+}
+
 function mergeClaudeSettings(
   settings: ClaudeOptions["settings"],
   updates: NonNullable<Exclude<ClaudeOptions["settings"], string>>,
@@ -1264,6 +1302,13 @@ function claudeDefaultMode(env: NodeJS.ProcessEnv): PermissionMode {
     : "auto";
 }
 
+const EARLIER_SESSIONS_COST_METADATA_KEY = "earlierSessionsCostUsd";
+
+function readEarlierSessionsCostUsd(metadata: AgentMetadata | undefined): number {
+  const value = isMetadata(metadata) ? metadata[EARLIER_SESSIONS_COST_METADATA_KEY] : undefined;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 function coerceSessionMetadata(metadata: AgentMetadata | undefined): Partial<AgentSessionConfig> {
   if (!isMetadata(metadata)) {
     return {};
@@ -1294,6 +1339,9 @@ function coerceSessionMetadata(metadata: AgentMetadata | undefined): Partial<Age
   }
   if (isMcpServersRecord(metadata.mcpServers)) {
     result.mcpServers = metadata.mcpServers;
+  }
+  if (metadata.sideQuestion === true) {
+    result.sideQuestion = true;
   }
 
   return result;
@@ -2320,14 +2368,30 @@ export class ClaudeAgentClient implements AgentClient {
     });
   }
 
+  /** Controls of an agent not created yet, so the Cache window shows the new-agent default. */
   async listControls(config: AgentSessionConfig): Promise<AgentDraftControls> {
-    return {
-      controls: buildClaudeControls(
-        this.assertConfig(config).model,
-        await this.supportsIndependentUltracode(),
-      ),
-      options: config.providerOptions ?? {},
-    };
+    const claudeConfig = this.assertConfig(config);
+    const baseOptions = withNewAgentPromptCacheTtl({
+      modelId: claudeConfig.model,
+      featureValues: claudeConfig.providerOptions,
+    });
+    const ttl = resolveClaudePromptCacheTtl(baseOptions?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID]);
+    const controls = buildClaudeControls(
+      claudeConfig.model,
+      await this.supportsIndependentUltracode(),
+      ttl,
+    );
+    const options: ProviderOptions = { ...(baseOptions as ProviderOptions | undefined) };
+    if (
+      controls.some((control) => control.key === CLAUDE_CACHE_WARM_FEATURE_ID) &&
+      typeof options[CLAUDE_CACHE_WARM_FEATURE_ID] !== "boolean"
+    ) {
+      options[CLAUDE_CACHE_WARM_FEATURE_ID] = resolveCacheWarmEnabled({
+        promptCacheTtl: ttl,
+        explicitValue: undefined,
+      });
+    }
+    return { controls, options };
   }
 
   private async supportsIndependentUltracode(): Promise<boolean> {
@@ -2716,6 +2780,36 @@ function mergeStreamDeltaInputUsage(
   };
 }
 
+/**
+ * The fork's own cost, priced from its result's `usage`, which counts only this process. Its
+ * `total_cost_usd` is no use here: a forked or resumed Claude Code process restores the session's
+ * running total and adds to it (measured on Claude Code 2.1.316 with Haiku 5.5).
+ */
+function estimateWarmForkCostUsd(
+  message: SDKMessage,
+  modelId: string | null | undefined,
+): number | undefined {
+  if (message.type !== "result") return undefined;
+  const usage = toObjectRecord(message.usage);
+  const modelUsageIds = Object.keys(toObjectRecord(message.modelUsage) ?? {});
+  const prices = resolveClaudeTokenPrices(modelUsageIds[0] ?? modelId);
+  if (!usage || !prices) return undefined;
+  const count = (value: unknown): number =>
+    typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+  const breakdown = toObjectRecord(usage.cache_creation);
+  const write1h = count(breakdown?.ephemeral_1h_input_tokens);
+  return estimateClaudeUsageCostUsd(
+    {
+      inputTokens: count(usage.input_tokens),
+      cacheReadTokens: count(usage.cache_read_input_tokens),
+      cacheWrite1hTokens: write1h,
+      cacheWrite5mTokens: Math.max(0, count(usage.cache_creation_input_tokens) - write1h),
+      outputTokens: count(usage.output_tokens),
+    },
+    prices,
+  );
+}
+
 function readStreamRequestCacheTokens(
   event: Record<string, unknown>,
 ): PromptCacheRequestTokens | undefined {
@@ -2860,6 +2954,7 @@ class ClaudeContextUsageState {
       return null;
     }
     const eventType = readTrimmedString(streamEvent.type);
+    let requestCache: PromptCacheRequestTokens | undefined;
     if (eventType === "message_start") {
       const inputUsage = readStreamRequestInputUsage(streamEvent);
       if (!inputUsage) {
@@ -2867,6 +2962,7 @@ class ClaudeContextUsageState {
       }
       this.streamRequestInputUsage = inputUsage;
       this.streamRequestOutputTokens = 0;
+      requestCache = readStreamRequestCacheTokens(streamEvent);
     } else if (eventType === "message_delta") {
       const outputTokens = readStreamRequestOutputTokens(streamEvent);
       if (typeof outputTokens !== "number") {
@@ -2887,7 +2983,11 @@ class ClaudeContextUsageState {
     if (usedTokens === undefined) {
       return null;
     }
-    return this.createUsageUpdatedEvent(usedTokens);
+    const usageEvent = this.createUsageUpdatedEvent(usedTokens);
+    if (requestCache && usageEvent.type === "usage_updated") {
+      usageEvent.usage.requestCache = requestCache;
+    }
+    return usageEvent;
   }
 
   buildResultUsage(
@@ -3110,6 +3210,14 @@ class ClaudeAgentSession implements AgentSession {
   private queryStarting = false;
   /** The launch in flight, shared by every caller that asks for a query meanwhile. */
   private queryStart: Promise<Query> | null = null;
+  /**
+   * Claude Code's running cost lives in its session's transcript, so a rewind or a fresh session,
+   * which moves the agent to a new session id, restarts it at zero. This holds what the sessions
+   * the agent left had cost, persisted in the handle's metadata, and every reported total adds it.
+   */
+  private earlierSessionsCostUsd = 0;
+  /** The current Claude session's own total, as its latest result reported it. */
+  private sessionCostUsd = 0;
   private pendingInterruptAbort = false;
   /**
    * Whether Claude's main session is inside one of its own turns: set by system/init and by a
@@ -3117,6 +3225,9 @@ class ClaudeAgentSession implements AgentSession {
    * cleared by the turn's result or an idle session state. See observeMainTurnBracket.
    */
   private mainTurnInFlight = false;
+  /** A v1 warm-up ping lowered the running process's effort; restored when its turn ends. */
+  private warmPingEffortApplied = false;
+  private warmPingEffortSync: Promise<void> = Promise.resolve();
   private foregroundHasVisibleActivity = false;
   private activeTurnHasAssistantText = false;
   /**
@@ -3179,6 +3290,7 @@ class ClaudeAgentSession implements AgentSession {
       this.claudeSessionId = handle.sessionId;
       this.persistence = handle;
       this.historySessionId = handle.sessionId;
+      this.earlierSessionsCostUsd = readEarlierSessionsCostUsd(handle.metadata);
     } else {
       this.claudeSessionId = null;
       this.persistence = null;
@@ -3220,7 +3332,11 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   get controls(): AgentOptionControl[] {
-    return buildClaudeControls(this.config.model, this.independentUltracode);
+    return buildClaudeControls(
+      this.config.model,
+      this.independentUltracode,
+      this.config.providerOptions.prompt_cache_ttl,
+    );
   }
 
   async getRuntimeInfo(): Promise<AgentRuntimeInfo> {
@@ -3352,6 +3468,7 @@ class ClaudeAgentSession implements AgentSession {
       if (!this.input) {
         throw new Error("Claude session input stream not initialized");
       }
+      await this.syncWarmPingEffort(options?.lowestWarmUpEffort === true);
       this.activeForegroundQuery = this.query;
       this.activeForegroundInput = this.input;
       this.runtimeSafety.notePromptSent();
@@ -3379,7 +3496,9 @@ class ClaudeAgentSession implements AgentSession {
     prompt: AgentPromptInput,
     options: SteerActiveTurnOptions,
   ): Promise<SteerResult> {
-    if (this.resolveSlashCommandInvocation(prompt)) {
+    // A message steered into a warm-up ping would run at its lowered effort; refusing makes the
+    // caller replace the ping turn, which puts the agent's own effort back first.
+    if (this.resolveSlashCommandInvocation(prompt) || this.warmPingEffortApplied) {
       return { status: "unavailable" };
     }
     const sdkPrompt = await this.prepareClaudePrompt(prompt);
@@ -3757,13 +3876,19 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   async applyOptions(options: ProviderOptions): Promise<void> {
-    // Replacing a started query ends background work, so only flag settings can change live.
+    // Replacing a started query ends background work, so only flag settings and cache options
+    // can change live.
     if (this.query || this.queryStarting) {
       assertChangesAreLive({
         provider: "claude",
         patch: options,
         current: this.config.providerOptions,
-        live: ["fast_mode", "ultracode"],
+        live: [
+          "fast_mode",
+          "ultracode",
+          CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
+          CLAUDE_CACHE_WARM_FEATURE_ID,
+        ],
       });
     }
     const providerOptions =
@@ -3780,12 +3905,24 @@ class ClaudeAgentSession implements AgentSession {
     const fastModeChanged =
       (providerOptions.fast_mode === true) !== (this.config.providerOptions.fast_mode === true);
     const ultracodeChanged = providerOptions.ultracode !== this.config.providerOptions.ultracode;
+    const promptCacheTtlChanged =
+      providerOptions.prompt_cache_ttl !== this.config.providerOptions.prompt_cache_ttl;
+    const cacheWarmChanged = providerOptions.cache_warm !== this.config.providerOptions.cache_warm;
     if (ultracodeChanged) this.assertUltracodeChangeSupported(providerOptions.ultracode);
     if (fastModeChanged || ultracodeChanged) {
       await this.query?.applyFlagSettings({
         ...(fastModeChanged ? { fastMode: providerOptions.fast_mode === true } : {}),
         ...(ultracodeChanged ? { ultracode: providerOptions.ultracode ?? false } : {}),
       });
+      this.cachedRuntimeInfo = null;
+    }
+    if (promptCacheTtlChanged) {
+      // CLAUDE_CODE_PROMPT_CACHE_TTL is read when the Claude process starts, so the
+      // running query keeps writing the old TTL until it is relaunched.
+      this.queryRestartNeeded = true;
+      this.cachedRuntimeInfo = null;
+    }
+    if (cacheWarmChanged) {
       this.cachedRuntimeInfo = null;
     }
     // Held until the runtime accepts, so a rejected change is retried instead of skipped.
@@ -3960,9 +4097,100 @@ class ClaudeAgentSession implements AgentSession {
       provider: "claude",
       sessionId: this.claudeSessionId,
       nativeHandle: this.claudeSessionId,
-      metadata: { ...persistedConfig },
+      metadata: {
+        ...persistedConfig,
+        ...(this.earlierSessionsCostUsd > 0
+          ? { [EARLIER_SESSIONS_COST_METADATA_KEY]: this.earlierSessionsCostUsd }
+          : {}),
+      },
     };
     return this.persistence;
+  }
+
+  /**
+   * Refreshes the prompt cache through a throwaway fork of this session, so nothing reaches the
+   * agent: it works while a turn runs or waits on a question or permission, and leaves no ping in
+   * the transcript. The fork keeps every launch option that shapes the request prefix (model,
+   * system prompt, settings, agents, tool policy, TTL env), so its one request reads the session's
+   * cache and restarts the TTL for it. MCP servers are deferred tools whose names already sit in
+   * the transcript, so the fork starts none; hooks and tools are off so it has no side effects.
+   * Measured with Haiku 5.5 on Claude Code 2.1.314: the fork read the whole prefix, also mid-turn,
+   * and the session's own request 8 minutes after its last, 4 after the fork, still read it all.
+   */
+  async warmPromptCache(): Promise<CacheWarmResult | null> {
+    const sessionId = this.claudeSessionId;
+    if (this.closed || !sessionId || this.pendingFreshSessionId) return null;
+    const routedSessionId = this.config.providerOptions.sessionAffinityId ?? sessionId;
+    const options = await this.buildOptions(this.currentMode);
+    const warmUp = resolveClaudeWarmUpRequestSettings(this.config.model);
+    const fork: ClaudeOptions = {
+      ...options,
+      resume: sessionId,
+      forkSession: true,
+      persistSession: false,
+      maxTurns: 1,
+      includePartialMessages: true,
+      enableFileCheckpointing: false,
+      mcpServers: {},
+      strictMcpConfig: true,
+      hooks: {},
+      settings: mergeClaudeSettings(options.settings, {
+        disableAllHooks: true,
+        // A resumed process re-reads CLAUDE.md and auto-memory and appends, in full, every file
+        // that changed since the transcript's copy. The agent's own process never sends that, so
+        // the fork wrote it to the cache on every warm-up (27-33k tokens on a 620k session). The
+        // transcript keeps the session's copies, so the prefix is unchanged; the fork only says
+        // the files are no longer present. Checked against Claude Code 2.1.318.
+        env: { ...routeAsSession(options, routedSessionId), CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" },
+      }),
+      canUseTool: async () => ({ behavior: "deny", message: "A cache warm-up runs no tools." }),
+      stderr: (data: string) =>
+        this.logger.debug({ stderr: data.trim() }, "Cache warm-up fork stderr"),
+      // Only where an effort change keeps the cache; otherwise the agent's own settings stand.
+      ...(warmUp.effort ? { effort: warmUp.effort } : {}),
+      ...(warmUp.disableThinking ? { thinking: { type: "disabled" } } : {}),
+    };
+    delete fork.sessionId;
+    const query = claudeQuery(
+      { prompt: DEFAULT_CACHE_WARM_PING_PROMPT, options: fork },
+      {
+        runtimeSettings: this.runtimeSettings,
+        launchEnv: this.launchEnv,
+        wrap: this.wrap,
+        queryFactory: this.queryFactory,
+      },
+    );
+    let tokens: PromptCacheRequestTokens | null = null;
+    let costUsd: number | undefined;
+    // A fork that hangs would hold the warm-up in flight forever; the next one comes anyway.
+    const timeout = setTimeout(() => query.close?.(), CACHE_WARM_FORK_TIMEOUT_MS);
+    try {
+      for await (const message of query) {
+        if (message.type === "stream_event" && !message.parent_tool_use_id) {
+          const event = toObjectRecord(message.event);
+          if (event && readTrimmedString(event.type) === "message_start") {
+            tokens = readStreamRequestCacheTokens(event) ?? tokens;
+          }
+        }
+        // A resumed session with background tasks still running reports them first and ends that
+        // report with a result of its own, before the prompt's request starts. Only a result after
+        // the request's message_start ends the warm-up; a fork that never sends it ends on its own
+        // or at the timeout.
+        if (message.type === "result" && tokens) {
+          costUsd = estimateWarmForkCostUsd(message, this.config.model);
+          break;
+        }
+      }
+    } finally {
+      clearTimeout(timeout);
+      query.close?.();
+    }
+    if (!tokens) return null;
+    return costUsd === undefined ? tokens : { ...tokens, costUsd };
+  }
+
+  hasLiveRuntime(): boolean {
+    return this.childProcess !== null;
   }
 
   hasPendingWakeup(): boolean {
@@ -4312,7 +4540,14 @@ class ClaudeAgentSession implements AgentSession {
     return candidates;
   }
 
+  /** The session the agent is leaving keeps what it cost in the agent's total. */
+  private carrySessionCost(): void {
+    this.earlierSessionsCostUsd += this.sessionCostUsd;
+    this.sessionCostUsd = 0;
+  }
+
   private rebindConversationSession(sessionId: string): Promise<void> {
+    if (sessionId !== this.claudeSessionId) this.carrySessionCost();
     const previousReady = this.ensureHistoryReady();
     const rebind = (async () => {
       await previousReady;
@@ -4367,6 +4602,7 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   private startFreshConversationSession(): void {
+    this.carrySessionCost();
     this.historySessionId = null;
     this.historyReady = Promise.resolve();
     const sessionId = randomUUID();
@@ -4708,8 +4944,9 @@ class ClaudeAgentSession implements AgentSession {
       this.input = input;
       this.runtimeSafety.reset();
       this.dispatchEvents([{ type: "background_work", provider: "claude", items: null }]);
-      // A fresh Claude process has no turn of its own in flight.
+      // A fresh Claude process has no turn of its own in flight, and starts at the configured effort.
       this.mainTurnInFlight = false;
+      this.warmPingEffortApplied = false;
       this.resultMeter.queryStarted();
       query = claudeQuery(
         { prompt: input.iterable, options },
@@ -4797,6 +5034,48 @@ class ClaudeAgentSession implements AgentSession {
       );
     } catch (error) {
       this.logger.warn({ err: error, label }, "Claude query operation did not settle cleanly");
+    }
+  }
+
+  /**
+   * Restores the configured effort as soon as a warm-up ping's turn ends, so a turn Claude starts
+   * on its own (a task notification, a wake-up) does not run at the lowered one.
+   */
+  private restoreAfterWarmPing(): void {
+    if (this.warmPingEffortApplied) {
+      this.warmPingEffortSync = this.syncWarmPingEffort(false);
+    }
+  }
+
+  /**
+   * Lowers the running process to the warm-up effort for a v1 ping, or puts the configured one
+   * back. Only a model whose cache survives an effort change is lowered
+   * (`resolveClaudeWarmUpRequestSettings`). Thinking stays as configured: on Claude Code 2.1.314
+   * neither `setMaxThinkingTokens(0)` nor the `alwaysThinkingEnabled` flag turns adaptive thinking
+   * off mid-session, and the former changes the thinking display instead.
+   */
+  private async syncWarmPingEffort(lowered: boolean): Promise<void> {
+    await this.warmPingEffortSync;
+    const query = this.query;
+    if (!query || this.warmPingEffortApplied === lowered) {
+      return;
+    }
+    const configuredEffort = this.resolveThinkingConfig().effort;
+    try {
+      if (lowered) {
+        const lowest = resolveClaudeWarmUpRequestSettings(this.config.model).effort;
+        if (lowest === null || lowest === configuredEffort) {
+          return;
+        }
+        await query.applyFlagSettings({ effortLevel: lowest });
+        this.warmPingEffortApplied = true;
+        return;
+      }
+      // Cleared only once the restore landed, so a failed one is retried at the next turn.
+      await query.applyFlagSettings({ effortLevel: configuredEffort ?? null });
+      this.warmPingEffortApplied = false;
+    } catch (error) {
+      this.logger.warn({ err: error, lowered }, "Failed to change the warm-up effort");
     }
   }
 
@@ -4943,6 +5222,11 @@ class ClaudeAgentSession implements AgentSession {
     const {
       fast_mode: _fastMode,
       ultracode: _ultracode,
+      prompt_cache_ttl: _promptCacheTtl,
+      cache_warm: _cacheWarm,
+      cache_auto_compact: _cacheAutoCompact,
+      cache_warm_max_pings: _cacheWarmMaxPings,
+      sessionAffinityId,
       ...sdkProviderOptions
     } = this.config.providerOptions;
     const providerOptions = applyClaudeToolPolicy(sdkProviderOptions, this.config.toolPolicy);
@@ -5040,7 +5324,44 @@ class ClaudeAgentSession implements AgentSession {
       ];
     }
     this.applyGatewayDisallowedTools(base, envWithCacheTtl);
+    this.applyForkAndSideQuestionOptions(base, sessionAffinityId);
     return base;
+  }
+
+  private applyForkAndSideQuestionOptions(
+    base: ClaudeOptions,
+    sessionAffinityId: string | undefined,
+  ): void {
+    if (sessionAffinityId) {
+      base.settings = mergeClaudeSettings(base.settings, {
+        env: routeAsSession(base, sessionAffinityId),
+      });
+    }
+    if (this.config.sideQuestion) {
+      this.applySideQuestionOptions(base);
+    }
+  }
+
+  /**
+   * A side question reads the conversation and answers; it changes nothing. The tools stay in the
+   * prompt, so the cache holds, and the hook and callback deny them at call time. The mode is
+   * pinned to `default`, the bypass capability is not offered, and no MCP server starts, so the
+   * Paseo tools that create or message agents do not exist here. Hooks the user or the project
+   * configured are off, as for a warm-up fork, because a hook is a command that would run.
+   * `CLAUDE_CODE_DISABLE_CLAUDE_MDS` is the warm-up fork's: a resumed process would otherwise
+   * append every changed instruction file to the cached prompt.
+   */
+  private applySideQuestionOptions(base: ClaudeOptions): void {
+    base.permissionMode = "default";
+    base.allowDangerouslySkipPermissions = false;
+    base.canUseTool = createSideQuestionCanUseTool(this.handlePermissionRequest);
+    base.mcpServers = {};
+    base.strictMcpConfig = true;
+    base.enableFileCheckpointing = false;
+    base.settings = mergeClaudeSettings(base.settings, {
+      disableAllHooks: true,
+      env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" },
+    });
   }
 
   /**
@@ -5354,6 +5675,7 @@ class ClaudeAgentSession implements AgentSession {
     this.activeTurnHasAssistantText = false;
     this.compactionMarkerOpen = false;
     this.syncTurnState("foreground turn terminal");
+    this.restoreAfterWarmPing();
   }
 
   private dispatchEvents(events: AgentStreamEvent[]): void {
@@ -5372,6 +5694,7 @@ class ClaudeAgentSession implements AgentSession {
         this.cancelCurrentTurn = null;
         this.activeTurnHasAssistantText = false;
         this.syncTurnState("foreground turn terminal");
+        this.restoreAfterWarmPing();
       } else if (this.autonomousTurn) {
         this.autonomousTurn = null;
         this.activeForegroundQuery = null;
@@ -6161,34 +6484,7 @@ class ClaudeAgentSession implements AgentSession {
       return;
     }
     if (message.subtype === "status") {
-      // Claude Code reports a mode it switched to on its own, such as entering
-      // plan mode with the EnterPlanMode tool, through the status message.
-      if (
-        isPermissionMode(message.permissionMode) &&
-        this.observePermissionMode(message.permissionMode)
-      ) {
-        events.push({
-          type: "mode_changed",
-          provider: "claude",
-          currentModeId: this.currentMode,
-          availableModes: this.availableModes,
-        });
-      }
-      const status = toObjectRecord(message)?.status;
-      if (status === "compacting") {
-        this.compacting = true;
-        // Claude Code repeats this status every 30 seconds until the compaction
-        // finishes. Each repeat used to open its own marker, and the app only ever
-        // resolves one of them, so the rest stayed on "Compacting..." forever.
-        if (!this.compactionMarkerOpen) {
-          this.compactionMarkerOpen = true;
-          events.push({
-            type: "timeline",
-            item: { type: "compaction", status: "loading" },
-            provider: "claude",
-          });
-        }
-      }
+      this.appendStatusSystemMessageEvents(message, events);
       return;
     }
     if (message.subtype === "compact_boundary") {
@@ -6255,6 +6551,40 @@ class ClaudeAgentSession implements AgentSession {
       provider: "claude",
       item: { type: "notification", level: urgent ? "warning" : "info", message: text },
     });
+  }
+
+  private appendStatusSystemMessageEvents(
+    message: Extract<SDKMessage, { type: "system"; subtype: "status" }>,
+    events: AgentStreamEvent[],
+  ): void {
+    // Claude Code reports a mode it switched to on its own, such as entering
+    // plan mode with the EnterPlanMode tool, through the status message.
+    if (
+      isPermissionMode(message.permissionMode) &&
+      this.observePermissionMode(message.permissionMode)
+    ) {
+      events.push({
+        type: "mode_changed",
+        provider: "claude",
+        currentModeId: this.currentMode,
+        availableModes: this.availableModes,
+      });
+    }
+    const status = toObjectRecord(message)?.status;
+    if (status === "compacting") {
+      this.compacting = true;
+      // Claude Code repeats this status every 30 seconds until the compaction
+      // finishes. Each repeat used to open its own marker, and the app only ever
+      // resolves one of them, so the rest stayed on "Compacting..." forever.
+      if (!this.compactionMarkerOpen) {
+        this.compactionMarkerOpen = true;
+        events.push({
+          type: "timeline",
+          item: { type: "compaction", status: "loading" },
+          provider: "claude",
+        });
+      }
+    }
   }
 
   private appendBackgroundTaskSystemEvents(
@@ -6659,7 +6989,13 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   private convertUsage(message: SDKResultMessage): AgentUsage | undefined {
-    return this.contextUsage.buildResultUsage(message, this.lastRuntimeModel ?? this.config.model);
+    const usage = this.contextUsage.buildResultUsage(
+      message,
+      this.lastRuntimeModel ?? this.config.model,
+    );
+    if (usage?.totalCostUsd === undefined) return usage;
+    this.sessionCostUsd = usage.totalCostUsd;
+    return { ...usage, totalCostUsd: this.earlierSessionsCostUsd + usage.totalCostUsd };
   }
 
   private handlePermissionRequest: CanUseTool = async (
@@ -6829,12 +7165,14 @@ class ClaudeAgentSession implements AgentSession {
       () =>
         resolveEffectivePromptCacheTtl({
           observedTtl: this.observedPromptCacheTtl,
-          promptCacheTtl: this.config.featureValues?.prompt_cache_ttl,
+          promptCacheTtl: this.config.providerOptions.prompt_cache_ttl,
         }).ttl,
     );
     return {
       ...effortHooks,
       PreToolUse: [
+        // Ahead of the others: a side question's deny is decided before anything else runs.
+        ...(this.config.sideQuestion ? [{ hooks: [sideQuestionPreToolUseHook] }] : []),
         ...(effortHooks.PreToolUse ?? []),
         { matcher: CAPPED_SHELL_TOOL_MATCHER, hooks: [capHook] },
       ],

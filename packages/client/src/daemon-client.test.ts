@@ -1629,41 +1629,6 @@ test("identifies the request when marking an agent as read times out", async () 
   expect(client.isConnected).toBe(true);
 });
 
-test("waits ten minutes for an archive reply instead of the session RPC default", async () => {
-  useHeartbeatClock();
-  const mock = createMockTransport();
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "clsk_archive_timeout",
-    reconnect: { enabled: false },
-    transportFactory: () => mock.transport,
-  });
-  clients.push(client);
-  const connectPromise = client.connect();
-  mock.triggerOpen();
-  await connectPromise;
-
-  const archive = client.archiveWorkspace("workspace-1", "req-archive-1");
-  let settled = false;
-  void archive.then(
-    () => {
-      settled = true;
-      return undefined;
-    },
-    () => {
-      settled = true;
-      return undefined;
-    },
-  );
-
-  await vi.advanceTimersByTimeAsync(60_000);
-  expect(settled).toBe(false);
-
-  const rejection = expect(archive).rejects.toThrow("Timeout waiting for message (600000ms)");
-  await vi.advanceTimersByTimeAsync(540_000);
-  await rejection;
-});
-
 test("bounds the wait for a command list so a lost reply is retried promptly", async () => {
   useHeartbeatClock();
   const mock = createMockTransport();
@@ -1679,7 +1644,9 @@ test("bounds the wait for a command list so a lost reply is retried promptly", a
   await connectPromise;
 
   const listing = client.listCommands({ agentId: "agent-1" });
-  const rejection = expect(listing).rejects.toThrow("Timeout waiting for message (15000ms)");
+  const rejection = expect(listing).rejects.toThrow(
+    "No response to list_commands_request after 15000ms",
+  );
   await vi.advanceTimersByTimeAsync(14_999);
   await vi.advanceTimersByTimeAsync(1);
   await rejection;

@@ -3426,8 +3426,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
     if (repoTarget) this.armRepoFetch(repoTarget);
   }
 
-  private releaseRepoFetchIfUnadmitted(repoTarget: RepoGitTarget): void {
-    if (!repoTarget.intervalId) return;
+  private isRepoRemotePollAdmitted(repoTarget: RepoGitTarget): boolean {
     for (const workspaceKey of repoTarget.workspaceKeys) {
       const workspaceTarget = this.workspaceTargets.get(workspaceKey);
       if (
@@ -3435,34 +3434,30 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
         this.isRemotePollAdmitted(workspaceKey) &&
         this.isActiveObservedWorkspaceTarget(workspaceTarget)
       ) {
-        return;
+        return true;
       }
     }
-    // Null the handle before clearInterval so a throw cannot leave a live
-    // timer this object still points at.
-    const intervalId = repoTarget.intervalId;
-    repoTarget.intervalId = null;
-    clearInterval(intervalId);
+    return false;
+  }
+
+  private releaseRepoFetchIfUnadmitted(repoTarget: RepoGitTarget): void {
+    if (this.isRepoRemotePollAdmitted(repoTarget)) return;
+    if (repoTarget.fetchState.kind === "scheduled") {
+      clearTimeout(repoTarget.fetchState.timer);
+      repoTarget.fetchState = { kind: "idle", remoteUrl: repoTarget.fetchState.remoteUrl };
+    }
   }
 
   private armRepoFetch(repoTarget: RepoGitTarget): void {
-    if (repoTarget.closed || repoTarget.intervalId || !repoTarget.originKnown) return;
-    let admitted = false;
-    for (const workspaceKey of repoTarget.workspaceKeys) {
-      const workspaceTarget = this.workspaceTargets.get(workspaceKey);
-      if (
-        workspaceTarget &&
-        this.isRemotePollAdmitted(workspaceKey) &&
-        this.isActiveObservedWorkspaceTarget(workspaceTarget)
-      ) {
-        admitted = true;
-        break;
-      }
+    if (
+      repoTarget.closed ||
+      !repoTarget.originKnown ||
+      repoTarget.fetchState.kind !== "idle" ||
+      repoTarget.fetchState.remoteUrl === null
+    ) {
+      return;
     }
-    if (!admitted) return;
-    repoTarget.intervalId = setInterval(() => {
-      void this.runRepoFetch(repoTarget);
-    }, BACKGROUND_GIT_FETCH_INTERVAL_MS);
+    if (!this.isRepoRemotePollAdmitted(repoTarget)) return;
     void this.runRepoFetch(repoTarget);
   }
 
@@ -4485,6 +4480,10 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
   ): void {
     if (target.fetchState.kind === "scheduled") {
       clearTimeout(target.fetchState.timer);
+    }
+    if (!this.isRepoRemotePollAdmitted(target)) {
+      target.fetchState = { kind: "idle", remoteUrl };
+      return;
     }
     const timer = setTimeout(() => {
       void this.runRepoFetch(target);

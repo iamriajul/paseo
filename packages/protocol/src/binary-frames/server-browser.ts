@@ -1,12 +1,13 @@
+// Opcodes 0x50-0x5f are reserved for server-browser screencast frames.
 export const ServerBrowserOpcode = {
   /** daemon → client: one JPEG screencast frame. */
-  Frame: 0x40,
+  Frame: 0x50,
   /** client → daemon: frees one credit of the stream's flow-control window (JPEG or video). */
-  FrameAck: 0x41,
+  FrameAck: 0x51,
   /** daemon → client: one encoded video chunk (H.264 Annex B or VP8), when the stream negotiated video. */
-  VideoChunk: 0x42,
+  VideoChunk: 0x52,
   /** client → daemon: the viewer's decoder lost its place; send its encode's next keyframe. */
-  VideoKeyframeRequest: 0x43,
+  VideoKeyframeRequest: 0x53,
 } as const;
 
 export interface ServerBrowserFrameFrame {

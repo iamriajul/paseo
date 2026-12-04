@@ -22,6 +22,7 @@ import {
 } from "@/provider-selection/provider-selection";
 import { filterSelectableModels } from "@/provider-selection/model-catalog";
 import { useSessionStore } from "@/stores/session-store";
+import { useHostFeature } from "@/runtime/host-features";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { useDraftProviderOptions } from "@/hooks/use-draft-provider-options";
 import {
@@ -121,6 +122,24 @@ import {
   type MaterializedAgentProfile,
 } from "@/agent-profiles";
 import { buildSettingsHostSectionRoute } from "@/utils/host-routes";
+import { isCacheWindowFeature } from "@/composer/agent-controls/utils";
+import { CacheWindowConfirmForAgent } from "@/composer/agent-controls/cache-window-confirm";
+import { CacheWindowLiveProvider } from "@/composer/agent-controls/cache-window-live";
+import { ModelSwitchConfirm } from "@/composer/agent-controls/model-switch-confirm";
+import {
+  RuntimeStatusDot,
+  resolveAgentRuntimeStatus,
+  type AgentRuntimeStatus,
+} from "@/composer/agent-controls/runtime-status-dot";
+import { resolveModelSwitchGuard } from "@/prompt-cache/cache-guards";
+import {
+  pendingChangeForAgent,
+  resolveCacheWindowChange,
+  type PendingCacheWindowChange,
+} from "@/prompt-cache/cache-window-change";
+import { resolvePromptCacheView, usePromptCacheAgent } from "@/prompt-cache/use-prompt-cache";
+import { promptCacheInputTokens } from "@getpaseo/protocol/agent-cache-warm";
+import { navigateToAgent } from "@/utils/navigate-to-agent";
 
 interface AgentControlOption {
   id: string;
@@ -132,6 +151,9 @@ const EMPTY_OPTIONS: ProviderOptions = {};
 
 interface ControlledAgentControlsProps {
   provider: string;
+  /** Set for an existing agent: whether its provider process is running. */
+  runtimeStatus?: AgentRuntimeStatus;
+  runtimeProviderLabel?: string;
   modelOptions?: AgentControlOption[];
   selectedModelId?: string;
   onSelectModel?: (modelId: string) => void;
@@ -442,6 +464,8 @@ function densityFolds(density: ComposerControlDensity): boolean {
 
 function ControlledAgentControls({
   provider,
+  runtimeStatus,
+  runtimeProviderLabel,
   modelOptions,
   selectedModelId,
   onSelectModel,
@@ -666,6 +690,8 @@ function ControlledAgentControls({
         {!presentation.foldControls ? (
           <DesktopAgentControlsContent
             provider={provider}
+            runtimeStatus={runtimeStatus}
+            runtimeProviderLabel={runtimeProviderLabel}
             selectedModelId={selectedModelId}
             thinkingItems={items.thinking}
             effortKeys={effortKeys}
@@ -699,6 +725,8 @@ function ControlledAgentControls({
         ) : (
           <SheetAgentControlsContent
             provider={provider}
+            runtimeStatus={runtimeStatus}
+            runtimeProviderLabel={runtimeProviderLabel}
             selectedModelId={selectedModelId}
             thinkingItems={items.thinking}
             effortKeys={effortKeys}
@@ -742,6 +770,8 @@ function ControlledAgentControls({
 
 interface AgentControlsContentProps {
   provider: string;
+  runtimeStatus?: AgentRuntimeStatus;
+  runtimeProviderLabel?: string;
   selectedModelId?: string;
   thinkingItems: ComposerControlItem[];
   effortKeys: ReturnType<typeof useShortcutKeys>;
@@ -782,6 +812,8 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
   const { t } = useTranslation();
   const {
     provider,
+    runtimeStatus,
+    runtimeProviderLabel,
     selectedModelId,
     thinkingItems,
     effortKeys,
@@ -830,6 +862,9 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
   const hasFeatures = featureItems.length > 0 || hasPluginItems;
   return (
     <>
+      {canSelectModel && runtimeStatus ? (
+        <RuntimeStatusDot status={runtimeStatus} providerLabel={runtimeProviderLabel ?? provider} />
+      ) : null}
       {canSelectModel ? (
         <View style={styles.modelControl}>
           <CombinedModelSelector
@@ -927,6 +962,8 @@ function SheetAgentControlsContent(props: SheetAgentControlsContentProps) {
   const sheetBridge = useComposerSheetBridge();
   const {
     provider,
+    runtimeStatus,
+    runtimeProviderLabel,
     selectedModelId,
     thinkingItems,
     effortKeys,
@@ -965,34 +1002,39 @@ function SheetAgentControlsContent(props: SheetAgentControlsContentProps) {
   );
 
   return canSelectModel ? (
-    <CompactModelSheet
-      providers={modelSelectorProviders}
-      selectedProvider={provider}
-      selectedModel={selectedModelId ?? ""}
-      thinkingLabel={displayThinking}
-      effortKeys={effortKeys}
-      onSelect={handleSheetModelSelect}
-      profiles={agentProfiles}
-      onApplyProfile={onApplyAgentProfile}
-      onEditProfiles={onEditAgentProfiles}
-      onCreateProfile={onCreateAgentProfile}
-      onEditProfile={onEditAgentProfile}
-      contextBridge={sheetBridge}
-      isLoading={isModelLoading}
-      disabled={disabled}
-      onOpen={onModelSelectorOpen}
-      onClose={onDropdownClose}
-      onRetryProvider={onRetryModelProvider}
-      isRetryingProvider={isRetryingModelProvider}
-      serverId={modelSelectorServerId}
-      glyphs={glyphs}
-      showLabels={showLabels}
-      canSwitchProvider={canSwitchProvider}
-      controls={sheetControls}
-      pluginItems={pluginItems}
-      openControlId={openSelector}
-      onOpenControlIdChange={handleSheetOpenChange}
-    />
+    <>
+      {runtimeStatus ? (
+        <RuntimeStatusDot status={runtimeStatus} providerLabel={runtimeProviderLabel ?? provider} />
+      ) : null}
+      <CompactModelSheet
+        providers={modelSelectorProviders}
+        selectedProvider={provider}
+        selectedModel={selectedModelId ?? ""}
+        thinkingLabel={displayThinking}
+        effortKeys={effortKeys}
+        onSelect={handleSheetModelSelect}
+        profiles={agentProfiles}
+        onApplyProfile={onApplyAgentProfile}
+        onEditProfiles={onEditAgentProfiles}
+        onCreateProfile={onCreateAgentProfile}
+        onEditProfile={onEditAgentProfile}
+        contextBridge={sheetBridge}
+        isLoading={isModelLoading}
+        disabled={disabled}
+        onOpen={onModelSelectorOpen}
+        onClose={onDropdownClose}
+        onRetryProvider={onRetryModelProvider}
+        isRetryingProvider={isRetryingModelProvider}
+        serverId={modelSelectorServerId}
+        glyphs={glyphs}
+        showLabels={showLabels}
+        canSwitchProvider={canSwitchProvider}
+        controls={sheetControls}
+        pluginItems={pluginItems}
+        openControlId={openSelector}
+        onOpenControlIdChange={handleSheetOpenChange}
+      />
+    </>
   ) : null;
 }
 
@@ -1335,6 +1377,67 @@ export const AgentControls = memo(function AgentControls({
     [agentId, agentProvider, client, serverId, toast, updatePreferences],
   );
 
+  const promptCacheAgent = usePromptCacheAgent(serverId, agentId);
+  const [pendingCacheWindow, setPendingCacheWindow] = useState<PendingCacheWindowChange | null>(
+    null,
+  );
+  const visiblePendingCacheWindow = pendingChangeForAgent(pendingCacheWindow, agentId);
+  if (pendingCacheWindow && visiblePendingCacheWindow === null) {
+    // Switching agents cancels a change nobody confirmed, so it cannot resurface later.
+    setPendingCacheWindow(null);
+  }
+
+  const [pendingModelSwitch, setPendingModelSwitch] = useState<{
+    agentId: string;
+    modelId: string;
+  } | null>(null);
+  const visiblePendingModelSwitch =
+    pendingModelSwitch?.agentId === agentId ? pendingModelSwitch : null;
+  if (pendingModelSwitch && visiblePendingModelSwitch === null) {
+    setPendingModelSwitch(null);
+  }
+  const nativeForkModelFeature = useHostFeature(serverId, "nativeForkModel");
+  const canForkOntoModel =
+    nativeForkModelFeature && promptCacheAgent?.capabilities?.supportsNativeFork === true;
+
+  const guardAndApplyLiveModel = useCallback(
+    (modelId: string) => {
+      const guard = resolveModelSwitchGuard({
+        agent: { provider: agentProvider ?? "", modelId: activeModelId },
+        nextModelId: modelId,
+        view: resolvePromptCacheView(promptCacheAgent, Date.now()),
+      });
+      if (guard !== null) {
+        setPendingModelSwitch({ agentId, modelId });
+        return;
+      }
+      applyLiveModel(modelId);
+    },
+    [activeModelId, agentId, agentProvider, applyLiveModel, promptCacheAgent],
+  );
+  const confirmModelSwitch = useCallback(() => {
+    if (visiblePendingModelSwitch) applyLiveModel(visiblePendingModelSwitch.modelId);
+    setPendingModelSwitch(null);
+  }, [applyLiveModel, visiblePendingModelSwitch]);
+  const cancelModelSwitch = useCallback(() => setPendingModelSwitch(null), []);
+  const forkOntoPendingModel = useCallback(() => {
+    const pending = visiblePendingModelSwitch;
+    setPendingModelSwitch(null);
+    if (!pending || !client) return;
+    void client
+      .nativeForkAgent(pending.agentId, { target: "tab", model: pending.modelId })
+      .then((payload) => {
+        if (!payload.accepted || payload.error || !payload.agentId) {
+          throw new Error(payload.error ?? "The fork could not be created");
+        }
+        navigateToAgent({ serverId, agentId: payload.agentId });
+        return undefined;
+      })
+      .catch((error: unknown) => {
+        toast.error(toErrorMessage(error));
+      });
+  }, [client, serverId, toast, visiblePendingModelSwitch]);
+
   const handleSelectModel = useCallback(
     (modelId: string) => {
       if (activeStagedSwitch) {
@@ -1355,12 +1458,12 @@ export const AgentControls = memo(function AgentControls({
         }));
         return;
       }
-      applyLiveModel(modelId);
+      guardAndApplyLiveModel(modelId);
     },
     [
       activeStagedSwitch,
       agentId,
-      applyLiveModel,
+      guardAndApplyLiveModel,
       models,
       preferences.providerPreferences,
       serverId,
@@ -1374,7 +1477,7 @@ export const AgentControls = memo(function AgentControls({
         clearStagedProviderSwitch(serverId, agentId);
         const liveModelId = agent?.runtimeModelId ?? agent?.model ?? null;
         if (modelId && modelId !== liveModelId) {
-          applyLiveModel(modelId);
+          guardAndApplyLiveModel(modelId);
         }
         return;
       }
@@ -1395,7 +1498,7 @@ export const AgentControls = memo(function AgentControls({
       agent?.runtimeModelId,
       agentId,
       agentProvider,
-      applyLiveModel,
+      guardAndApplyLiveModel,
       preferences.providerPreferences,
       serverId,
       snapshotEntries,
@@ -1537,7 +1640,7 @@ export const AgentControls = memo(function AgentControls({
     ],
   );
 
-  const handleSetOption = useCallback(
+  const applyOption = useCallback(
     (key: string, value: unknown) => {
       if (activeStagedSwitch) {
         stagedDraftOptions.setOption(key, value);
@@ -1586,6 +1689,31 @@ export const AgentControls = memo(function AgentControls({
       updatePreferences,
     ],
   );
+
+  const handleSetOption = useCallback(
+    (key: string, value: unknown) => {
+      if (!activeStagedSwitch && isCacheWindowFeature({ id: key })) {
+        const change = resolveCacheWindowChange({
+          status: resolvePromptCacheView(promptCacheAgent, Date.now()).status,
+        });
+        if (change.kind === "confirm") {
+          setPendingCacheWindow({ agentId, featureId: key, value });
+          return;
+        }
+      }
+      applyOption(key, value);
+    },
+    [activeStagedSwitch, agentId, applyOption, promptCacheAgent],
+  );
+
+  const confirmCacheWindowChange = useCallback(() => {
+    if (visiblePendingCacheWindow) {
+      applyOption(visiblePendingCacheWindow.featureId, visiblePendingCacheWindow.value);
+    }
+    setPendingCacheWindow(null);
+  }, [applyOption, visiblePendingCacheWindow]);
+
+  const cancelCacheWindowChange = useCallback(() => setPendingCacheWindow(null), []);
 
   const liveOptionControls = useAgentOptionControls(agent, handleSetOption);
   const agentOptionControls = useMemo<ComposerOptionControls>(
@@ -1692,35 +1820,68 @@ export const AgentControls = memo(function AgentControls({
   });
 
   return (
-    <ComposerModelProvider value={composer}>
-      {commandCenterRegistration}
-      {showToolbar ? (
-        <>
-          {profileEditor.element}
-          <ControlledAgentControls
-            {...resolvedControlProps}
-            modelSelectorProviders={agentModelSelectorProviders}
-            modelOptions={modelOptions}
-            onSelectModel={handleSelectModel}
-            agentProfiles={agentProfiles}
-            onApplyAgentProfile={agentProfiles?.applyProfile}
-            onEditAgentProfiles={handleEditAgentProfiles}
-            onCreateAgentProfile={profileActions.create}
-            onEditAgentProfile={profileActions.edit}
-            onSelectThinkingOption={handleSelectThinkingOption}
-            optionControls={agentOptionControls}
-            onModelSelectorOpen={handleModelSelectorOpen}
-            onRetryModelProvider={handleRetryModelProvider}
-            isRetryingModelProvider={snapshotIsRefreshing}
-            onDropdownClose={onDropdownClose}
-            disabled={disabled || !client}
-            modeControl={modeControl}
-            modelSelectorServerId={serverId}
-            isCompactLayout={isCompactLayout}
+    <CacheWindowLiveProvider serverId={serverId} agentId={agentId}>
+      <ComposerModelProvider value={composer}>
+        {commandCenterRegistration}
+        {visiblePendingModelSwitch ? (
+          <ModelSwitchConfirm
+            serverId={serverId}
+            agentId={agentId}
+            nextModelLabel={
+              models?.find((model) => model.id === visiblePendingModelSwitch.modelId)?.label ??
+              visiblePendingModelSwitch.modelId
+            }
+            contextTokens={
+              promptCacheAgent?.promptCache
+                ? promptCacheInputTokens(promptCacheAgent.promptCache.lastRequest)
+                : null
+            }
+            onFork={canForkOntoModel ? forkOntoPendingModel : null}
+            onCancel={cancelModelSwitch}
+            onConfirm={confirmModelSwitch}
           />
-        </>
-      ) : null}
-    </ComposerModelProvider>
+        ) : null}
+        {visiblePendingCacheWindow ? (
+          <CacheWindowConfirmForAgent
+            serverId={serverId}
+            agentId={agentId}
+            onCancel={cancelCacheWindowChange}
+            onConfirm={confirmCacheWindowChange}
+          />
+        ) : null}
+        {showToolbar ? (
+          <>
+            {profileEditor.element}
+            <ControlledAgentControls
+              {...resolvedControlProps}
+              runtimeStatus={resolveAgentRuntimeStatus(promptCacheAgent?.runtimeActive)}
+              runtimeProviderLabel={
+                agentProviderDefinitions.find((definition) => definition.id === agent.provider)
+                  ?.label
+              }
+              modelSelectorProviders={agentModelSelectorProviders}
+              modelOptions={modelOptions}
+              onSelectModel={handleSelectModel}
+              agentProfiles={agentProfiles}
+              onApplyAgentProfile={agentProfiles?.applyProfile}
+              onEditAgentProfiles={handleEditAgentProfiles}
+              onCreateAgentProfile={profileActions.create}
+              onEditAgentProfile={profileActions.edit}
+              onSelectThinkingOption={handleSelectThinkingOption}
+              optionControls={agentOptionControls}
+              onModelSelectorOpen={handleModelSelectorOpen}
+              onRetryModelProvider={handleRetryModelProvider}
+              isRetryingModelProvider={snapshotIsRefreshing}
+              onDropdownClose={onDropdownClose}
+              disabled={disabled || !client}
+              modeControl={modeControl}
+              modelSelectorServerId={serverId}
+              isCompactLayout={isCompactLayout}
+            />
+          </>
+        ) : null}
+      </ComposerModelProvider>
+    </CacheWindowLiveProvider>
   );
 });
 

@@ -3074,9 +3074,10 @@ describe("create_agent MCP tool", () => {
         ...(serverId ? { serverId } : {}),
         workspaceRegistry: {
           get: vi.fn(async () => linkedWorkspace),
-          list: vi.fn(async () => [linkedWorkspace, plainWorkspace]),
+          listActive: vi.fn(async () => [linkedWorkspace, plainWorkspace]),
+          listAll: vi.fn(async () => [linkedWorkspace, plainWorkspace]),
           upsert: vi.fn(async () => undefined),
-        },
+        } as never,
         workspaceScripts: {
           list: vi.fn(async (workspaceId: string) => previewScript(workspaceId)),
           launch: vi.fn(),
@@ -3600,7 +3601,9 @@ describe("create_agent MCP tool", () => {
 
     await create("Child with other options");
     expect(spies.agentManager.createAgent).toHaveBeenLastCalledWith(
-      expect.objectContaining({ providerOptions: { disallowedTools: ["WebFetch"] } }),
+      expect.objectContaining({
+        providerOptions: { disallowedTools: ["WebFetch"], prompt_cache_ttl: "5m" },
+      }),
       undefined,
       expect.any(Object),
     );
@@ -3608,7 +3611,7 @@ describe("create_agent MCP tool", () => {
     forkAgent.config.providerOptions = { sessionAffinityId: "root-session" };
     await create("Child with only the affinity");
     expect(spies.agentManager.createAgent).toHaveBeenLastCalledWith(
-      expect.not.objectContaining({ providerOptions: expect.anything() }),
+      expect.objectContaining({ providerOptions: { prompt_cache_ttl: "5m" } }),
       undefined,
       expect.any(Object),
     );

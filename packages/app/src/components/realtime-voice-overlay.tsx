@@ -9,7 +9,7 @@ import { FOOTER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
 import { isNative } from "@/constants/platform";
 import { useVoiceTelemetry } from "@/contexts/voice-context";
 import type { VoiceInputMode } from "@/voice/voice-input-mode";
-import { useKeyboardShortcutsAvailable } from "@/keyboard/availability";
+import { useHardwareKeyboardPresent } from "@/keyboard/availability";
 import { useAppSettings } from "@/hooks/use-settings";
 import { VolumeMeter } from "./volume-meter";
 const OVERLAY_BUTTON_SIZE = 44;
@@ -41,7 +41,7 @@ export function RealtimeVoiceOverlay({
   const { updateSettings } = useAppSettings();
   const isPushToTalk = inputMode === "pushToTalk";
   const isCompact = useIsCompactFormFactor();
-  const shortcutsAvailable = useKeyboardShortcutsAvailable();
+  const shortcutsAvailable = useHardwareKeyboardPresent();
 
   const [transmitHeld, setTransmitHeld] = useState(false);
   const holdKeyDownRef = useRef(false);

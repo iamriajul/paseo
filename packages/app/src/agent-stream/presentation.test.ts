@@ -1048,12 +1048,19 @@ it("folds a folded agent message's turn through the agent's wakes up to the next
   };
   const state = { toggledIds: new Set<string>(), openGroupIds: new Set<string>() };
   const folded = present({ ...input, agentMessages: { display: "collapsed", state } });
-  expect(folded.tail.map((item) => item.id)).toEqual(["tool-received", "r2", "prompt", "r3"]);
+  expect(folded.tail.map((item) => item.id)).toEqual([
+    "tool-received",
+    "turn-summary:tool-received",
+    "r2",
+    "prompt",
+    "r3",
+  ]);
   expect(folded.readingRowReplacements.get("tool-wake")).toBe("tool-received");
 
   const full = present({ ...input, agentMessages: { display: "expanded", state } });
   expect(full.tail.map((item) => item.id)).toEqual([
     "tool-received",
+    "turn-summary:tool-received",
     "r1",
     "tool-wake",
     "r2",

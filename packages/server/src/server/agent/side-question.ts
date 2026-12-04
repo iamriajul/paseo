@@ -44,13 +44,10 @@ export function buildSideQuestionConfig(input: {
     modeId: "default",
     sideQuestion: true,
     mcpServers: {},
-    featureValues: {
-      ...source.featureValues,
-      [CACHE_WARM_FEATURE_ID]: false,
-      [CACHE_AUTO_COMPACT_FEATURE_ID]: false,
-    },
     providerOptions: {
       ...source.providerOptions,
+      [CACHE_WARM_FEATURE_ID]: false,
+      [CACHE_AUTO_COMPACT_FEATURE_ID]: false,
       sessionAffinityId: input.sessionAffinityId,
     },
   };
@@ -58,7 +55,11 @@ export function buildSideQuestionConfig(input: {
 
 export interface SideQuestionCacheView {
   provider: string;
-  config?: { model?: string | null; featureValues?: Record<string, unknown> | null } | null;
+  config?: {
+    model?: string | null;
+    providerOptions?: Record<string, unknown> | null;
+    featureValues?: Record<string, unknown> | null;
+  } | null;
   runtimeInfo?: { model?: string | null } | null;
   lastResponseAt?: Date | string | null;
   promptCache?: {
@@ -110,7 +111,9 @@ export function estimateSideQuestionCache(input: {
   if (!entry) return unknown("earlier");
   const windows = resolveEffectivePromptCacheWindows({
     observedTtl: entry.writeTtl ?? source.promptCache.observedTtl,
-    promptCacheTtl: source.config?.featureValues?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID],
+    promptCacheTtl:
+      source.config?.providerOptions?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID] ??
+      source.config?.featureValues?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID],
   });
   return judge({
     point: "earlier",

@@ -230,21 +230,6 @@ function getLoadUrlRejectionMessage(error: unknown, failedToLoadLabel: string): 
   return failedToLoadLabel;
 }
 
-function readWebviewSrc(webview: ElectronWebview): string {
-  const attr = webview.getAttribute?.("src")?.trim() ?? "";
-  if (attr) return attr;
-  try {
-    return webview.getURL?.()?.trim() ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function isBlankWebview(webview: ElectronWebview): boolean {
-  const current = readWebviewSrc(webview);
-  return current.length === 0 || current === "about:blank";
-}
-
 /** A main-frame failure the webview hit before this pane mounted, as a lastError message. */
 function describeEarlierLoadFailure(browserId: string, failedToLoadLabel: string): string | null {
   const failure = readBrowserWebviewLoadFailure(browserId);
@@ -1263,7 +1248,7 @@ export function BrowserPane({
         lastError: initialUnsafeNavigationMessage,
       });
     }
-    if (residentWebview && !initialUnsafeNavigationMessage) {
+    if (!initialUnsafeNavigationMessage) {
       const earlierError = describeEarlierLoadFailure(
         browserId,
         browserErrorLabelsRef.current.failedToLoad,
@@ -2071,7 +2056,7 @@ export function BrowserPane({
       </View>
       {catalog.error ? (
         <View style={styles.errorRow}>
-          <Text numberOfLines={1} style={errorTextStyle}>
+          <Text numberOfLines={1} style={styles.metaError}>
             {t("workspace.browser.profiles.loadFailed")}
           </Text>
           <Button variant="ghost" size="sm" onPress={refreshProfiles}>

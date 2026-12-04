@@ -649,7 +649,7 @@ describe("Claude SDK env", () => {
     const session = await client.createSession({
       provider: "claude",
       cwd: process.cwd(),
-      featureValues: { prompt_cache_ttl: "5m" },
+      providerOptions: { prompt_cache_ttl: "5m" },
     });
 
     try {
@@ -690,7 +690,7 @@ describe("Claude SDK env", () => {
     const session = await client.createSession({
       provider: "claude",
       cwd: process.cwd(),
-      featureValues: { prompt_cache_ttl: "1h" },
+      providerOptions: { prompt_cache_ttl: "1h" },
     });
 
     try {
@@ -731,7 +731,7 @@ describe("Claude SDK env", () => {
     const session = await client.createSession({
       provider: "claude",
       cwd: process.cwd(),
-      featureValues: { prompt_cache_ttl: "default" },
+      providerOptions: { prompt_cache_ttl: "default" },
     });
 
     try {
@@ -773,7 +773,7 @@ describe("Claude SDK env", () => {
       {
         provider: "claude",
         cwd: process.cwd(),
-        featureValues: { prompt_cache_ttl: "5m" },
+        providerOptions: { prompt_cache_ttl: "5m" },
       },
       {
         env: {
@@ -790,45 +790,22 @@ describe("Claude SDK env", () => {
     }
   });
 
-  test("ignores invalid prompt_cache_ttl feature values", async () => {
-    let capturedEnv: Record<string, string | undefined> | undefined;
-    const queryFactory = vi.fn(({ options }: ClaudeQueryInput) => {
-      capturedEnv = options.env;
-      return createQueryMock([
-        {
-          type: "system",
-          subtype: "init",
-          session_id: "prompt-cache-ttl-invalid-session",
-          permissionMode: "default",
-          model: "opus",
-        },
-        { type: "assistant", message: { content: "done" } },
-        {
-          type: "result",
-          subtype: "success",
-          usage: { input_tokens: 1, cache_read_input_tokens: 0, output_tokens: 1 },
-          total_cost_usd: 0,
-        },
-      ]);
-    });
+  test("rejects invalid prompt_cache_ttl provider option values", async () => {
+    const queryFactory = vi.fn();
 
     const client = new ClaudeAgentClient({
       logger: createTestLogger(),
       queryFactory,
       resolveBinary: async () => "/test/claude/bin",
     });
-    const session = await client.createSession({
-      provider: "claude",
-      cwd: process.cwd(),
-      featureValues: { prompt_cache_ttl: "30m" },
-    });
-
-    try {
-      await session.run("invalid cache ttl check");
-      expect(capturedEnv?.CLAUDE_CODE_PROMPT_CACHE_TTL).toBeUndefined();
-    } finally {
-      await session.close();
-    }
+    await expect(
+      client.createSession({
+        provider: "claude",
+        cwd: process.cwd(),
+        providerOptions: { prompt_cache_ttl: "30m" as never },
+      }),
+    ).rejects.toThrow(/prompt_cache_ttl/i);
+    expect(queryFactory).not.toHaveBeenCalled();
   });
   describe("gateway WebSearch auto-disallow", () => {
     const gateway = { baseUrl: "http://127.0.0.1:8317", apiKey: "test-key" };

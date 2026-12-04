@@ -431,7 +431,7 @@ describe("OpenCodeBridge", () => {
       });
       expect(builds).toEqual([]);
 
-      const plugin = readPluginOptions(bridge.decorateServerEnv({}));
+      const plugin = readPluginOptions(await bridge.decorateServerEnv({}));
       const headers = { Authorization: `Bearer ${plugin.token}` };
       const readToolNames = async () => {
         const response = await fetch(`${plugin.baseUrl}/_internal/opencode/tools`, { headers });

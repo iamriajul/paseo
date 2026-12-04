@@ -887,14 +887,14 @@ describe("ReplicaCache", () => {
       text: "Resume working.",
       resume: { reason: "restart" },
       timestamp: new Date("2026-08-01T02:15:00.000Z"),
-      timelineCursor: { epoch: "epoch-1", seq: 12 },
+      timelineCursor: { epoch: "epoch-1", seq: 12, anchorSeq: 12 },
     };
     const plain: StreamItem = {
       kind: "user_message",
       id: "user-plain-1",
       text: "hello",
       timestamp: new Date("2026-08-01T03:00:00.000Z"),
-      timelineCursor: { epoch: "epoch-1", seq: 13 },
+      timelineCursor: { epoch: "epoch-1", seq: 13, anchorSeq: 13 },
     };
     writer.commitTimeline(SERVER_ID, "agent-1", {
       agentId: "agent-1",

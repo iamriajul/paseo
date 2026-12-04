@@ -662,6 +662,39 @@ function deserializeProviderSwitchItem(
   };
 }
 
+function deserializeToolCallItem(
+  base: {
+    id: string;
+    timelineCursor?: StreamItem["timelineCursor"];
+    turnId?: string;
+    timestamp: Date;
+  },
+  item: Extract<StoredTimelineItem, { kind: "tool_call" }>,
+): StreamItem {
+  const tool = item.item;
+  if (tool.type !== "tool_call") {
+    throw new Error("Stored tool call contains a non-tool timeline item");
+  }
+  return {
+    ...base,
+    kind: item.kind,
+    ...(item.turnMetrics ? { turnMetrics: item.turnMetrics } : {}),
+    payload: {
+      source: "agent",
+      data: {
+        provider: item.provider,
+        callId: tool.callId,
+        name: tool.name,
+        status: tool.status,
+        error: tool.error,
+        detail: tool.detail,
+        ...(tool.metadata ? { metadata: tool.metadata } : {}),
+        ...(tool.agentMessage ? { agentMessage: tool.agentMessage } : {}),
+      },
+    },
+  };
+}
+
 function deserializeBuiltinTimelineItem(
   item: Exclude<StoredTimelineItem, { kind: "plugin" }>,
 ): StreamItem {
@@ -718,30 +751,8 @@ function deserializeBuiltinTimelineItem(
       };
     case "provider_switch":
       return deserializeProviderSwitchItem(base, item);
-    case "tool_call": {
-      const tool = item.item;
-      if (tool.type !== "tool_call") {
-        throw new Error("Stored tool call contains a non-tool timeline item");
-      }
-      return {
-        ...base,
-        kind: item.kind,
-        ...(item.turnMetrics ? { turnMetrics: item.turnMetrics } : {}),
-        payload: {
-          source: "agent",
-          data: {
-            provider: item.provider,
-            callId: tool.callId,
-            name: tool.name,
-            status: tool.status,
-            error: tool.error,
-            detail: tool.detail,
-            ...(tool.metadata ? { metadata: tool.metadata } : {}),
-            ...(tool.agentMessage ? { agentMessage: tool.agentMessage } : {}),
-          },
-        },
-      };
-    }
+    case "tool_call":
+      return deserializeToolCallItem(base, item);
   }
 }
 

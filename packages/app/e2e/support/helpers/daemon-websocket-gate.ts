@@ -754,12 +754,13 @@ export async function installDaemonWebSocketGate(page: Page, options: { port?: n
     },
     async waitForHeldAgentStreamItem(
       type: string,
-      waitOptions: { timeoutMs: number },
+      waitOptions?: { timeoutMs?: number },
     ): Promise<void> {
       const key = agentStreamItemKey(type);
+      const timeoutMs = waitOptions?.timeoutMs ?? 20_000;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<"timed-out">((resolve) => {
-        timer = setTimeout(() => resolve("timed-out"), waitOptions.timeoutMs);
+        timer = setTimeout(() => resolve("timed-out"), timeoutMs);
       });
       try {
         while (!heldServerMessages.some((message) => message.key === key)) {
@@ -769,7 +770,7 @@ export async function installDaemonWebSocketGate(page: Page, options: { port?: n
           if ((await Promise.race([arrival, timedOut])) === "timed-out") {
             const traffic = agentStreamItemHoldTraffic.get(key)?.entries ?? [];
             throw new Error(
-              `No ${type} agent stream item arrived within ${waitOptions.timeoutMs} ms of the hold. ` +
+              `No ${type} agent stream item arrived within ${timeoutMs} ms of the hold. ` +
                 `Traffic since the hold:\n${traffic.join("\n") || "(none)"}`,
             );
           }

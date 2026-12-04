@@ -43,7 +43,7 @@ interface JoinedAgentClock {
 export function createGitRemotePollGate(deps: {
   workspaceGitService: Pick<WorkspaceGitService, "applyRemotePoll">;
   workspaceRegistry: {
-    list(): Promise<readonly WorkspaceDirectoryRecord[]>;
+    listAll(): Promise<readonly WorkspaceDirectoryRecord[]>;
     subscribeToMutations?(
       listener: (mutation: {
         workspaceId: string;
@@ -51,7 +51,7 @@ export function createGitRemotePollGate(deps: {
       }) => void,
     ): () => void;
   };
-  agentStorage: { list(): Promise<readonly StoredAgentRecord[]> };
+  agentStorage: { listAll(): Promise<readonly StoredAgentRecord[]> };
   agentManager: {
     listAgents(): readonly LiveAgentClock[];
     subscribe(
@@ -151,7 +151,7 @@ export function createGitRemotePollGate(deps: {
 
   async function onQuiet(): Promise<void> {
     try {
-      storageSnapshot = await deps.agentStorage.list();
+      storageSnapshot = await deps.agentStorage.listAll();
     } catch (error) {
       deps.logger.warn({ err: error }, "Failed to reload agent records for remote git poll");
     }
@@ -160,7 +160,7 @@ export function createGitRemotePollGate(deps: {
 
   async function reloadDirectories(): Promise<void> {
     directoriesById.clear();
-    for (const record of await deps.workspaceRegistry.list()) {
+    for (const record of await deps.workspaceRegistry.listAll()) {
       rememberWorkspace(record, record.workspaceId);
     }
   }

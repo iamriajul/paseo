@@ -1,10 +1,11 @@
 import { asUint8Array } from "./terminal.js";
 
+// Opcodes 0x60-0x6f are reserved for TCP tunnel frames (plugins own 0x20-0x2f, diff owns 0x40-0x4f).
 export const TcpTunnelOpcode = {
-  Open: 0x20,
-  OpenResult: 0x21,
-  Data: 0x22,
-  Close: 0x23,
+  Open: 0x60,
+  OpenResult: 0x61,
+  Data: 0x62,
+  Close: 0x63,
 } as const;
 
 export type TcpTunnelOpcode = (typeof TcpTunnelOpcode)[keyof typeof TcpTunnelOpcode];

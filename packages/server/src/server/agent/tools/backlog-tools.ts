@@ -7,10 +7,11 @@ import { TaskCardSchema, type TaskCard, type TaskStatus } from "@getpaseo/protoc
 import { ensureValidJson } from "../../json-utils.js";
 import type { TaskStore } from "../../tasks/task-store.js";
 import type { ProjectRegistry, WorkspaceRegistry } from "../../workspace-registry.js";
+import type { BuiltInToolName } from "./tool-metadata.js";
 import type { PaseoToolConfig, PaseoToolExecutionContext, PaseoToolResult } from "./types.js";
 
 type RegisterTool = (
-  name: string,
+  name: BuiltInToolName,
   config: PaseoToolConfig,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Tool handlers are schema-validated at registration boundaries.
   handler: (input: any, context: PaseoToolExecutionContext) => Promise<PaseoToolResult>,

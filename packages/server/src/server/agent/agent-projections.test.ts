@@ -214,7 +214,9 @@ describe("toStoredAgentRecord", () => {
     const pause = { reason: "moved", account: "n***u" };
     const record = toStoredAgentRecord(createManagedAgent({ cacheWarmPause: pause }));
     expect(record.cacheWarmPause).toEqual(pause);
-    expect(buildStoredAgentPayload(record, ["claude"]).cacheWarmPause).toEqual(pause);
+    expect(buildStoredAgentPayload(record, ["claude"], ownOptionsOnly).cacheWarmPause).toEqual(
+      pause,
+    );
   });
 
   it("propagates lifecycle status for all states", () => {
@@ -239,7 +241,8 @@ describe("toAgentPayload", () => {
     );
     expect(toAgentPayload(createManagedAgent({ lifecycle: "closed" })).runtimeActive).toBe(false);
     expect(
-      buildStoredAgentPayload(toStoredAgentRecord(createManagedAgent()), ["claude"]).runtimeActive,
+      buildStoredAgentPayload(toStoredAgentRecord(createManagedAgent()), ["claude"], ownOptionsOnly)
+        .runtimeActive,
     ).toBe(false);
     expect(
       toAgentPayload(createManagedAgent({ provider: "codex", session: withProcess(true) })),

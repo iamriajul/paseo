@@ -262,6 +262,37 @@ function isQueuedDeliveryResult(result: unknown): boolean {
   );
 }
 
+async function dispatchStagedProviderSwitch(
+  input: DispatchComposerAgentMessageInput,
+  params: {
+    text: string;
+    clientMessageId: string;
+    wireAttachments: AgentAttachment[];
+    imagePayload: Awaited<ReturnType<typeof prepareImagePayload>>;
+  },
+): Promise<boolean> {
+  if (!input.stagedProviderSwitch || !input.client.switchAgentProvider) return false;
+  const result = await input.client.switchAgentProvider(input.agentId, {
+    provider: input.stagedProviderSwitch.provider,
+    model: input.stagedProviderSwitch.model,
+    modeId: input.stagedProviderSwitch.modeId,
+    thinkingOptionId: input.stagedProviderSwitch.thinkingOptionId,
+    providerOptions: input.stagedProviderSwitch.providerOptions,
+    text: params.text,
+    messageId: params.clientMessageId,
+    ...(params.imagePayload.images ? { images: params.imagePayload.images } : {}),
+    attachments: [...params.wireAttachments, ...(params.imagePayload.attachments ?? [])],
+  });
+  if (isQueuedDeliveryResult(result)) {
+    input.submission.reject(input.agentId, params.clientMessageId);
+    input.onProviderSwitchQueued?.();
+    return true;
+  }
+  input.submission.accept(input.agentId, params.clientMessageId);
+  await input.onProviderSwitchCommitted?.(result.agent);
+  return true;
+}
+
 export async function dispatchComposerAgentMessage(
   input: DispatchComposerAgentMessageInput,
 ): Promise<void> {
@@ -293,25 +324,14 @@ export async function dispatchComposerAgentMessage(
   );
   try {
     const imagePayload = await prepareImagePayload(input, wirePayload.images);
-    if (input.stagedProviderSwitch && input.client.switchAgentProvider) {
-      const result = await input.client.switchAgentProvider(input.agentId, {
-        provider: input.stagedProviderSwitch.provider,
-        model: input.stagedProviderSwitch.model,
-        modeId: input.stagedProviderSwitch.modeId,
-        thinkingOptionId: input.stagedProviderSwitch.thinkingOptionId,
-        providerOptions: input.stagedProviderSwitch.providerOptions,
+    if (
+      await dispatchStagedProviderSwitch(input, {
         text,
-        messageId: clientMessageId,
-        ...(imagePayload.images ? { images: imagePayload.images } : {}),
-        attachments: [...wirePayload.attachments, ...(imagePayload.attachments ?? [])],
-      });
-      if (isQueuedDeliveryResult(result)) {
-        input.submission.reject(input.agentId, clientMessageId);
-        input.onProviderSwitchQueued?.();
-        return;
-      }
-      input.submission.accept(input.agentId, clientMessageId);
-      await input.onProviderSwitchCommitted?.(result.agent);
+        clientMessageId,
+        wireAttachments: wirePayload.attachments,
+        imagePayload,
+      })
+    ) {
       return;
     }
     const result = await input.client.sendAgentMessage(input.agentId, text, {

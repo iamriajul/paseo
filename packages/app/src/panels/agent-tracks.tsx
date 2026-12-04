@@ -3,7 +3,6 @@ import { memo, useCallback, useMemo, type ReactElement, type ReactNode } from "r
 import { BackgroundWorkTrack, createHostBackgroundWorkModel } from "@/background-work";
 import { WorkspaceDiffStatPill } from "@/composer/diff-stat-pill";
 import { WorkspaceTodoPill } from "@/composer/todo-pill";
-import { useWorkspaceTodoSummary } from "@/todos/workspace-todo-store";
 import { AgentTaskList } from "@/composer/task-list";
 import { ComposerTrackBar } from "@/composer/tracks";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -73,6 +72,7 @@ export const AgentTracks = memo(function AgentTracks({
     [serverId, agentId],
   );
   const workspaceDirectory = useWorkspaceDirectory(serverId, workspaceId);
+  void workspaceDirectory;
   void hasExtraPills;
   const isCompact = useIsCompactFormFactor();
   const openInSidePane = useSettings((settings) => settings.openInSidePane);
@@ -142,10 +142,9 @@ export const AgentTracks = memo(function AgentTracks({
     openExplorerSidebarView({
       isCompact,
       workspaceKey,
-      checkout: { serverId, cwd: workspaceDirectory ?? "", isGit: true },
       view: "todo",
     });
-  }, [isCompact, serverId, workspaceDirectory, workspaceKey]);
+  }, [isCompact, workspaceKey]);
   return (
     <ComposerTrackBar>
       <BackgroundWorkTrack model={backgroundModel} count={backgroundWorkCount} />

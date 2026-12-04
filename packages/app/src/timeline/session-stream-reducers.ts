@@ -26,7 +26,7 @@ import {
 // is the fallback for when nothing is painting.
 const AGENT_STREAM_REDUCER_FLUSH_DELAY_MS = 16 * 3;
 
-function acknowledgedClientMessageIdsFromEvent(event: AgentStreamEventPayload): string[] {
+function acknowledgedClientMessageIdsFromEvent(event: AgentStreamReducerEvent["event"]): string[] {
   if (event.type !== "timeline" || event.item.type !== "user_message") {
     return [];
   }
@@ -35,7 +35,7 @@ function acknowledgedClientMessageIdsFromEvent(event: AgentStreamEventPayload): 
 }
 
 function acknowledgedClientMessageIdsByText(
-  event: AgentStreamEventPayload,
+  event: AgentStreamReducerEvent["event"],
   tail: StreamItem[],
   head: StreamItem[],
 ): string[] {

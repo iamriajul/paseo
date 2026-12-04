@@ -309,7 +309,7 @@ describe("workspace browser profile sessions", () => {
     const sessions = {
       fromPartition: (partition: string) => {
         partitions.push(partition);
-        return new FakeProfileSession();
+        return createFakeSession();
       },
     };
 
@@ -329,19 +329,17 @@ describe("workspace browser profile sessions", () => {
     const sessions = {
       fromPartition: (partition: string) => {
         partitions.push(partition);
-        return new FakeProfileSession();
+        return createFakeSession();
       },
     };
 
-    getPaseoBrowserProfileSessions(
-      sessions,
-      ["legacy-1"],
-      ["persist:paseo-browser-workspace-ws-a"],
-    );
+    getPaseoBrowserProfileSessions(sessions, ["paseo-browser-1700000000000-ab12"], {
+      workspacePartitions: ["persist:paseo-browser-workspace-ws-a"],
+    });
 
     expect(partitions).toEqual([
       "persist:paseo-browser",
-      "persist:paseo-browser-legacy-1",
+      "persist:paseo-browser-1700000000000-ab12",
       "persist:paseo-browser-workspace-ws-a",
     ]);
   });

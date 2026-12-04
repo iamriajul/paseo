@@ -5,7 +5,7 @@ import type { Logger } from "pino";
 import { writeJsonFileAtomic } from "../atomic-file.js";
 import type { AgentManager } from "./agent-manager.js";
 import type { AgentStorage } from "./agent-storage.js";
-import { sendPromptToAgent } from "./agent-prompt.js";
+import { sendPreparedPromptToAgent } from "./agent-prompt.js";
 import { ensureAgentLoaded } from "./agent-loading.js";
 import type { DaemonConfigStore } from "../daemon-config-store.js";
 import { isRateLimitAutoResumeDisabled } from "@getpaseo/protocol/agent-labels";
@@ -118,7 +118,7 @@ export interface AgentRateLimitAutoResumeManagerDependencies {
   agentStorage: AgentStorage;
   daemonConfigStore: Pick<DaemonConfigStore, "get">;
   logger: Logger;
-  sendPrompt?: typeof sendPromptToAgent;
+  sendPrompt?: typeof sendPreparedPromptToAgent;
 }
 
 export class AgentRateLimitAutoResumeManager {
@@ -127,7 +127,7 @@ export class AgentRateLimitAutoResumeManager {
   private readonly agentStorage: AgentStorage;
   private readonly daemonConfigStore: Pick<DaemonConfigStore, "get">;
   private readonly logger: Logger;
-  private readonly send: typeof sendPromptToAgent;
+  private readonly send: typeof sendPreparedPromptToAgent;
   private readonly activeTimers = new Map<string, ActiveTimerEntry>();
   private readonly agentEpochs = new Map<string, number>();
   private readonly consecutiveResumes = new Map<string, number>();
@@ -139,7 +139,7 @@ export class AgentRateLimitAutoResumeManager {
     this.agentStorage = dependencies.agentStorage;
     this.daemonConfigStore = dependencies.daemonConfigStore;
     this.logger = dependencies.logger;
-    this.send = dependencies.sendPrompt ?? sendPromptToAgent;
+    this.send = dependencies.sendPrompt ?? sendPreparedPromptToAgent;
   }
 
   private nextEpoch(agentId: string): number {

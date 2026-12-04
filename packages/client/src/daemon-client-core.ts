@@ -28,7 +28,11 @@ import {
   type TimelineSubscription,
 } from "./connection/index.js";
 import { CreationClient } from "./creation/index.js";
-import type { CreationSnapshot, QueuedAgentMessagePayload } from "@getpaseo/protocol/messages";
+import type {
+  CreationSnapshot,
+  QueuedAgentMessagePayload,
+  SideQuestionCacheEstimate,
+} from "@getpaseo/protocol/messages";
 import { AgentQueueCollection } from "@getpaseo/protocol/sync/resources";
 import {
   type CollectionState,
@@ -135,6 +139,12 @@ import type {
   ProviderInstallationInspectResponseMessage,
   ProviderInstallationCheckUpdatesResponseMessage,
   UsageReportEntry,
+  ProviderUsageResetQuotaResponseMessage,
+  GatewayQuotaGetResponseMessage,
+  AgentPromptCacheHistoryResponseMessage,
+  AgentPromptCacheClearMissesResponseMessage,
+  GatewayStatsGetResponseMessage,
+  GatewaySessionRouteGetResponseMessage,
   DaemonGetStatusResponse,
   DaemonTailscaleSetResponse,
   DaemonGetPairingOfferResponse,
@@ -158,6 +168,10 @@ import type {
   PaseoConfigRevision,
   WorkspaceCreateRequest,
   WorkspaceRecoveryState,
+  WorkspaceTodoItem,
+  WorkspaceRecentFolder,
+  WorkspaceRecentFolderAction,
+  FileThumbnailResponse,
   PluginListItem,
   PluginLogEntry,
   PluginSourceStatusItem,
@@ -203,6 +217,23 @@ import {
   isPluginFrameOpcode,
   PluginFrameOpcode,
 } from "@getpaseo/protocol/binary-frames/plugin";
+import {
+  decodeTcpTunnelFrame,
+  encodeTcpTunnelFrame,
+  TcpTunnelOpcode,
+  TcpTunnelTargetHost,
+  type TcpTunnelFrame,
+} from "@getpaseo/protocol/binary-frames/tcp-tunnel";
+import {
+  decodeServerBrowserFrame,
+  encodeServerBrowserVideoKeyframeRequest,
+  encodeServerBrowserFrameAck,
+  ServerBrowserOpcode,
+} from "@getpaseo/protocol/binary-frames/server-browser";
+import type {
+  ServerBrowserConsoleEntry,
+  ServerBrowserInputEvent,
+} from "@getpaseo/protocol/server-browser/rpc-schemas";
 import {
   createRelayUpgradeTransportFactory,
   describeEndpointSecurityClose,
@@ -546,6 +577,8 @@ export interface SendMessageOptions {
   activeTurnBehavior?: AgentActiveTurnBehavior;
   images?: Array<{ data: string; mimeType: string }>;
   attachments?: SendAgentMessageRequest["attachments"];
+  /** Compact the agent on this model first; the daemon restores the agent's own model after. */
+  compactFirst?: SendAgentMessageRequest["compactFirst"];
 }
 
 export interface SwitchAgentProviderOptions {
@@ -700,11 +733,63 @@ export interface FileReadResult {
   modifiedAt: string;
   revision?: string;
 }
+export interface FolderZipInput {
+  cwd: string;
+  path: string;
+  /** Absent means true, matching Files' default of showing hidden files. */
+  includeHidden?: boolean;
+}
+export interface DownloadStreamInput {
+  cwd: string;
+  path: string;
+  kind: "file" | "folder";
+  /** Folders only. Absent means true, matching Files' default of showing hidden files. */
+  includeHidden?: boolean;
+  /** Files only, and requires `server_info.features.downloadRange`: the first byte to send. */
+  offset?: number;
+  /** Files only, with `offset`: how many bytes to send. Absent means to the end of the file. */
+  length?: number;
+}
+export interface DownloadStreamOptions {
+  signal?: AbortSignal;
+  /** Bytes each read asks for. */
+  sliceBytes?: number;
+  /** Reads kept in flight, so the next slice is already on its way while one is written. */
+  depth?: number;
+}
+export interface DownloadStream {
+  fileName: string;
+  mimeType: string;
+  /** Exact for a file; `null` for a folder's zip. */
+  size: number | null;
+  /**
+   * The download's bytes. The next slice is requested only as these are consumed, so a slow
+   * consumer slows the daemon instead of buffering. Ending early closes the download.
+   */
+  chunks: AsyncIterable<Uint8Array>;
+}
+interface DownloadSlice {
+  chunks: Uint8Array[];
+  done: boolean;
+}
+const DEFAULT_DOWNLOAD_SLICE_BYTES = 2 * 1024 * 1024;
+const DEFAULT_DOWNLOAD_DEPTH = 3;
 export interface FileUploadInput {
   fileName: string;
   mimeType: string;
   bytes: Uint8Array | ArrayBuffer;
   modifiedAt?: string;
+  requestId?: string;
+  chunkSize?: number;
+}
+
+export interface FileEntryUploadInput {
+  cwd: string;
+  parentPath: string;
+  name: string;
+  mimeType: string;
+  bytes: Uint8Array | ArrayBuffer;
+  overwrite?: boolean;
   requestId?: string;
   chunkSize?: number;
 }
@@ -730,9 +815,20 @@ interface UsageListReportsPayload {
   requestId: string;
   reports: UsageReportEntry[];
 }
+type ProviderUsageResetQuotaPayload = ProviderUsageResetQuotaResponseMessage["payload"];
+type GatewayQuotaPayload = GatewayQuotaGetResponseMessage["payload"];
+export type AgentPromptCacheHistoryPayload = AgentPromptCacheHistoryResponseMessage["payload"];
+export type AgentPromptCacheClearMissesPayload =
+  AgentPromptCacheClearMissesResponseMessage["payload"];
+type GatewayStatsPayload = GatewayStatsGetResponseMessage["payload"];
+type GatewaySessionRoutePayload = GatewaySessionRouteGetResponseMessage["payload"];
 type DaemonStatusPayload = DaemonGetStatusResponse["payload"];
 type DaemonPairingOfferPayload = DaemonGetPairingOfferResponse["payload"];
 type DiagnosticsPayload = DiagnosticsResponse["payload"];
+export type VoiceDictationPolishPayload = Extract<
+  SessionOutboundMessage,
+  { type: "voice.dictation.polish.response" }
+>["payload"];
 type ReadProjectConfigPayload = Extract<
   SessionOutboundMessage,
   { type: "read_project_config_response" }
@@ -811,6 +907,43 @@ type ScheduleUpdatePayload = Extract<
   SessionOutboundMessage,
   { type: "schedule/update/response" }
 >["payload"];
+type TaskListPayload = Extract<SessionOutboundMessage, { type: "tasks.list.response" }>["payload"];
+type TaskListAllPayload = Extract<
+  SessionOutboundMessage,
+  { type: "tasks.list_all.response" }
+>["payload"];
+type TaskCreatePayload = Extract<
+  SessionOutboundMessage,
+  { type: "tasks.create.response" }
+>["payload"];
+type TaskUpdatePayload = Extract<
+  SessionOutboundMessage,
+  { type: "tasks.update.response" }
+>["payload"];
+type TaskDeletePayload = Extract<
+  SessionOutboundMessage,
+  { type: "tasks.delete.response" }
+>["payload"];
+type TaskAttachmentDownloadTokenPayload = Extract<
+  SessionOutboundMessage,
+  { type: "tasks.attachment.download_token.response" }
+>["payload"];
+type UiStateGetPayload = Extract<
+  SessionOutboundMessage,
+  { type: "ui_state.get.response" }
+>["payload"];
+type UiStateUpsertPayload = Extract<
+  SessionOutboundMessage,
+  { type: "ui_state.upsert.response" }
+>["payload"];
+type UiStateClearPayload = Extract<
+  SessionOutboundMessage,
+  { type: "ui_state.clear.response" }
+>["payload"];
+type UiStateListPayload = Extract<
+  SessionOutboundMessage,
+  { type: "ui_state.list.response" }
+>["payload"];
 export type FetchAgentTimelinePayload = FetchAgentTimelineResponseMessage["payload"];
 export type AgentForkContextPayload = AgentForkContextResponseMessage["payload"];
 
@@ -866,6 +999,35 @@ export interface FetchProviderSubagentTimelineOptions {
   requestId?: string;
   timeout?: number;
 }
+
+export type BackgroundTasksListPayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.background_tasks.list.response" }
+>["payload"];
+export type BackgroundTasksStopPayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.background_tasks.stop.response" }
+>["payload"];
+export type BackgroundTasksOutputGetPayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.background_tasks.output.get.response" }
+>["payload"];
+export type BackgroundTasksOutputSubscribePayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.background_tasks.output.subscribe.response" }
+>["payload"];
+export type BackgroundTasksOutputUnsubscribePayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.background_tasks.output.unsubscribe.response" }
+>["payload"];
+export type ProviderHeartbeatsListPayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.provider_heartbeats.list.response" }
+>["payload"];
+export type ProviderHeartbeatsDeletePayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.provider_heartbeats.delete.response" }
+>["payload"];
 
 // COMPAT(daemon-client-object-options): added in v0.1.102; remove after
 // 2026-12-29 once SDK callers have migrated to object parameters.
@@ -1043,6 +1205,7 @@ export interface CreateScheduleOptions {
   maxRuns?: number;
   expiresAt?: string;
   runOnCreate?: boolean;
+  skipWhileActive?: boolean;
   requestId?: string;
 }
 export interface InspectScheduleOptions {
@@ -1070,6 +1233,34 @@ export interface UpdateScheduleOptions {
   newAgentConfig?: UpdateScheduleNewAgentConfig;
   maxRuns?: number | null;
   expiresAt?: string | null;
+  skipWhileActive?: boolean;
+  requestId?: string;
+}
+export type TaskUploadAttachmentInput = NonNullable<FileUploadResult["file"]>;
+export interface CreateTaskOptions {
+  projectId: string;
+  title: string;
+  description: string;
+  attachments?: readonly TaskUploadAttachmentInput[];
+  requestId?: string;
+}
+export interface UpdateTaskOptions {
+  projectId: string;
+  taskId: string;
+  title?: string;
+  description?: string;
+  status?: "active" | "completed";
+  requestId?: string;
+}
+export interface DeleteTaskOptions {
+  projectId: string;
+  taskId: string;
+  requestId?: string;
+}
+export interface TaskAttachmentDownloadTokenOptions {
+  projectId: string;
+  taskId: string;
+  attachmentId: string;
   requestId?: string;
 }
 export interface RenameBranchInput {
@@ -1269,6 +1460,9 @@ const DEFAULT_RECONNECT_BASE_DELAY_MS = 1500;
 const DEFAULT_RECONNECT_MAX_DELAY_MS = 30000;
 const FOREGROUND_STALE_CONNECT_MS = 3_000;
 const DEFAULT_SESSION_RPC_TIMEOUT_MS = 60_000;
+// The daemon answers a command list within 10 s, with an error if discovery stalls. Past that
+// the reply is lost, so give up early and let the caller retry rather than wait a minute.
+const LIST_COMMANDS_TIMEOUT_MS = 15_000;
 // Allow the daemon's 120-second run-start wait to finish and return its result.
 const SEND_AGENT_MESSAGE_TIMEOUT_MS = 150_000;
 // The daemon allows 90s per provider; retain its result through the delivery margin.
@@ -1472,6 +1666,28 @@ export function supportsUsageReports(features: ServerInfoStatusPayload["features
   return features?.usageSources === true || features?.providerUsageList === true;
 }
 
+export interface TcpTunnelStream {
+  readonly streamId: number;
+  write(data: Uint8Array | ArrayBuffer | string): void;
+  close(reason?: string): void;
+  onData(handler: (data: Uint8Array) => void): () => void;
+  onClose(handler: (reason: string) => void): () => void;
+}
+
+export type TcpTunnelHost = "ipv4" | "ipv6";
+
+interface TcpTunnelClientStreamState {
+  streamId: number;
+  status: "opening" | "open" | "closed";
+  dataHandlers: Set<(data: Uint8Array) => void>;
+  closeHandlers: Set<(reason: string) => void>;
+  timeoutHandle: ReturnType<typeof setTimeout>;
+  resolve: (stream: TcpTunnelStream) => void;
+  reject: (error: Error) => void;
+}
+
+const DEFAULT_TCP_TUNNEL_OPEN_TIMEOUT_MS = 10_000;
+
 export class TerminalKeepUnsupportedError extends Error {
   readonly code = "TERMINALS_KEEP_UNSUPPORTED";
   // Own fields reach the CLI's JSON error output, which desktop reads.
@@ -1520,6 +1736,32 @@ function buildFetchAgentsRequest(
       ? { includeBackground: options.includeBackground }
       : {}),
   });
+}
+
+export interface ServerBrowserFrame {
+  /** CSS-pixel size of the page the frame shows. */
+  width: number;
+  height: number;
+  jpeg: Uint8Array;
+  ack(): void;
+}
+
+/** One encoded video chunk of a stream that negotiated video. Ack it once decoded. */
+export interface ServerBrowserVideoChunk {
+  /** CSS-pixel size of the page the chunk shows. */
+  width: number;
+  height: number;
+  key: boolean;
+  data: Uint8Array;
+  ack(): void;
+  /** The decoder lost its place: ask the daemon for the stream's next keyframe. */
+  requestKeyframe(): void;
+}
+
+export interface ServerBrowserVideoOptions {
+  /** Codecs the viewer decodes, best first. Needs features.serverBrowserVideo. */
+  codecs: string[];
+  onChunk: (chunk: ServerBrowserVideoChunk) => void;
 }
 
 export class DaemonClientCore {
@@ -1616,6 +1858,8 @@ export class DaemonClientCore {
   private pendingBinaryFileReads = new Map<string, PendingBinaryFileRead>();
   private activeBinaryFileTransfers = new Map<string, BinaryFileTransferState>();
   private completedBinaryFileReads = new Map<string, FileReadResult>();
+  // COMPAT(downloadStream): added in v0.15.911, drop gate after 2027-05-11.
+  private pendingDownloadReads = new Map<string, Uint8Array[]>();
   /** The last catalog's client bundles by plugin id, so later catalogs can leave them out. */
   private pluginClientBundles = new Map<
     string,
@@ -1625,6 +1869,10 @@ export class DaemonClientCore {
   private pluginClientBundlesLoaded: Promise<void> | undefined;
   private pluginClientBundlesWrite: PluginClientBundle[] | undefined;
   private pluginClientBundlesWriting = false;
+  private tcpTunnelStreams = new Map<number, TcpTunnelClientStreamState>();
+  private serverBrowserFrameListeners = new Map<number, (frame: ServerBrowserFrame) => void>();
+  private serverBrowserVideoListeners = new Map<number, (chunk: ServerBrowserVideoChunk) => void>();
+  private nextTcpTunnelStreamId = 1;
   private logger: Logger;
   private pendingSendQueue: PendingSend[] = [];
   /**
@@ -1985,6 +2233,7 @@ export class DaemonClientCore {
     this.rejectPendingSendQueue(new Error("Daemon client closed"));
     this.rejectPingProbe(new Error("Daemon client closed"));
     this.rejectPongWaiters(new Error("Daemon client closed"));
+    this.closeAllTcpTunnelStreams(new Error("Daemon client closed."));
     this.terminalStreams.clearSlots();
     this.lastServerInfoMessage = null;
     if (this.runtimeMetricsInterval) {
@@ -2234,6 +2483,53 @@ export class DaemonClientCore {
 
   getLastLivenessRttMs(): number | null {
     return this.lastLivenessRttMs;
+  }
+
+  openTcpTunnel(
+    port: number,
+    options?: { timeoutMs?: number; host?: TcpTunnelHost },
+  ): Promise<TcpTunnelStream> {
+    if (!this.isConnected) {
+      return Promise.reject(new Error("Daemon client is not connected."));
+    }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      return Promise.reject(new RangeError("TCP tunnel port must be between 1 and 65535."));
+    }
+
+    const streamId = this.allocateTcpTunnelStreamId();
+    const timeoutMs = Math.max(1, options?.timeoutMs ?? DEFAULT_TCP_TUNNEL_OPEN_TIMEOUT_MS);
+
+    return new Promise<TcpTunnelStream>((resolve, reject) => {
+      const state: TcpTunnelClientStreamState = {
+        streamId,
+        status: "opening",
+        dataHandlers: new Set(),
+        closeHandlers: new Set(),
+        timeoutHandle: setTimeout(() => {
+          this.closeTcpTunnelStream(streamId, "TCP tunnel open timed out.", {
+            notifyDaemon: true,
+            notifyHandlers: false,
+          });
+        }, timeoutMs),
+        resolve,
+        reject,
+      };
+      this.tcpTunnelStreams.set(streamId, state);
+      try {
+        this.sendBinaryFrame(
+          encodeTcpTunnelFrame({
+            opcode: TcpTunnelOpcode.Open,
+            streamId,
+            port,
+            targetHost: this.encodeTcpTunnelTargetHost(options?.host),
+          }),
+        );
+      } catch (error) {
+        this.tcpTunnelStreams.delete(streamId);
+        clearTimeout(state.timeoutHandle);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
   }
 
   // ============================================================================
@@ -2748,6 +3044,7 @@ export class DaemonClientCore {
     deviceType: "web" | "mobile";
     focusedAgentId: string | null;
     focusedTerminalId?: string | null;
+    openWorkspaceId?: string | null;
     lastActivityAt: string;
     appVisible: boolean;
     appVisibilityChangedAt?: string;
@@ -2757,6 +3054,7 @@ export class DaemonClientCore {
       deviceType: params.deviceType,
       focusedAgentId: params.focusedAgentId,
       focusedTerminalId: params.focusedTerminalId ?? null,
+      openWorkspaceId: params.openWorkspaceId ?? null,
       lastActivityAt: params.lastActivityAt,
       appVisible: params.appVisible,
       appVisibilityChangedAt: params.appVisibilityChangedAt,
@@ -3065,6 +3363,235 @@ export class DaemonClientCore {
       { type: "browser.host.register.request", ...registration },
       options,
     );
+  }
+
+  // Fork: server browser (docs/server-browser.md). Gate on features.serverBrowser.
+  observeServerBrowserTabs(options?: {
+    signal?: AbortSignal;
+  }): OwnedSubscription<CorrelatedResponsePayload<"browser.server.tabs.subscribe.response">> {
+    return this.observe(
+      "browser.server.tabs.subscribe.response",
+      { type: "browser.server.tabs.subscribe.request" },
+      options,
+    );
+  }
+
+  /**
+   * Streams one server browser tab. Call frame.ack() once the frame is on screen: the daemon
+   * sends at most two unacknowledged frames, so a viewer that stops acking stops receiving.
+   */
+  observeServerBrowserScreencast(
+    params: { browserId: string; maxWidth: number; maxHeight: number },
+    onFrame: (frame: ServerBrowserFrame) => void,
+    options?: { signal?: AbortSignal; video?: ServerBrowserVideoOptions },
+  ): OwnedSubscription<CorrelatedResponsePayload<"browser.server.screencast.start.response">> {
+    const video = options?.video;
+    const subscription = this.observe(
+      "browser.server.screencast.start.response",
+      {
+        type: "browser.server.screencast.start.request",
+        ...params,
+        ...(video ? { video: { codecs: video.codecs } } : {}),
+      },
+      options?.signal ? { signal: options.signal } : undefined,
+    );
+    let streamId: number | null = null;
+    const forget = () => {
+      if (streamId === null) return;
+      this.serverBrowserFrameListeners.delete(streamId);
+      this.serverBrowserVideoListeners.delete(streamId);
+    };
+    const unsubscribe = subscription.subscribe({
+      snapshot: (snapshot) => {
+        forget();
+        streamId = snapshot.streamId ?? null;
+        if (streamId === null) return;
+        this.serverBrowserFrameListeners.set(streamId, onFrame);
+        if (video) this.serverBrowserVideoListeners.set(streamId, video.onChunk);
+      },
+      update: () => {},
+    });
+    return {
+      get subscriptionId() {
+        return subscription.subscriptionId;
+      },
+      ready: subscription.ready,
+      subscribe: (observer) => subscription.subscribe(observer),
+      release: async () => {
+        unsubscribe();
+        forget();
+        await subscription.release();
+      },
+    };
+  }
+
+  async serverBrowserOpenTab(workspaceId: string, url: string): Promise<string> {
+    const payload = await this.sendCorrelatedSessionRequest({
+      message: { type: "browser.server.tab.open.request", workspaceId, url },
+      responseType: "browser.server.tab.open.response",
+      timeout: 30_000,
+    });
+    if (payload.error || !payload.browserId) throw new Error(payload.error ?? "No tab opened");
+    return payload.browserId;
+  }
+
+  async serverBrowserCloseTab(browserId: string): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.tab.close.request", browserId },
+      "browser.server.tab.close.response",
+    );
+  }
+
+  async serverBrowserNavigate(
+    browserId: string,
+    /** "stop" needs features.serverBrowserViewerControls. */
+    action: "url" | "back" | "forward" | "reload" | "stop",
+    url?: string,
+  ): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.tab.navigate.request", browserId, action, ...(url ? { url } : {}) },
+      "browser.server.tab.navigate.response",
+    );
+  }
+
+  async serverBrowserSetViewport(
+    browserId: string,
+    viewport: { width: number; height: number; mobile: boolean },
+  ): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.tab.set_viewport.request", browserId, ...viewport },
+      "browser.server.tab.set_viewport.response",
+    );
+  }
+
+  async serverBrowserClearWorkspaceData(workspaceId: string): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.workspace.clear_data.request", workspaceId },
+      "browser.server.workspace.clear_data.response",
+      60_000,
+    );
+  }
+
+  async serverBrowserInput(browserId: string, events: ServerBrowserInputEvent[]): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.input.request", browserId, events },
+      "browser.server.input.response",
+    );
+  }
+
+  /**
+   * Arms Annotate element on a server browser tab and resolves when the user picks an element
+   * (pointer moves and the click go through serverBrowserInput) or the pick is cancelled.
+   * Gate on features.serverBrowserAnnotate.
+   */
+  async serverBrowserAnnotate(
+    browserId: string,
+  ): Promise<CorrelatedResponsePayload<"browser.server.tab.annotate.start.response">> {
+    const payload = await this.sendCorrelatedSessionRequest({
+      message: { type: "browser.server.tab.annotate.start.request", browserId },
+      responseType: "browser.server.tab.annotate.start.response",
+      // Stays pending while the user points; the daemon cancels it when this socket closes.
+      timeout: 60 * 60_000,
+    });
+    if (payload.error) throw new Error(payload.error);
+    return payload;
+  }
+
+  /** The tab's console lines after `after` (a seq). Gate on features.serverBrowserViewerControls. */
+  async serverBrowserLogs(browserId: string, after?: number): Promise<ServerBrowserConsoleEntry[]> {
+    const payload = await this.sendCorrelatedSessionRequest({
+      message: {
+        type: "browser.server.tab.logs.request",
+        browserId,
+        ...(after !== undefined ? { after } : {}),
+      },
+      responseType: "browser.server.tab.logs.response",
+      timeout: 20_000,
+    });
+    if (payload.error) throw new Error(payload.error);
+    return payload.entries ?? [];
+  }
+
+  /** Pins or unpins a tab for every client. Gate on features.serverBrowserTabPin. */
+  async serverBrowserSetTabPinned(browserId: string, pinned: boolean): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.tab.pin.request", browserId, pinned },
+      "browser.server.tab.pin.response",
+    );
+  }
+
+  /** The text selected in the tab's page. Gate on features.serverBrowserClipboard. */
+  async serverBrowserSelection(browserId: string): Promise<string> {
+    const payload = await this.sendCorrelatedSessionRequest({
+      message: { type: "browser.server.tab.selection.request", browserId },
+      responseType: "browser.server.tab.selection.response",
+      timeout: 20_000,
+    });
+    if (payload.error) throw new Error(payload.error);
+    return payload.text ?? "";
+  }
+
+  /** The loopback ports the tab's page has used. Gate on features.serverBrowserLoopbackPorts. */
+  async serverBrowserLoopbackPorts(browserId: string): Promise<number[]> {
+    const payload = await this.sendCorrelatedSessionRequest({
+      message: { type: "browser.server.tab.loopback_ports.request", browserId },
+      responseType: "browser.server.tab.loopback_ports.response",
+      timeout: 20_000,
+    });
+    if (payload.error) throw new Error(payload.error);
+    return payload.ports ?? [];
+  }
+
+  /** Answers the tab's open dialog. Gate on features.serverBrowserViewerControls. */
+  async serverBrowserAnswerDialog(
+    browserId: string,
+    answer: { dialogId: string; accept: boolean; promptText?: string },
+  ): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.tab.dialog.answer.request", browserId, ...answer },
+      "browser.server.tab.dialog.answer.response",
+    );
+  }
+
+  /**
+   * Answers the tab's file chooser with the picked files' bytes (base64), or none to cancel.
+   * Gate on features.serverBrowserViewerControls.
+   */
+  async serverBrowserAnswerFileChooser(
+    browserId: string,
+    chooserId: string,
+    files: Array<{ name: string; dataBase64: string }>,
+  ): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.tab.file_chooser.answer.request", browserId, chooserId, files },
+      "browser.server.tab.file_chooser.answer.response",
+      120_000,
+    );
+  }
+
+  async serverBrowserCancelAnnotate(browserId: string): Promise<void> {
+    await this.serverBrowserCommand(
+      { type: "browser.server.tab.annotate.cancel.request", browserId },
+      "browser.server.tab.annotate.cancel.response",
+    );
+  }
+
+  private async serverBrowserCommand(
+    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>,
+    responseType:
+      | "browser.server.tab.close.response"
+      | "browser.server.tab.navigate.response"
+      | "browser.server.tab.set_viewport.response"
+      | "browser.server.workspace.clear_data.response"
+      | "browser.server.input.response"
+      | "browser.server.tab.annotate.cancel.response"
+      | "browser.server.tab.dialog.answer.response"
+      | "browser.server.tab.file_chooser.answer.response"
+      | "browser.server.tab.pin.response",
+    timeout = 20_000,
+  ): Promise<void> {
+    const payload = await this.sendCorrelatedSessionRequest({ message, responseType, timeout });
+    if (payload.error) throw new Error(payload.error);
   }
 
   observeEvents(
@@ -3895,6 +4422,36 @@ export class DaemonClientCore {
     }
   }
 
+  async resumeRateLimitCooldown(agentId: string): Promise<void> {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"agent.rate_limit_cooldown.resume.response">(
+        {
+          message: {
+            type: "agent.rate_limit_cooldown.resume.request",
+            agentId,
+          },
+        },
+      );
+    if (!payload.accepted) {
+      throw new Error(payload.error ?? "Failed to resume agent");
+    }
+  }
+
+  async cancelRateLimitCooldown(agentId: string): Promise<void> {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"agent.rate_limit_cooldown.cancel.response">(
+        {
+          message: {
+            type: "agent.rate_limit_cooldown.cancel.request",
+            agentId,
+          },
+        },
+      );
+    if (!payload.accepted) {
+      throw new Error(payload.error ?? "Failed to cancel rate limit cooldown");
+    }
+  }
+
   async updateAgent(
     agentId: string,
     updates: { name?: string; labels?: Record<string, string> },
@@ -4031,6 +4588,66 @@ export class DaemonClientCore {
       throw new Error(payload.error ?? "setWorkspaceTitle rejected");
     }
     return { title: payload.title };
+  }
+
+  async getWorkspaceTodos(
+    workspaceId: string,
+    requestId?: string,
+  ): Promise<{ todos: WorkspaceTodoItem[] }> {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"workspace.todos.get.response">({
+        requestId,
+        message: {
+          type: "workspace.todos.get.request",
+          workspaceId,
+        },
+      });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return { todos: payload.todos };
+  }
+
+  async setWorkspaceTodos(
+    workspaceId: string,
+    todos: WorkspaceTodoItem[],
+    requestId?: string,
+  ): Promise<{ todos: WorkspaceTodoItem[] }> {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"workspace.todos.set.response">({
+        requestId,
+        message: {
+          type: "workspace.todos.set.request",
+          workspaceId,
+          todos,
+        },
+      });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return { todos: payload.todos };
+  }
+
+  async getWorkspaceRecentFolders(workspaceId: string): Promise<WorkspaceRecentFolder[]> {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"workspace.recent_folders.get.response">({
+        message: { type: "workspace.recent_folders.get.request", workspaceId },
+      });
+    if (payload.error) throw new Error(payload.error);
+    return payload.folders;
+  }
+
+  async updateWorkspaceRecentFolders(input: {
+    workspaceId: string;
+    action: WorkspaceRecentFolderAction;
+    path: string;
+  }): Promise<WorkspaceRecentFolder[]> {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"workspace.recent_folders.update.response">(
+        { message: { type: "workspace.recent_folders.update.request", ...input } },
+      );
+    if (payload.error) throw new Error(payload.error);
+    return payload.folders;
   }
 
   async setWorkspacePinned(
@@ -4559,6 +5176,285 @@ export class DaemonClientCore {
     );
   }
 
+  async listBackgroundTasks(
+    parentAgentId: string,
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<BackgroundTasksListPayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.background_tasks.list.request",
+      parentAgentId,
+      requestId,
+    });
+    const payload = await this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.background_tasks.list.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return payload;
+  }
+
+  async stopBackgroundTask(
+    parentAgentId: string,
+    taskId: string,
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<BackgroundTasksStopPayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.background_tasks.stop.request",
+      parentAgentId,
+      taskId,
+      requestId,
+    });
+    const payload = await this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.background_tasks.stop.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return payload;
+  }
+
+  async getBackgroundTaskOutput(
+    parentAgentId: string,
+    taskId: string,
+    options: {
+      cursor?: number;
+      maxBytes?: number;
+      requestId?: string;
+      timeout?: number;
+    } = {},
+  ): Promise<BackgroundTasksOutputGetPayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.background_tasks.output.get.request",
+      parentAgentId,
+      taskId,
+      requestId,
+      ...(typeof options.cursor === "number" ? { cursor: options.cursor } : {}),
+      ...(typeof options.maxBytes === "number" ? { maxBytes: options.maxBytes } : {}),
+    });
+    return this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.background_tasks.output.get.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+  }
+
+  async subscribeBackgroundTaskOutput(
+    parentAgentId: string,
+    taskId: string,
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<BackgroundTasksOutputSubscribePayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.background_tasks.output.subscribe.request",
+      parentAgentId,
+      taskId,
+      requestId,
+    });
+    const payload = await this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.background_tasks.output.subscribe.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return payload;
+  }
+
+  async unsubscribeBackgroundTaskOutput(
+    parentAgentId: string,
+    taskId: string,
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<BackgroundTasksOutputUnsubscribePayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.background_tasks.output.unsubscribe.request",
+      parentAgentId,
+      taskId,
+      requestId,
+    });
+    const payload = await this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.background_tasks.output.unsubscribe.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return payload;
+  }
+
+  async listProviderHeartbeats(
+    parentAgentId: string,
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<ProviderHeartbeatsListPayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.provider_heartbeats.list.request",
+      parentAgentId,
+      requestId,
+    });
+    const payload = await this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.provider_heartbeats.list.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return payload;
+  }
+
+  async deleteProviderHeartbeat(
+    parentAgentId: string,
+    taskId: string,
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<ProviderHeartbeatsDeletePayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.provider_heartbeats.delete.request",
+      parentAgentId,
+      taskId,
+      requestId,
+    });
+    // Return full payload even when error is non-null: server may remove the
+    // row from Paseo's view while reporting an advisory cancel limitation
+    // ("Provider cancel is not available; removed from Paseo view only").
+    // Callers can toast the advisory and still refresh the list.
+    return this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.provider_heartbeats.delete.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+  }
+
+  async nativeForkAgent(
+    agentId: string,
+    options: {
+      boundaryCursor?: { epoch: string; seq: number };
+      boundaryMessageId?: string;
+      target?: "tab" | "workspace";
+      /** The fork starts on this model; the source keeps its own. */
+      model?: string;
+      requestId?: string;
+    } = {},
+  ): Promise<{
+    requestId: string;
+    sourceAgentId: string;
+    accepted: boolean;
+    error: string | null;
+    agentId?: string;
+    workspaceId?: string;
+  }> {
+    if (options.model && this.lastServerInfoMessage?.features?.nativeForkModel !== true) {
+      throw new Error("Update the Paseo host to fork onto another model.");
+    }
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "agent.native_fork.request",
+        agentId,
+        ...(options.boundaryCursor ? { boundaryCursor: options.boundaryCursor } : {}),
+        ...(options.boundaryMessageId ? { boundaryMessageId: options.boundaryMessageId } : {}),
+        ...(options.target ? { target: options.target } : {}),
+        ...(options.model ? { model: options.model } : {}),
+      },
+    });
+  }
+
+  /** Opens a read-only side question forked from `agentId`. Gate on `features.sideQuestions`. */
+  async openSideQuestion(
+    agentId: string,
+    options: {
+      boundaryCursor?: { epoch: string; seq: number };
+      boundaryMessageId?: string;
+      requestId?: string;
+    } = {},
+  ): Promise<{
+    requestId: string;
+    sourceAgentId: string;
+    accepted: boolean;
+    error: string | null;
+    agentId?: string;
+    workspaceId?: string;
+  }> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "agent.side_question.open.request",
+        agentId,
+        ...(options.boundaryCursor ? { boundaryCursor: options.boundaryCursor } : {}),
+        ...(options.boundaryMessageId ? { boundaryMessageId: options.boundaryMessageId } : {}),
+      },
+    });
+  }
+
+  /** What the next question in a side question does to the prompt cache. */
+  async getSideQuestionEstimate(
+    agentId: string,
+    options: { requestId?: string } = {},
+  ): Promise<{
+    requestId: string;
+    agentId: string;
+    estimate: SideQuestionCacheEstimate | null;
+    error: string | null;
+  }> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: { type: "agent.side_question.estimate.request", agentId },
+    });
+  }
+
   async buildAgentForkContext(
     agentId: string,
     options: AgentForkContextOptions = {},
@@ -4599,11 +5495,7 @@ export class DaemonClientCore {
   // Agent Interaction
   // ============================================================================
 
-  async sendAgentMessage(
-    agentId: string,
-    text: string,
-    options: SendMessageOptions = {},
-  ): Promise<AgentMessageReceipt> {
+  private assertSendMessageCapabilities(options: SendMessageOptions): void {
     if (
       options.sourceAgentId &&
       this.lastServerInfoMessage?.features?.agentMessageProvenance !== true
@@ -4616,6 +5508,17 @@ export class DaemonClientCore {
     ) {
       throw new Error("Update the Paseo host to send messages with a qualified agent address.");
     }
+    if (options.compactFirst && this.lastServerInfoMessage?.features?.compactThenSend !== true) {
+      throw new Error("Update the Paseo host to compact on another model before sending.");
+    }
+  }
+
+  async sendAgentMessage(
+    agentId: string,
+    text: string,
+    options: SendMessageOptions = {},
+  ): Promise<AgentMessageReceipt> {
+    this.assertSendMessageCapabilities(options);
     const activeTurnBehavior = this.activeTurnBehaviorForHost(options);
     const requestId = this.createRequestId();
     const messageId = options.messageId ?? crypto.randomUUID();
@@ -4631,6 +5534,7 @@ export class DaemonClientCore {
       activeTurnBehavior,
       images: options.images,
       attachments: options.attachments,
+      ...(options.compactFirst ? { compactFirst: options.compactFirst } : {}),
     });
     const payload = await this.sendRequest({
       requestId,
@@ -6125,6 +7029,21 @@ export class DaemonClientCore {
     });
   }
 
+  /** A small resized copy of an image, cached on the daemon host. */
+  async getFileThumbnail(input: {
+    cwd: string;
+    path: string;
+    maxEdge: number;
+  }): Promise<NonNullable<FileThumbnailResponse["payload"]["thumbnail"]>> {
+    const payload = await this.sendNamespacedCorrelatedSessionRequest<"fs.thumbnail.get.response">({
+      message: { type: "fs.thumbnail.get.request", ...input },
+    });
+    if (payload.error || !payload.thumbnail) {
+      throw new Error(payload.error ?? "Thumbnail unavailable.");
+    }
+    return payload.thumbnail;
+  }
+
   async listDirectory(
     cwd: string,
     path: string,
@@ -6294,7 +7213,7 @@ export class DaemonClientCore {
     requestId: string;
     uploadTransport: DaemonTransport | null;
     isSettled: () => boolean;
-    responsePromise: Promise<FileUploadResult>;
+    responsePromise: Promise<unknown>;
     sendFrame: (frame: Uint8Array) => Promise<unknown>;
   }): Promise<boolean> {
     const { bytes, chunkSize, requestId, uploadTransport, isSettled, responsePromise, sendFrame } =
@@ -6343,25 +7262,78 @@ export class DaemonClientCore {
     if (!bytes) {
       throw new Error("File bytes are required.");
     }
+    const modifiedAt = input.modifiedAt ?? new Date().toISOString();
+    return this.sendUploadFrames({
+      requestId: input.requestId,
+      buildMessage: (requestId, size) => ({
+        type: "file.upload.request",
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        size,
+        modifiedAt,
+        requestId,
+      }),
+      responseType: "file.upload.response",
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      bytes,
+      modifiedAt,
+      chunkSize: input.chunkSize,
+    });
+  }
+
+  async uploadFileEntry(
+    input: FileEntryUploadInput,
+  ): Promise<CorrelatedResponsePayload<"fs.entry.upload.response">> {
+    const bytes = asUint8Array(input.bytes);
+    if (!bytes) {
+      throw new Error("File bytes are required.");
+    }
+    const modifiedAt = new Date().toISOString();
+    return this.sendUploadFrames({
+      requestId: input.requestId,
+      buildMessage: (requestId, size) => ({
+        type: "fs.entry.upload.request",
+        cwd: input.cwd,
+        parentPath: input.parentPath,
+        name: input.name,
+        mimeType: input.mimeType,
+        size,
+        overwrite: input.overwrite ?? false,
+        requestId,
+      }),
+      responseType: "fs.entry.upload.response",
+      fileName: input.name,
+      mimeType: input.mimeType,
+      bytes,
+      modifiedAt,
+      chunkSize: input.chunkSize,
+    });
+  }
+
+  private async sendUploadFrames<TResponseType extends CorrelatedResponseType>(options: {
+    requestId?: string;
+    buildMessage: (requestId: string, size: number) => SessionInboundMessage;
+    responseType: TResponseType;
+    fileName: string;
+    mimeType: string;
+    bytes: Uint8Array;
+    modifiedAt: string;
+    chunkSize?: number;
+  }): Promise<CorrelatedResponsePayload<TResponseType>> {
+    const { bytes } = options;
     // The file frames bypass the send queue, so start only on an open connection.
     await this.whenConnected();
     const uploadTransport = this.transport;
-    const resolvedRequestId = this.createRequestId(input.requestId);
-    const modifiedAt = input.modifiedAt ?? new Date().toISOString();
+    const resolvedRequestId = this.createRequestId(options.requestId);
+    const requestMessage = options.buildMessage(resolvedRequestId, bytes.byteLength);
     // Do not start the 60s RPC deadline while chunks are still streaming; slow uplinks can
     // legitimately take longer than 60s to finish sending all chunks. The response deadline
     // starts once FileEnd is sent.
     const responsePromise = this.sendCorrelatedRequest({
       requestId: resolvedRequestId,
-      message: {
-        type: "file.upload.request",
-        fileName: input.fileName,
-        mimeType: input.mimeType,
-        size: bytes.byteLength,
-        modifiedAt,
-        requestId: resolvedRequestId,
-      },
-      responseType: "file.upload.response",
+      message: requestMessage,
+      responseType: options.responseType,
       timeout: 0,
       options: { skipQueue: true },
     });
@@ -6385,11 +7357,11 @@ export class DaemonClientCore {
           opcode: FileTransferOpcode.FileBegin,
           requestId: resolvedRequestId,
           metadata: {
-            mime: input.mimeType,
+            mime: options.mimeType,
             size: bytes.byteLength,
             encoding: "binary",
-            modifiedAt,
-            fileName: input.fileName,
+            modifiedAt: options.modifiedAt,
+            fileName: options.fileName,
           },
         }),
       );
@@ -6397,7 +7369,7 @@ export class DaemonClientCore {
       if (settled) return await responsePromise;
       const settledDuringChunks = await this.streamUploadFileChunks({
         bytes,
-        chunkSize: input.chunkSize ?? 128 * 1024,
+        chunkSize: options.chunkSize ?? 128 * 1024,
         requestId: resolvedRequestId,
         uploadTransport,
         isSettled: () => settled,
@@ -6424,7 +7396,7 @@ export class DaemonClientCore {
     let responseDeadline: ReturnType<typeof setTimeout> | null = null;
     try {
       const timeoutError = new DaemonConnectionError(
-        `No response to file.upload.request after ${DEFAULT_SESSION_RPC_TIMEOUT_MS}ms`,
+        `No response to ${requestMessage.type} after ${DEFAULT_SESSION_RPC_TIMEOUT_MS}ms`,
         "DAEMON_REQUEST_TIMEOUT",
       );
       responseDeadline = setTimeout(() => {
@@ -6433,6 +7405,110 @@ export class DaemonClientCore {
       return await responsePromise;
     } finally {
       if (responseDeadline !== null) clearTimeout(responseDeadline);
+    }
+  }
+
+  /** Requires `server_info.features.downloadStream`. Fetch the zip from /api/files/download. */
+  async requestFolderDownloadToken(
+    input: FolderZipInput,
+  ): Promise<CorrelatedResponsePayload<"fs.folder.get_download_token.response">> {
+    return this.sendNamespacedCorrelatedSessionRequest<"fs.folder.get_download_token.response">({
+      message: { type: "fs.folder.get_download_token.request", ...input },
+    });
+  }
+
+  /**
+   * Requires `server_info.features.downloadStream`. Downloads a file or a folder's zip over the
+   * session socket, for connections with no HTTP route. Throws if the daemon refuses to open it;
+   * `chunks` throws if the transfer fails, is aborted, or comes up short.
+   */
+  async openDownloadStream(
+    input: DownloadStreamInput,
+    options: DownloadStreamOptions = {},
+  ): Promise<DownloadStream> {
+    const opened = await this.sendNamespacedCorrelatedSessionRequest<"fs.download.open.response">({
+      message: { type: "fs.download.open.request", ...input },
+    });
+    if (opened.error || !opened.downloadId || !opened.fileName) {
+      throw new Error(opened.error ?? "Download unavailable.");
+    }
+    const downloadId = opened.downloadId;
+    return {
+      fileName: opened.fileName,
+      mimeType: opened.mimeType ?? "application/octet-stream",
+      size: opened.size,
+      chunks: this.readDownloadSlices({ downloadId, size: opened.size, options }),
+    };
+  }
+
+  private async *readDownloadSlices({
+    downloadId,
+    size,
+    options,
+  }: {
+    downloadId: string;
+    size: number | null;
+    options: DownloadStreamOptions;
+  }): AsyncGenerator<Uint8Array> {
+    const sliceBytes = options.sliceBytes ?? DEFAULT_DOWNLOAD_SLICE_BYTES;
+    const depth = options.depth ?? DEFAULT_DOWNLOAD_DEPTH;
+    const { signal } = options;
+    const inFlight: Promise<DownloadSlice>[] = [];
+    let received = 0;
+    let done = false;
+    const aborted = new Promise<never>((_resolve, reject) => {
+      if (!signal) return;
+      const onAbort = () => reject(signal.reason ?? new Error("Download cancelled."));
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    });
+    aborted.catch(() => undefined);
+    try {
+      while (!done) {
+        // The daemon answers reads in order; reads past the end come back empty and done.
+        while (inFlight.length < depth)
+          inFlight.push(this.readDownloadSlice(downloadId, sliceBytes));
+        const slice = await Promise.race([inFlight.shift()!, aborted]);
+        done = slice.done;
+        for (const chunk of slice.chunks) {
+          received += chunk.byteLength;
+          yield chunk;
+        }
+        if (signal?.aborted) throw signal.reason ?? new Error("Download cancelled.");
+      }
+      if (size !== null && received !== size) {
+        throw new Error(`Download incomplete: expected ${size} bytes, received ${received}.`);
+      }
+    } finally {
+      for (const pending of inFlight) pending.catch(() => undefined);
+      void this.sendNamespacedCorrelatedSessionRequest<"fs.download.close.response">({
+        message: { type: "fs.download.close.request", downloadId },
+      }).catch(() => undefined);
+    }
+  }
+
+  private async readDownloadSlice(downloadId: string, maxBytes: number): Promise<DownloadSlice> {
+    const requestId = this.createRequestId();
+    const chunks: Uint8Array[] = [];
+    this.pendingDownloadReads.set(requestId, chunks);
+    try {
+      // No timeout: a slice takes as long as the link needs; a dead connection still rejects.
+      const payload =
+        await this.sendNamespacedCorrelatedSessionRequest<"fs.download.read.response">({
+          requestId,
+          message: { type: "fs.download.read.request", downloadId, maxBytes },
+          timeout: 0,
+        });
+      if (payload.error) throw new Error(payload.error);
+      const received = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+      if (received !== payload.bytes) {
+        throw new Error(
+          `Download incomplete: expected ${payload.bytes} bytes, received ${received}.`,
+        );
+      }
+      return { chunks, done: payload.done };
+    } finally {
+      this.pendingDownloadReads.delete(requestId);
     }
   }
 
@@ -6449,6 +7525,155 @@ export class DaemonClientCore {
         path,
       },
       responseType: "file_download_token_response",
+    });
+  }
+
+  async listTasks(projectId: string, requestId?: string): Promise<TaskListPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId,
+      message: {
+        type: "tasks.list.request",
+        projectId,
+      },
+    });
+  }
+
+  async listAllTasks(requestId?: string): Promise<TaskListAllPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId,
+      message: {
+        type: "tasks.list_all.request",
+      },
+    });
+  }
+
+  async createTask(options: CreateTaskOptions): Promise<TaskCreatePayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "tasks.create.request",
+        projectId: options.projectId,
+        title: options.title,
+        description: options.description,
+        ...(options.attachments ? { attachments: options.attachments } : {}),
+      },
+    });
+  }
+
+  async updateTask(options: UpdateTaskOptions): Promise<TaskUpdatePayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "tasks.update.request",
+        projectId: options.projectId,
+        taskId: options.taskId,
+        ...(options.title !== undefined ? { title: options.title } : {}),
+        ...(options.description !== undefined ? { description: options.description } : {}),
+        ...(options.status !== undefined ? { status: options.status } : {}),
+      },
+    });
+  }
+
+  async deleteTask(options: DeleteTaskOptions): Promise<TaskDeletePayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "tasks.delete.request",
+        projectId: options.projectId,
+        taskId: options.taskId,
+      },
+    });
+  }
+
+  async requestTaskAttachmentDownloadToken(
+    options: TaskAttachmentDownloadTokenOptions,
+  ): Promise<TaskAttachmentDownloadTokenPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "tasks.attachment.download_token.request",
+        projectId: options.projectId,
+        taskId: options.taskId,
+        attachmentId: options.attachmentId,
+      },
+    });
+  }
+
+  async getUiState(options: {
+    namespace: "composer" | "review";
+    key: string;
+    requestId?: string;
+  }): Promise<UiStateGetPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "ui_state.get.request",
+        namespace: options.namespace,
+        key: options.key,
+      },
+    });
+  }
+
+  async upsertUiState(options: {
+    namespace: "composer" | "review";
+    key: string;
+    record: {
+      text?: string;
+      attachments?: Array<Record<string, unknown>>;
+      lifecycle?: "active" | "abandoned" | "sent";
+      comments?: Array<{
+        id: string;
+        filePath: string;
+        side: "old" | "new";
+        lineNumber: number;
+        body: string;
+        createdAt: string;
+        updatedAt: string;
+      }>;
+      updatedAt: string;
+    };
+    requestId?: string;
+  }): Promise<UiStateUpsertPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "ui_state.upsert.request",
+        namespace: options.namespace,
+        key: options.key,
+        record: options.record,
+      },
+    });
+  }
+
+  async clearUiState(options: {
+    namespace: "composer" | "review";
+    key: string;
+    updatedAt: string;
+    requestId?: string;
+  }): Promise<UiStateClearPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "ui_state.clear.request",
+        namespace: options.namespace,
+        key: options.key,
+        updatedAt: options.updatedAt,
+      },
+    });
+  }
+
+  async listUiState(options: {
+    namespace: "composer" | "review";
+    keyPrefix?: string;
+    requestId?: string;
+  }): Promise<UiStateListPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "ui_state.list.request",
+        namespace: options.namespace,
+        ...(options.keyPrefix !== undefined ? { keyPrefix: options.keyPrefix } : {}),
+      },
     });
   }
 
@@ -6800,6 +8025,98 @@ export class DaemonClientCore {
     if (payload.error) throw new Error(payload.error);
   }
 
+  async listMetadataCustomEndpointModels(
+    input: { baseUrl?: string; apiKey?: string } = {},
+    requestId?: string,
+  ): Promise<{
+    models: Array<{ id: string; name?: string }>;
+    error: null | { code: string; message: string };
+  }> {
+    const payload = await this.sendCorrelatedSessionRequest({
+      requestId,
+      message: {
+        type: "metadataGeneration.customEndpoint.listModels.request",
+        ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl } : {}),
+        ...(input.apiKey !== undefined ? { apiKey: input.apiKey } : {}),
+      },
+      responseType: "metadataGeneration.customEndpoint.listModels.response",
+    });
+    return {
+      models: payload.models,
+      error: payload.error,
+    };
+  }
+
+  async polishDictationText(
+    text: string,
+    options?: { requestId?: string; timeout?: number },
+  ): Promise<VoiceDictationPolishPayload> {
+    this.requireVoiceDictationPolishSupport();
+    return this.sendNamespacedCorrelatedSessionRequest<"voice.dictation.polish.response">({
+      requestId: options?.requestId,
+      message: { type: "voice.dictation.polish.request", text },
+      timeout: options?.timeout ?? 30_000,
+    });
+  }
+
+  async lookupModelsDevModel(
+    modelId: string,
+    requestId?: string,
+  ): Promise<{
+    found: boolean;
+    modelId: string;
+    matchedId?: string;
+    name?: string;
+    contextWindowMaxTokens?: number;
+    maxOutputTokens?: number;
+    providerId?: string;
+    inputModalities?: string[];
+    outputModalities?: string[];
+    capabilities?: string[];
+    candidates?: Array<{
+      providerId: string;
+      matchedId: string;
+      name?: string;
+      contextWindowMaxTokens: number;
+      maxOutputTokens?: number;
+      inputModalities?: string[];
+      outputModalities?: string[];
+      capabilities?: string[];
+    }>;
+    error?: string | null;
+  }> {
+    const payload = await this.sendCorrelatedSessionRequest({
+      requestId,
+      message: {
+        type: "models.dev.lookup_model.request",
+        modelId,
+      },
+      responseType: "models.dev.lookup_model.response",
+    });
+    return {
+      found: payload.found,
+      modelId: payload.modelId,
+      ...(payload.matchedId !== undefined ? { matchedId: payload.matchedId } : {}),
+      ...(payload.name !== undefined ? { name: payload.name } : {}),
+      ...(payload.contextWindowMaxTokens !== undefined
+        ? { contextWindowMaxTokens: payload.contextWindowMaxTokens }
+        : {}),
+      ...(payload.maxOutputTokens !== undefined
+        ? { maxOutputTokens: payload.maxOutputTokens }
+        : {}),
+      ...(payload.providerId !== undefined ? { providerId: payload.providerId } : {}),
+      ...(payload.inputModalities !== undefined
+        ? { inputModalities: payload.inputModalities }
+        : {}),
+      ...(payload.outputModalities !== undefined
+        ? { outputModalities: payload.outputModalities }
+        : {}),
+      ...(payload.capabilities !== undefined ? { capabilities: payload.capabilities } : {}),
+      ...(payload.candidates !== undefined ? { candidates: payload.candidates } : {}),
+      ...(payload.error !== undefined ? { error: payload.error } : {}),
+    };
+  }
+
   sendBrowserAutomationExecuteResponse(response: BrowserAutomationExecuteResponse): void {
     this.sendSessionMessageStrict(response);
   }
@@ -6924,11 +8241,15 @@ export class DaemonClientCore {
     );
   }
 
-  async listProviderUsage(options?: { requestId?: string }): Promise<ProviderUsageListPayload> {
+  async listProviderUsage(options?: {
+    requestId?: string;
+    forceRefresh?: boolean;
+  }): Promise<ProviderUsageListPayload> {
     return this.sendNamespacedCorrelatedSessionRequest({
       requestId: options?.requestId,
       message: {
         type: "provider.usage.list.request",
+        ...(options?.forceRefresh ? { forceRefresh: true } : {}),
       },
     });
   }
@@ -7034,6 +8355,105 @@ export class DaemonClientCore {
     }
   }
 
+  async resetProviderUsageQuota(options: {
+    providerId: string;
+    requestId?: string;
+  }): Promise<ProviderUsageResetQuotaPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "provider.usage.reset_quota.request",
+        providerId: options.providerId,
+      },
+      timeout: 60_000,
+    });
+  }
+
+  async getPromptCacheHistory(options: {
+    agentId: string;
+    requestId?: string;
+  }): Promise<AgentPromptCacheHistoryPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "agent.prompt_cache.history.request",
+        agentId: options.agentId,
+      },
+      timeout: 30_000,
+    });
+  }
+
+  /** Clears the red miss count of each agent; insights keep the full totals. */
+  async clearPromptCacheMisses(options: {
+    agentIds: string[];
+    requestId?: string;
+  }): Promise<AgentPromptCacheClearMissesPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "agent.prompt_cache.clear_misses.request",
+        agentIds: options.agentIds,
+      },
+      timeout: 60_000,
+    });
+  }
+
+  async getGatewayQuota(options: {
+    provider: string;
+    model: string;
+    requestId?: string;
+  }): Promise<GatewayQuotaPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "cliproxyapi.quota.get.request",
+        provider: options.provider,
+        model: options.model,
+      },
+      timeout: 30_000,
+    });
+  }
+
+  async listCliproxyapiQuota(options?: { requestId?: string }): Promise<GatewayQuotaPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options?.requestId,
+      message: {
+        type: "cliproxyapi.quota.get.request",
+      },
+      timeout: 30_000,
+    });
+  }
+
+  async getGatewayStats(options: {
+    provider: string;
+    model: string;
+    requestId?: string;
+  }): Promise<GatewayStatsPayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "cliproxyapi.stats.get.request",
+        provider: options.provider,
+        model: options.model,
+      },
+      timeout: 30_000,
+    });
+  }
+
+  async getGatewaySessionRoute(options: {
+    agentId: string;
+    requestId?: string;
+  }): Promise<GatewaySessionRoutePayload> {
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId: options.requestId,
+      message: {
+        type: "cliproxyapi.session_route.get.request",
+        agentId: options.agentId,
+      },
+      timeout: 30_000,
+    });
+  }
+
   async listCommands(options: ListCommandsOptions): Promise<ListCommandsPayload>;
   async listCommands(agentId: string, requestId?: string): Promise<ListCommandsPayload>;
   async listCommands(
@@ -7053,6 +8473,7 @@ export class DaemonClientCore {
         ...(options.draftConfig ? { draftConfig: options.draftConfig } : {}),
       },
       responseType: "list_commands_response",
+      timeout: LIST_COMMANDS_TIMEOUT_MS,
     });
   }
 
@@ -7864,6 +9285,7 @@ export class DaemonClientCore {
         ...(typeof options.maxRuns === "number" ? { maxRuns: options.maxRuns } : {}),
         ...(options.expiresAt ? { expiresAt: options.expiresAt } : {}),
         ...(typeof options.runOnCreate === "boolean" ? { runOnCreate: options.runOnCreate } : {}),
+        ...(options.skipWhileActive ? { skipWhileActive: true } : {}),
       },
       responseType: "schedule/create/response",
     });
@@ -7957,6 +9379,9 @@ export class DaemonClientCore {
         ...(options.newAgentConfig !== undefined ? { newAgentConfig: options.newAgentConfig } : {}),
         ...(options.maxRuns !== undefined ? { maxRuns: options.maxRuns } : {}),
         ...(options.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {}),
+        ...(options.skipWhileActive !== undefined
+          ? { skipWhileActive: options.skipWhileActive }
+          : {}),
       },
       responseType: "schedule/update/response",
     });
@@ -8018,6 +9443,13 @@ export class DaemonClientCore {
     // COMPAT(daemonConfigReload): added in v0.4.0, remove gate after 2027-02-14.
     if (this.lastServerInfoMessage?.features?.daemonConfigReload !== true) {
       throw new Error("Update the host to reload daemon configuration.");
+    }
+  }
+
+  private requireVoiceDictationPolishSupport(): void {
+    // COMPAT(voiceDictationPolish): added in v0.10.0, remove gate after 2027-04-03 once daemon floor advertises it.
+    if (this.lastServerInfoMessage?.features?.voiceDictationPolish !== true) {
+      throw new Error("Update the host to polish dictated text.");
     }
   }
 
@@ -8277,6 +9709,47 @@ export class DaemonClientCore {
     }
   }
 
+  /** Server browser screencast frames: JPEG (0x50) and video chunks (0x52). */
+  private tryHandleServerBrowserFrame(rawBytes: Uint8Array): boolean {
+    const serverBrowserFrame = decodeServerBrowserFrame(rawBytes);
+    if (serverBrowserFrame?.opcode === ServerBrowserOpcode.Frame) {
+      this.consecutiveLivenessFailures = 0;
+      const { streamId, seq } = serverBrowserFrame;
+      this.serverBrowserFrameListeners.get(streamId)?.({
+        width: serverBrowserFrame.width,
+        height: serverBrowserFrame.height,
+        jpeg: serverBrowserFrame.jpeg,
+        ack: () => {
+          void this.sendBinaryFrame(encodeServerBrowserFrameAck({ streamId, seq })).catch(() => {});
+        },
+      });
+      this.runtimeMetrics?.recordBinaryFrame("other", rawBytes.byteLength, 0);
+      return true;
+    }
+
+    if (serverBrowserFrame?.opcode === ServerBrowserOpcode.VideoChunk) {
+      this.consecutiveLivenessFailures = 0;
+      const { streamId, seq } = serverBrowserFrame;
+      this.serverBrowserVideoListeners.get(streamId)?.({
+        width: serverBrowserFrame.width,
+        height: serverBrowserFrame.height,
+        key: serverBrowserFrame.key,
+        data: serverBrowserFrame.data,
+        ack: () => {
+          void this.sendBinaryFrame(encodeServerBrowserFrameAck({ streamId, seq })).catch(() => {});
+        },
+        requestKeyframe: () => {
+          void this.sendBinaryFrame(encodeServerBrowserVideoKeyframeRequest({ streamId })).catch(
+            () => {},
+          );
+        },
+      });
+      this.runtimeMetrics?.recordBinaryFrame("other", rawBytes.byteLength, 0);
+      return true;
+    }
+    return false;
+  }
+
   private tryHandleBinaryFrame(rawBytes: Uint8Array): boolean {
     const hostFrame = decodeHostRouteFrame(rawBytes);
     if (rawBytes[0] === HOST_ROUTE_OPCODE && !hostFrame) {
@@ -8306,6 +9779,16 @@ export class DaemonClientCore {
       });
       this.consecutiveLivenessFailures = 0;
       this.handleFileTransferFrame(fileFrame);
+      this.runtimeMetrics?.recordBinaryFrame("other", rawBytes.byteLength, 0);
+      return true;
+    }
+
+    if (this.tryHandleServerBrowserFrame(rawBytes)) return true;
+
+    const tunnelFrame = decodeTcpTunnelFrame(rawBytes);
+    if (tunnelFrame) {
+      this.consecutiveLivenessFailures = 0;
+      this.handleTcpTunnelFrame(tunnelFrame);
       this.runtimeMetrics?.recordBinaryFrame("other", rawBytes.byteLength, 0);
       return true;
     }
@@ -8340,6 +9823,11 @@ export class DaemonClientCore {
   }
 
   private handleFileTransferFrame(frame: FileTransferFrame): void {
+    const downloadRead = this.pendingDownloadReads.get(frame.requestId);
+    if (downloadRead) {
+      if (frame.opcode === FileTransferOpcode.FileChunk) downloadRead.push(frame.payload);
+      return;
+    }
     if (frame.opcode === FileTransferOpcode.FileBegin) {
       const pending = this.pendingBinaryFileReads.get(frame.requestId);
       if (!pending) {
@@ -8425,6 +9913,193 @@ export class DaemonClientCore {
         requestId: frame.requestId,
       },
     });
+  }
+
+  private handleTcpTunnelFrame(frame: TcpTunnelFrame): void {
+    const state = this.tcpTunnelStreams.get(frame.streamId);
+    if (!state || state.status === "closed") {
+      return;
+    }
+
+    if (frame.opcode === TcpTunnelOpcode.OpenResult) {
+      if (state.status !== "opening") {
+        return;
+      }
+      clearTimeout(state.timeoutHandle);
+      if (!frame.ok) {
+        state.status = "closed";
+        this.tcpTunnelStreams.delete(frame.streamId);
+        state.reject(new Error(frame.message || "TCP tunnel open failed."));
+        return;
+      }
+      state.status = "open";
+      state.resolve(this.createTcpTunnelStreamHandle(state));
+      return;
+    }
+
+    if (frame.opcode === TcpTunnelOpcode.Data) {
+      if (state.status !== "open") {
+        return;
+      }
+      for (const handler of state.dataHandlers) {
+        try {
+          handler(frame.payload);
+        } catch {
+          // no-op
+        }
+      }
+      return;
+    }
+
+    if (frame.opcode === TcpTunnelOpcode.Close) {
+      this.finishTcpTunnelStream(frame.streamId, frame.reason || "TCP tunnel closed.");
+    }
+  }
+
+  private createTcpTunnelStreamHandle(state: TcpTunnelClientStreamState): TcpTunnelStream {
+    const streamId = state.streamId;
+    return {
+      streamId,
+      write: (data) => {
+        const current = this.tcpTunnelStreams.get(streamId);
+        if (!current || current.status !== "open") {
+          return;
+        }
+        this.sendBinaryFrame(
+          encodeTcpTunnelFrame({
+            opcode: TcpTunnelOpcode.Data,
+            streamId,
+            payload: data,
+          }),
+        );
+      },
+      close: (reason) => {
+        this.closeTcpTunnelStream(streamId, reason ?? "TCP tunnel closed by client.", {
+          notifyDaemon: true,
+          notifyHandlers: false,
+        });
+      },
+      onData: (handler) => {
+        const current = this.tcpTunnelStreams.get(streamId);
+        if (!current || current.status === "closed") {
+          return () => {};
+        }
+        current.dataHandlers.add(handler);
+        return () => {
+          current.dataHandlers.delete(handler);
+        };
+      },
+      onClose: (handler) => {
+        const current = this.tcpTunnelStreams.get(streamId);
+        if (!current || current.status === "closed") {
+          return () => {};
+        }
+        current.closeHandlers.add(handler);
+        return () => {
+          current.closeHandlers.delete(handler);
+        };
+      },
+    };
+  }
+
+  private closeTcpTunnelStream(
+    streamId: number,
+    reason: string,
+    options: { notifyDaemon: boolean; notifyHandlers: boolean },
+  ): void {
+    const state = this.tcpTunnelStreams.get(streamId);
+    if (!state || state.status === "closed") {
+      return;
+    }
+    const wasOpening = state.status === "opening";
+    state.status = "closed";
+    this.tcpTunnelStreams.delete(streamId);
+    clearTimeout(state.timeoutHandle);
+
+    if (options.notifyDaemon && this.isConnected) {
+      try {
+        this.sendBinaryFrame(
+          encodeTcpTunnelFrame({
+            opcode: TcpTunnelOpcode.Close,
+            streamId,
+            reason,
+          }),
+        );
+      } catch {
+        // The local stream is already closing; reconnect logic will handle transport state.
+      }
+    }
+
+    if (wasOpening) {
+      state.reject(new Error(reason));
+    }
+    if (options.notifyHandlers) {
+      for (const handler of state.closeHandlers) {
+        try {
+          handler(reason);
+        } catch {
+          // no-op
+        }
+      }
+    }
+  }
+
+  private finishTcpTunnelStream(streamId: number, reason: string): void {
+    const state = this.tcpTunnelStreams.get(streamId);
+    if (!state || state.status === "closed") {
+      return;
+    }
+    const wasOpening = state.status === "opening";
+    state.status = "closed";
+    this.tcpTunnelStreams.delete(streamId);
+    clearTimeout(state.timeoutHandle);
+    if (wasOpening) {
+      state.reject(new Error(reason));
+      return;
+    }
+    for (const handler of state.closeHandlers) {
+      try {
+        handler(reason);
+      } catch {
+        // no-op
+      }
+    }
+  }
+
+  private closeAllTcpTunnelStreams(error: Error): void {
+    for (const streamId of Array.from(this.tcpTunnelStreams.keys())) {
+      const state = this.tcpTunnelStreams.get(streamId);
+      if (!state) {
+        continue;
+      }
+      state.status = "closed";
+      this.tcpTunnelStreams.delete(streamId);
+      clearTimeout(state.timeoutHandle);
+      state.reject(error);
+      for (const handler of state.closeHandlers) {
+        try {
+          handler(error.message);
+        } catch {
+          // no-op
+        }
+      }
+    }
+  }
+
+  private allocateTcpTunnelStreamId(): number {
+    for (let attempts = 0; attempts < 0xffff; attempts += 1) {
+      const streamId = this.nextTcpTunnelStreamId;
+      this.nextTcpTunnelStreamId =
+        this.nextTcpTunnelStreamId >= 0xffffffff ? 1 : this.nextTcpTunnelStreamId + 1;
+      if (!this.tcpTunnelStreams.has(streamId)) {
+        return streamId;
+      }
+    }
+    throw new Error("No TCP tunnel stream ids are available.");
+  }
+
+  private encodeTcpTunnelTargetHost(host: TcpTunnelHost | undefined): TcpTunnelTargetHost {
+    return host === "ipv6" ? TcpTunnelTargetHost.Ipv6Loopback : TcpTunnelTargetHost.Ipv4Loopback;
   }
 
   private updateConnectionState(
@@ -8514,6 +10189,7 @@ export class DaemonClientCore {
     this.rejectPendingSendQueue(connectionError);
     this.rejectPingProbe(connectionError);
     this.rejectPongWaiters(connectionError);
+    this.closeAllTcpTunnelStreams(connectionError);
     this.terminalStreams.clearSlots();
     this.lastServerInfoMessage = null;
 

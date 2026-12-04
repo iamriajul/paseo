@@ -42,7 +42,12 @@ describe("useClientActivity on native", () => {
   it("keeps a client reading one agent present while the user touches or types", () => {
     const { client, heartbeats } = createConnectedClient();
     renderHook(() =>
-      useClientActivity({ client, focusedAgentId: "agent-1", focusedTerminalId: null }),
+      useClientActivity({
+        serverId: "server-1",
+        client,
+        focusedAgentId: "agent-1",
+        focusedTerminalId: null,
+      }),
     );
 
     vi.advanceTimersByTime(READING_WITHOUT_NAVIGATING_MS);
@@ -58,7 +63,12 @@ describe("useClientActivity on native", () => {
   it("stops reporting activity for a session after it unmounts", () => {
     const { client, heartbeats } = createConnectedClient();
     const { unmount } = renderHook(() =>
-      useClientActivity({ client, focusedAgentId: "agent-1", focusedTerminalId: null }),
+      useClientActivity({
+        serverId: "server-1",
+        client,
+        focusedAgentId: "agent-1",
+        focusedTerminalId: null,
+      }),
     );
     unmount();
     const sentBeforeActivity = heartbeats.length;

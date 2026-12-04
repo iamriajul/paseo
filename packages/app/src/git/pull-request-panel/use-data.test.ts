@@ -329,7 +329,7 @@ describe("fetchPrPaneTimelinePage", () => {
       repoName: "paseo",
     });
 
-    expect(result.prNumber).toBe(2);
+    expect(result?.prNumber).toBe(2);
     expect(
       registry.has(unsupportedTimelineKey({ serverId: "host", cwd: "/repo-a", prNumber: 1 })),
     ).toBe(true);

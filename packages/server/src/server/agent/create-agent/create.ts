@@ -401,22 +401,22 @@ async function resolveMcpProviderCreateConfig(params: {
   parentAgent: ManagedAgent | null;
 }): Promise<{ modeId?: string; providerOptions?: ProviderOptions }> {
   const passthroughConfig = params.input.config;
-  const requestedFeatureValues = params.input.features ?? passthroughConfig?.featureValues;
+  const requestedProviderOptions = mergeMcpProviderOptions(params.input);
   const resolved = await params.dependencies.providerSnapshotManager.resolveCreateConfig({
     cwd: params.resolvedCwd,
     provider: params.provider,
     requestedMode: params.input.mode ?? passthroughConfig?.modeId,
-    providerOptions: mergeMcpProviderOptions(params.input),
+    providerOptions: requestedProviderOptions,
     parent: params.parentAgent,
     unattended: params.input.unattended ?? false,
   });
   return {
     ...resolved,
-    featureValues: applyOrchestratorSubagentDefaults({
+    providerOptions: applyOrchestratorSubagentDefaults({
       provider: params.provider,
       parentAgent: params.parentAgent,
-      requestedFeatureValues,
-      resolvedFeatureValues: resolved.featureValues,
+      requestedProviderOptions,
+      resolvedProviderOptions: resolved.providerOptions,
       cacheWarmByDefault: params.dependencies.isCacheWarmEnabledForSubagents?.() ?? true,
     }),
   };
@@ -429,21 +429,21 @@ async function resolveMcpProviderCreateConfig(params: {
 function applyOrchestratorSubagentDefaults(input: {
   provider: string;
   parentAgent: ManagedAgent | null;
-  requestedFeatureValues: Record<string, unknown> | undefined;
-  resolvedFeatureValues: Record<string, unknown> | undefined;
+  requestedProviderOptions: ProviderOptions | undefined;
+  resolvedProviderOptions: ProviderOptions | undefined;
   cacheWarmByDefault: boolean;
-}): Record<string, unknown> | undefined {
-  const requested = input.requestedFeatureValues ?? {};
+}): ProviderOptions | undefined {
+  const requested = input.requestedProviderOptions ?? {};
   const hasExplicitTtl = Object.prototype.hasOwnProperty.call(requested, "prompt_cache_ttl");
   if (hasExplicitTtl) {
-    return input.requestedFeatureValues;
+    return input.resolvedProviderOptions ?? input.requestedProviderOptions;
   }
   if (input.provider !== "claude" || input.parentAgent === null) {
-    return input.resolvedFeatureValues;
+    return input.resolvedProviderOptions;
   }
   const hasExplicitWarm = Object.prototype.hasOwnProperty.call(requested, "cache_warm");
   return {
-    ...input.resolvedFeatureValues,
+    ...input.resolvedProviderOptions,
     prompt_cache_ttl: "5m",
     ...(input.cacheWarmByDefault || hasExplicitWarm ? {} : { cache_warm: false }),
   };

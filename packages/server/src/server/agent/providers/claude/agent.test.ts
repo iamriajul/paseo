@@ -37,6 +37,7 @@ import type { AgentAttachment } from "@getpaseo/protocol/messages";
 import { buildAgentPrompt, renderPromptAttachmentAsText } from "../../prompt-attachments.js";
 import { applyProviderOptionsPatch } from "../../option-controls.js";
 import { mergeProviderOptions } from "../../provider-options.js";
+import type { ClaudeQueryFactory } from "./query.js";
 
 interface TestClaudeSession {
   translateMessageToEvents(message: SDKMessage): Promise<AgentStreamEvent[]>;
@@ -1467,6 +1468,30 @@ describe("ClaudeAgentSession features", () => {
     await fs.rm(settingsDir, { recursive: true, force: true });
   });
 
+  test("a native fork names its root session on every request so the gateway keeps its account", async () => {
+    const { queryFactory } = createQueryMock();
+    const session = await new ClaudeAgentClient({
+      logger,
+      queryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    }).createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-opus-5-5",
+      providerOptions: { sessionAffinityId: "root-session" },
+    });
+
+    await session.startTurn("hello");
+
+    const options = queryFactory.mock.calls[0]?.[0].options;
+    expect(options?.settings?.env?.ANTHROPIC_CUSTOM_HEADERS).toBe(
+      "X-Claude-Code-Session-Id: root-session",
+    );
+    // Paseo routing state, not a Claude Code launch option.
+    expect(options).not.toHaveProperty("sessionAffinityId");
+    await session.close();
+  });
+
   test("keeps inline extraArgs settings JSON for internal agents", async () => {
     const { queryFactory } = createQueryMock();
     const client = new ClaudeAgentClient({
@@ -1507,8 +1532,10 @@ describe("ClaudeAgentSession features", () => {
       controls: [
         expect.objectContaining({ key: "fast_mode", type: "toggle" }),
         expect.objectContaining({ key: "ultracode", type: "toggle" }),
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+        expect.objectContaining({ key: "cache_warm", type: "toggle" }),
       ],
-      options: {},
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
     });
 
     await expect(
@@ -1521,8 +1548,10 @@ describe("ClaudeAgentSession features", () => {
       controls: [
         expect.objectContaining({ key: "fast_mode", type: "toggle" }),
         expect.objectContaining({ key: "ultracode", type: "toggle" }),
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+        expect.objectContaining({ key: "cache_warm", type: "toggle" }),
       ],
-      options: {},
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
     });
 
     await expect(
@@ -1535,8 +1564,10 @@ describe("ClaudeAgentSession features", () => {
       controls: [
         expect.objectContaining({ key: "fast_mode", type: "toggle" }),
         expect.objectContaining({ key: "ultracode", type: "toggle" }),
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+        expect.objectContaining({ key: "cache_warm", type: "toggle" }),
       ],
-      options: {},
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
     });
 
     await expect(
@@ -1549,8 +1580,10 @@ describe("ClaudeAgentSession features", () => {
       controls: [
         expect.objectContaining({ key: "fast_mode", type: "toggle" }),
         expect.objectContaining({ key: "ultracode", type: "toggle" }),
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+        expect.objectContaining({ key: "cache_warm", type: "toggle" }),
       ],
-      options: {},
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
     });
 
     await expect(
@@ -1560,8 +1593,12 @@ describe("ClaudeAgentSession features", () => {
         model: "openrouter/anthropic/claude-opus-4-8",
       }),
     ).resolves.toEqual({
-      controls: [expect.objectContaining({ key: "ultracode", type: "toggle" })],
-      options: {},
+      controls: [
+        expect.objectContaining({ key: "ultracode", type: "toggle" }),
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+        expect.objectContaining({ key: "cache_warm", type: "toggle" }),
+      ],
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
     });
 
     await expect(
@@ -1571,8 +1608,12 @@ describe("ClaudeAgentSession features", () => {
         model: "claude-sonnet-5",
       }),
     ).resolves.toEqual({
-      controls: [expect.objectContaining({ key: "ultracode", type: "toggle" })],
-      options: {},
+      controls: [
+        expect.objectContaining({ key: "ultracode", type: "toggle" }),
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+        expect.objectContaining({ key: "cache_warm", type: "toggle" }),
+      ],
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
     });
 
     await expect(
@@ -1581,7 +1622,379 @@ describe("ClaudeAgentSession features", () => {
         cwd: process.cwd(),
         model: "claude-sonnet-4-6",
       }),
-    ).resolves.toEqual({ controls: [], options: {} });
+    ).resolves.toEqual({
+      controls: [
+        // Fork policy: full Effort parity with the Claude Code TUI on every catalog model.
+        expect.objectContaining({ key: "ultracode", type: "toggle" }),
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+        expect.objectContaining({ key: "cache_warm", type: "toggle" }),
+      ],
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
+    });
+  });
+
+  test("warms the cache through a throwaway fork that reaches no tools, MCP servers or hooks", async () => {
+    const forkMessages: SDKMessage[] = [
+      {
+        type: "stream_event",
+        parent_tool_use_id: null,
+        event: {
+          type: "message_start",
+          message: {
+            usage: {
+              input_tokens: 2,
+              cache_read_input_tokens: 53_854,
+              cache_creation_input_tokens: 126,
+              cache_creation: { ephemeral_5m_input_tokens: 126, ephemeral_1h_input_tokens: 0 },
+            },
+          },
+        },
+      } as unknown as SDKMessage,
+      {
+        type: "result",
+        subtype: "success",
+        // A fork restores the session's running total, so total_cost_usd is not the fork's cost.
+        total_cost_usd: 12.5,
+        usage: {
+          input_tokens: 2,
+          cache_read_input_tokens: 53_854,
+          cache_creation_input_tokens: 126,
+          cache_creation: { ephemeral_5m_input_tokens: 126, ephemeral_1h_input_tokens: 0 },
+          output_tokens: 4,
+        },
+        modelUsage: { "claude-haiku-5-5": {} },
+      } as unknown as SDKMessage,
+    ];
+    const close = vi.fn();
+    const queryFactory = vi.fn(() => {
+      const iterator = forkMessages[Symbol.iterator]();
+      return {
+        close,
+        [Symbol.asyncIterator]: () => ({ next: async () => iterator.next() }),
+      };
+    });
+    const session = await new ClaudeAgentClient({
+      logger,
+      queryFactory: queryFactory as unknown as ClaudeQueryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    }).createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-haiku-5-5",
+      thinkingOptionId: "high",
+      providerOptions: { prompt_cache_ttl: "5m" },
+      mcpServers: { paseo: { type: "http", url: "http://127.0.0.1:1/mcp" } },
+    });
+    (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+
+    try {
+      await expect(session.warmPromptCache?.()).resolves.toEqual({
+        readTokens: 53_854,
+        writeTokens: 126,
+        uncachedTokens: 2,
+        writeTtl: "5m",
+        // Haiku 5.5 under 100k: 2 + 53,854 × 0.1 + 126 × 1.25 input units at $0.10/M, 4 output at $0.50/M.
+        costUsd: expect.closeTo(0.00055649, 9),
+      });
+      const { prompt, options } = queryFactory.mock.calls[0]![0] as {
+        prompt: unknown;
+        options: Record<string, unknown>;
+      };
+      expect(typeof prompt).toBe("string");
+      expect(options).toMatchObject({
+        resume: "session-1",
+        forkSession: true,
+        persistSession: false,
+        maxTurns: 1,
+        mcpServers: {},
+        strictMcpConfig: true,
+        hooks: {},
+        effort: "low",
+        thinking: { type: "disabled" },
+        model: "claude-haiku-5-5",
+        settings: expect.objectContaining({ disableAllHooks: true }),
+      });
+      // A gateway routes the fork by this header, so it must name the session it forks.
+      expect(
+        (options.settings as { env?: Record<string, string> }).env?.ANTHROPIC_CUSTOM_HEADERS,
+      ).toBe("X-Claude-Code-Session-Id: session-1");
+      // A resumed process would append every CLAUDE.md changed since the session's copy, which
+      // the agent's own requests never carry (agent.cache-warm-fork.local.e2e.test.ts).
+      expect(
+        (options.settings as { env?: Record<string, string> }).env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS,
+      ).toBe("1");
+      expect(close).toHaveBeenCalled();
+    } finally {
+      await session.close();
+    }
+  });
+
+  test("a fork on a model whose cache an effort change breaks keeps the agent's effort and thinking", async () => {
+    const forkMessages: SDKMessage[] = [{ type: "result", subtype: "success" } as SDKMessage];
+    const queryFactory = vi.fn(() => {
+      const iterator = forkMessages[Symbol.iterator]();
+      return {
+        close: vi.fn(),
+        [Symbol.asyncIterator]: () => ({ next: async () => iterator.next() }),
+      };
+    });
+    const session = await new ClaudeAgentClient({
+      logger,
+      queryFactory: queryFactory as unknown as ClaudeQueryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    }).createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-opus-4-8",
+      thinkingOptionId: "high",
+      providerOptions: { prompt_cache_ttl: "5m" },
+    });
+    (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+    try {
+      await session.warmPromptCache?.();
+      const { options } = queryFactory.mock.calls[0]![0] as { options: Record<string, unknown> };
+      expect(options.effort).toBe("high");
+      expect(options.thinking).toEqual({ type: "adaptive", display: "summarized" });
+    } finally {
+      await session.close();
+    }
+  });
+
+  test("runs a v1 warm-up ping at the lowest effort, then restores the configured effort", async () => {
+    const { queryFactory, queryMock } = createQueryMock();
+    const session = await new ClaudeAgentClient({
+      logger,
+      queryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    }).createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-opus-5-5",
+      thinkingOptionId: "high",
+    });
+
+    try {
+      const { turnId } = await session.startTurn("Reply with ok only.", {
+        isWarmPing: true,
+        lowestWarmUpEffort: true,
+      });
+      expect(queryMock.applyFlagSettings).toHaveBeenCalledWith({ effortLevel: "low" });
+      // A real message steered in now would run at the warm-up's effort, so it is refused.
+      await expect(
+        session.steerActiveTurn?.("Carry on with the task.", { expectedTurnId: turnId }),
+      ).resolves.toEqual({ status: "unavailable" });
+
+      await session.interrupt();
+      await vi.waitFor(() => {
+        expect(queryMock.applyFlagSettings).toHaveBeenLastCalledWith({ effortLevel: "high" });
+      });
+
+      queryMock.applyFlagSettings.mockClear();
+      await session.startTurn("Carry on with the task.");
+      expect(queryMock.applyFlagSettings).not.toHaveBeenCalled();
+    } finally {
+      await session.close();
+    }
+  });
+
+  test("keeps the agent's effort for a ping on an older model and for the idle-cap compaction", async () => {
+    for (const { model, options } of [
+      { model: "claude-opus-5", options: { isWarmPing: true, lowestWarmUpEffort: true } },
+      { model: "claude-opus-5-5", options: { isWarmPing: true } },
+    ]) {
+      const { queryFactory, queryMock } = createQueryMock();
+      const session = await new ClaudeAgentClient({
+        logger,
+        queryFactory,
+        resolveBinary: async () => "/test/claude/bin",
+      }).createSession({ provider: "claude", cwd: process.cwd(), model, thinkingOptionId: "high" });
+      try {
+        await session.startTurn("Reply with ok only.", options);
+        expect(queryMock.applyFlagSettings).not.toHaveBeenCalledWith(
+          expect.objectContaining({ effortLevel: expect.anything() }),
+        );
+      } finally {
+        await session.close();
+      }
+    }
+  });
+
+  test("reads the warm-up request past the result a resumed session emits for orphaned background tasks", async () => {
+    // Order captured from Claude Code 2.1.316 resuming a session whose Monitors were still running:
+    // it reports them, ends that report with an empty result, and only then sends the prompt.
+    const forkMessages: SDKMessage[] = [
+      {
+        type: "system",
+        subtype: "task_notification",
+        task_id: "b4591i6oc",
+        status: "stopped",
+        summary:
+          "Orphaned by a previous Claude Code process exit and reported in an aggregate summary.",
+      } as unknown as SDKMessage,
+      {
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        num_turns: 0,
+        duration_api_ms: 0,
+        usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        origin: { kind: "task-notification" },
+      } as unknown as SDKMessage,
+      { type: "system", subtype: "init", session_id: "fork-1" } as unknown as SDKMessage,
+      {
+        type: "stream_event",
+        parent_tool_use_id: null,
+        event: {
+          type: "message_start",
+          message: {
+            usage: {
+              input_tokens: 2,
+              cache_read_input_tokens: 692_535,
+              cache_creation_input_tokens: 341,
+              cache_creation: { ephemeral_5m_input_tokens: 341, ephemeral_1h_input_tokens: 0 },
+            },
+          },
+        },
+      } as unknown as SDKMessage,
+      { type: "result", subtype: "success", num_turns: 1 } as unknown as SDKMessage,
+    ];
+    const queryFactory = vi.fn(() => {
+      const iterator = forkMessages[Symbol.iterator]();
+      return {
+        close: vi.fn(),
+        [Symbol.asyncIterator]: () => ({ next: async () => iterator.next() }),
+      };
+    });
+    const session = await new ClaudeAgentClient({
+      logger,
+      queryFactory: queryFactory as unknown as ClaudeQueryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    }).createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-haiku-5-5",
+      providerOptions: { prompt_cache_ttl: "5m" },
+    });
+    (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+
+    try {
+      await expect(session.warmPromptCache?.()).resolves.toEqual({
+        readTokens: 692_535,
+        writeTokens: 341,
+        uncachedTokens: 2,
+        writeTtl: "5m",
+      });
+    } finally {
+      await session.close();
+    }
+  });
+
+  test("routes the warm-up fork as its session and keeps other custom headers", async () => {
+    const previous = process.env.ANTHROPIC_CUSTOM_HEADERS;
+    // A gateway header the user set, plus a stale session id line in another casing.
+    process.env.ANTHROPIC_CUSTOM_HEADERS = "X-Other: y\nx-claude-code-session-id: stale-id";
+    const queryFactory = vi.fn(() => {
+      const iterator = [
+        {
+          type: "stream_event",
+          parent_tool_use_id: null,
+          event: {
+            type: "message_start",
+            message: { usage: { input_tokens: 2, cache_read_input_tokens: 10 } },
+          },
+        },
+        { type: "result", subtype: "success" },
+      ][Symbol.iterator]();
+      return {
+        close: vi.fn(),
+        [Symbol.asyncIterator]: () => ({ next: async () => iterator.next() }),
+      };
+    });
+    try {
+      const session = await new ClaudeAgentClient({
+        logger,
+        queryFactory: queryFactory as unknown as ClaudeQueryFactory,
+        resolveBinary: async () => "/test/claude/bin",
+      }).createSession({
+        provider: "claude",
+        cwd: process.cwd(),
+        model: "claude-haiku-5-5",
+        providerOptions: { prompt_cache_ttl: "5m" },
+      });
+      (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+      try {
+        await session.warmPromptCache?.();
+        const { options } = queryFactory.mock.calls[0]![0] as {
+          options: { settings: { env?: Record<string, string> } };
+        };
+        expect(options.settings.env?.ANTHROPIC_CUSTOM_HEADERS).toBe(
+          "X-Other: y\nX-Claude-Code-Session-Id: session-1",
+        );
+      } finally {
+        await session.close();
+      }
+    } finally {
+      if (previous === undefined) delete process.env.ANTHROPIC_CUSTOM_HEADERS;
+      else process.env.ANTHROPIC_CUSTOM_HEADERS = previous;
+    }
+  });
+
+  test("routes a native fork's warm-up as its root session", async () => {
+    const queryFactory = vi.fn(() => {
+      const iterator = [
+        {
+          type: "stream_event",
+          parent_tool_use_id: null,
+          event: {
+            type: "message_start",
+            message: { usage: { input_tokens: 2, cache_read_input_tokens: 10 } },
+          },
+        },
+        { type: "result", subtype: "success" },
+      ][Symbol.iterator]();
+      return {
+        close: vi.fn(),
+        [Symbol.asyncIterator]: () => ({ next: async () => iterator.next() }),
+      };
+    });
+    const session = await new ClaudeAgentClient({
+      logger,
+      queryFactory: queryFactory as unknown as ClaudeQueryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    }).createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-haiku-5-5",
+      providerOptions: { prompt_cache_ttl: "5m", sessionAffinityId: "root-session" },
+    });
+    (session as unknown as { claudeSessionId: string }).claudeSessionId = "fork-session";
+    try {
+      await session.warmPromptCache?.();
+      const { options } = queryFactory.mock.calls[0]![0] as {
+        options: { resume: string; settings: { env?: Record<string, string> } };
+      };
+      expect(options.resume).toBe("fork-session");
+      expect(options.settings.env?.ANTHROPIC_CUSTOM_HEADERS).toBe(
+        "X-Claude-Code-Session-Id: root-session",
+      );
+    } finally {
+      await session.close();
+    }
+  });
+
+  test("has nothing to warm before the session has a Claude session id", async () => {
+    const queryFactory = vi.fn();
+    const session = await new ClaudeAgentClient({
+      logger,
+      queryFactory: queryFactory as unknown as ClaudeQueryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    }).createSession({ provider: "claude", cwd: process.cwd(), model: "claude-haiku-5-5" });
+    try {
+      await expect(session.warmPromptCache?.()).resolves.toBeNull();
+      expect(queryFactory).not.toHaveBeenCalled();
+    } finally {
+      await session.close();
+    }
   });
 
   test("opens with Fast off on a model that has none, so unrelated options still apply", async () => {
@@ -1796,7 +2209,7 @@ describe("ClaudeAgentSession features", () => {
     expect(queryFactory.mock.calls[0]?.[0].options.settings).toMatchObject({
       disableAllHooks: true,
     });
-    expect(queryFactory.mock.calls[1]?.[0].options.settings).toBeUndefined();
+    expect(queryFactory.mock.calls[1]?.[0].options.settings).not.toHaveProperty("disableAllHooks");
 
     await internalSession.close();
     await userSession.close();
@@ -2082,7 +2495,9 @@ describe("ClaudeAgentSession features", () => {
       model: "grok-4.6",
     });
 
-    await expect(session.setModel?.("muse-spark-1.3")).resolves.toBeUndefined();
+    await expect(session.setModel?.("muse-spark-1.3")).resolves.toEqual({
+      model: "muse-spark-1.3",
+    });
 
     expect(queryFactory).toHaveBeenCalledTimes(2);
     expect(launches.at(-1)?.options.model).toBe("muse-spark-1.3");
@@ -2450,7 +2865,9 @@ describe("ClaudeAgentSession features", () => {
         .session;
       await session?.ensureQuery();
 
-      expect(restarted.getAgent(agentId)?.config.providerOptions).toEqual({ fast_mode: true });
+      expect(restarted.getAgent(agentId)?.config.providerOptions).toMatchObject({
+        fast_mode: true,
+      });
       expect(after.queryFactory.mock.calls[0]?.[0].options.settings).toMatchObject({
         fastMode: true,
       });
@@ -4275,6 +4692,285 @@ describe("ClaudeAgentSession context window usage", () => {
     }
   });
 
+  test("relaunches the query with the new TTL after the Cache window changes", async () => {
+    // An ambient value wins over the option, and agents launched by Paseo carry one.
+    vi.stubEnv("CLAUDE_CODE_PROMPT_CACHE_TTL", undefined);
+    const turn = [createInitMessage(), createSuccessResult()];
+    const turnsFactory = createQueryFactoryForTurns([turn, turn]);
+    const launchedTtls: Array<string | undefined> = [];
+    const queryFactory = vi.fn(
+      (input: { prompt: AsyncIterable<unknown>; options: { env?: Record<string, string> } }) => {
+        launchedTtls.push(input.options.env?.CLAUDE_CODE_PROMPT_CACHE_TTL);
+        return turnsFactory(input);
+      },
+    );
+    const client = new ClaudeAgentClient({
+      logger,
+      queryFactory: queryFactory as never,
+      resolveBinary: async () => "/test/claude/bin",
+    });
+    const session = await client.createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      providerOptions: { prompt_cache_ttl: "5m" },
+    });
+
+    try {
+      await collectStreamEvents(session, "first");
+      await session.applyOptions?.({ prompt_cache_ttl: "1h" });
+      await collectStreamEvents(session, "second");
+      expect(launchedTtls).toEqual(["5m", "1h"]);
+    } finally {
+      await session.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  describe("foreground Bash cap", () => {
+    interface CapLaunch {
+      hooks?: Record<
+        string,
+        Array<{ matcher?: string; hooks: Array<(...args: unknown[]) => Promise<unknown>> }>
+      >;
+      settings?: { env?: Record<string, string> };
+    }
+
+    function writeAt(ttl: "5m" | "1h"): Record<string, unknown> {
+      return createMessageStartEvent({
+        input_tokens: 100,
+        cache_creation_input_tokens: 20,
+        cache_read_input_tokens: 30,
+        cache_creation: {
+          ephemeral_5m_input_tokens: ttl === "5m" ? 20 : 0,
+          ephemeral_1h_input_tokens: ttl === "1h" ? 20 : 0,
+        },
+      });
+    }
+
+    /** Each Claude process launch plays its own list of turns. */
+    async function launchSession(
+      providerOptions: Record<string, unknown>,
+      turnsByLaunch: Array<Array<Array<Record<string, unknown>>>>,
+    ) {
+      vi.stubEnv("CLAUDE_CODE_PROMPT_CACHE_TTL", undefined);
+      const launches: CapLaunch[] = [];
+      const queryFactory = vi.fn(
+        (input: { prompt: AsyncIterable<unknown>; options: CapLaunch }) => {
+          const turns = turnsByLaunch[launches.length] ?? [];
+          launches.push(input.options);
+          return createQueryFactoryForTurns(turns)(input);
+        },
+      );
+      const client = new ClaudeAgentClient({
+        logger,
+        queryFactory: queryFactory as never,
+        resolveBinary: async () => "/test/claude/bin",
+      });
+      const session = await client.createSession({
+        provider: "claude",
+        cwd: process.cwd(),
+        providerOptions,
+      });
+      return { session, launches };
+    }
+
+    /** What the hooks Paseo handed the SDK decide for one Bash call. */
+    async function decideBash(
+      launch: CapLaunch | undefined,
+      toolInput: unknown,
+      toolName = "Bash",
+    ): Promise<{ permissionDecision?: string; permissionDecisionReason?: string } | null> {
+      for (const matcher of launch?.hooks?.PreToolUse ?? []) {
+        // Claude Code matchers are regular expressions such as "Bash|PowerShell".
+        if (
+          matcher.matcher !== undefined &&
+          !new RegExp(`^(?:${matcher.matcher})$`).test(toolName)
+        ) {
+          continue;
+        }
+        for (const hook of matcher.hooks) {
+          const output = (await hook(
+            {
+              hook_event_name: "PreToolUse",
+              session_id: "session-1",
+              tool_name: toolName,
+              tool_input:
+                toolInput && typeof toolInput === "object"
+                  ? { command: "sleep 600", ...toolInput }
+                  : toolInput,
+              tool_use_id: "tool-1",
+            },
+            "tool-1",
+            { signal: new AbortController().signal },
+          )) as { hookSpecificOutput?: { permissionDecision?: string } };
+          if (output.hookSpecificOutput?.permissionDecision) return output.hookSpecificOutput;
+        }
+      }
+      return null;
+    }
+
+    async function expectCap(launch: CapLaunch | undefined, capMs: number) {
+      await expect(decideBash(launch, { timeout: capMs })).resolves.toBeNull();
+      const denied = await decideBash(launch, { timeout: capMs + 1 });
+      expect(denied?.permissionDecision).toBe("deny");
+      expect(denied?.permissionDecisionReason).toContain(`limited to ${capMs} ms`);
+      expect(denied?.permissionDecisionReason).toContain("run_in_background");
+    }
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    test("caps a 5m session at 250 s and leaves background calls alone", async () => {
+      const { session, launches } = await launchSession({ prompt_cache_ttl: "5m" }, [
+        [[createInitMessage(), createSuccessResult()]],
+      ]);
+      try {
+        await collectStreamEvents(session);
+        await expectCap(launches[0], 250_000);
+        await expect(
+          decideBash(launches[0], { timeout: 7_200_000, run_in_background: true }),
+        ).resolves.toBeNull();
+      } finally {
+        await session.close();
+      }
+    });
+
+    test("caps PowerShell like Bash and names the tool in the refusal", async () => {
+      const { session, launches } = await launchSession({ prompt_cache_ttl: "5m" }, [
+        [[createInitMessage(), createSuccessResult()]],
+      ]);
+      try {
+        await collectStreamEvents(session);
+        const denied = await decideBash(launches[0], { timeout: 250_001 }, "PowerShell");
+        expect(denied?.permissionDecision).toBe("deny");
+        expect(denied?.permissionDecisionReason).toContain(
+          "Foreground PowerShell calls are limited to 250000 ms",
+        );
+        await expect(
+          decideBash(launches[0], { timeout: 7_200_000, run_in_background: true }, "PowerShell"),
+        ).resolves.toBeNull();
+        await expect(decideBash(launches[0], { timeout: 7_200_000 }, "Read")).resolves.toBeNull();
+      } finally {
+        await session.close();
+      }
+    });
+
+    test("denies shell input it cannot read, and allows a call with no timeout", async () => {
+      const { session, launches } = await launchSession({ prompt_cache_ttl: "5m" }, [
+        [[createInitMessage(), createSuccessResult()]],
+      ]);
+      try {
+        await collectStreamEvents(session);
+        await expect(decideBash(launches[0], "sleep 600")).resolves.toMatchObject({
+          permissionDecision: "deny",
+        });
+        for (const timeout of ["600000", Number.NaN, Number.POSITIVE_INFINITY, null]) {
+          await expect(decideBash(launches[0], { timeout })).resolves.toMatchObject({
+            permissionDecision: "deny",
+            permissionDecisionReason: expect.stringContaining("must be a number of milliseconds"),
+          });
+        }
+        await expect(decideBash(launches[0], {})).resolves.toBeNull();
+      } finally {
+        await session.close();
+      }
+    });
+
+    test("caps a 1h session at 58 minutes", async () => {
+      const { session, launches } = await launchSession({ prompt_cache_ttl: "1h" }, [
+        [[createInitMessage(), createSuccessResult()]],
+      ]);
+      try {
+        await collectStreamEvents(session);
+        await expectCap(launches[0], 3_480_000);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test("assumes 5m while Automatic has written nothing, and follows a 1h write", async () => {
+      const { session, launches } = await launchSession({}, [
+        [
+          [createInitMessage(), createSuccessResult()],
+          [createInitMessage(), writeAt("1h"), createSuccessResult()],
+        ],
+      ]);
+      try {
+        await collectStreamEvents(session, "first");
+        await expectCap(launches[0], 250_000);
+        await collectStreamEvents(session, "second");
+        await expectCap(launches[0], 3_480_000);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test("keeps the 5m cap after a switch to 1h until the relaunched process writes at 1h", async () => {
+      const { session, launches } = await launchSession({ prompt_cache_ttl: "5m" }, [
+        [[createInitMessage(), writeAt("5m"), createSuccessResult()]],
+        [
+          [createInitMessage(), createSuccessResult()],
+          [createInitMessage(), writeAt("1h"), createSuccessResult()],
+        ],
+      ]);
+      try {
+        await collectStreamEvents(session, "first");
+        await session.applyOptions?.({ prompt_cache_ttl: "1h" });
+        await expectCap(launches[0], 250_000);
+        await collectStreamEvents(session, "second");
+        expect(launches).toHaveLength(2);
+        // The cached entries still carry 5m until the new process writes.
+        await expectCap(launches[1], 250_000);
+        await collectStreamEvents(session, "third");
+        await expectCap(launches[1], 3_480_000);
+      } finally {
+        await session.close();
+      }
+    });
+
+    test("pins the default Bash timeout above user settings", async () => {
+      const { session, launches } = await launchSession({ prompt_cache_ttl: "5m" }, [
+        [[createInitMessage(), createSuccessResult()]],
+      ]);
+      try {
+        await collectStreamEvents(session);
+        expect(launches[0]?.settings?.env).toEqual({ BASH_DEFAULT_TIMEOUT_MS: "120000" });
+      } finally {
+        await session.close();
+      }
+    });
+  });
+
+  test("reads the TTL a cache write was billed at", async () => {
+    const session = await createSessionForTurns([
+      [
+        createInitMessage(),
+        createMessageStartEvent({
+          input_tokens: 100,
+          cache_creation_input_tokens: 20,
+          cache_read_input_tokens: 30,
+          cache_creation: { ephemeral_5m_input_tokens: 5, ephemeral_1h_input_tokens: 15 },
+        }),
+        createSuccessResult(),
+      ],
+    ]);
+
+    try {
+      const events = await collectStreamEvents(session);
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "usage_updated",
+          usage: expect.objectContaining({
+            requestCache: { readTokens: 30, writeTokens: 20, uncachedTokens: 100, writeTtl: "5m" },
+          }),
+        }),
+      );
+    } finally {
+      await session.close();
+    }
+  });
+
   test("message_start stream events emit usage_updated with per-request usage", async () => {
     const session = await createSessionForTurns([
       [createInitMessage(), createMessageStartEvent(), createSuccessResult()],
@@ -4290,6 +4986,7 @@ describe("ClaudeAgentSession context window usage", () => {
           usage: {
             contextWindowMaxTokens: 200_000,
             contextWindowUsedTokens: 150,
+            requestCache: { readTokens: 30, writeTokens: 20, uncachedTokens: 100 },
           },
         }),
       );
@@ -4314,6 +5011,7 @@ describe("ClaudeAgentSession context window usage", () => {
           usage: {
             contextWindowMaxTokens: 200_000,
             contextWindowUsedTokens: 150,
+            requestCache: { readTokens: 30, writeTokens: 20, uncachedTokens: 100 },
           },
         }),
       );
@@ -4344,6 +5042,7 @@ describe("ClaudeAgentSession context window usage", () => {
           usage: {
             contextWindowMaxTokens: 1_000_000,
             contextWindowUsedTokens: 150,
+            requestCache: { readTokens: 30, writeTokens: 20, uncachedTokens: 100 },
           },
         }),
       );
@@ -4521,6 +5220,7 @@ describe("ClaudeAgentSession context window usage", () => {
           usage: {
             contextWindowMaxTokens: 200_000,
             contextWindowUsedTokens: 55,
+            requestCache: { readTokens: 10, writeTokens: 5, uncachedTokens: 40 },
           },
         }),
       );
@@ -5382,7 +6082,7 @@ describe("Claude import descriptor scheduling", () => {
   });
 });
 
-describe("prompt_cache_ttl feature", () => {
+describe("prompt_cache_ttl option", () => {
   const logger = createTestLogger();
 
   function createIsolatedQueryMock() {
@@ -5401,30 +6101,44 @@ describe("prompt_cache_ttl feature", () => {
     return { queryFactory, queryMock };
   }
 
-  test("lists the select only when the feature value is stamped", async () => {
-    const client = new ClaudeAgentClient({ logger, resolveBinary: async () => "/test/claude/bin" });
+  test("lists prompt_cache_ttl with the stamped value or the new-agent default", async () => {
+    const client = new ClaudeAgentClient({
+      logger,
+      resolveBinary: async () => "/test/claude/bin",
+      resolveVersion: async () => "2.1.219",
+    });
 
     await expect(
-      client.listFeatures({
+      client.listControls({
         provider: "claude",
         cwd: process.cwd(),
         model: "claude-opus-4-8",
-        featureValues: { prompt_cache_ttl: "5m" },
+        providerOptions: { prompt_cache_ttl: "5m" },
       }),
-    ).resolves.toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: "prompt_cache_ttl", value: "5m" })]),
-    );
+    ).resolves.toMatchObject({
+      controls: expect.arrayContaining([
+        expect.objectContaining({ key: "prompt_cache_ttl", type: "select" }),
+      ]),
+      options: expect.objectContaining({ prompt_cache_ttl: "5m" }),
+    });
 
     await expect(
-      client.listFeatures({
+      client.listControls({
         provider: "claude",
         cwd: process.cwd(),
         model: "claude-opus-4-8",
       }),
-    ).resolves.toEqual([expect.objectContaining({ id: "fast_mode" })]);
+    ).resolves.toEqual({
+      controls: [
+        expect.objectContaining({ key: "fast_mode" }),
+        expect.objectContaining({ key: "prompt_cache_ttl" }),
+        expect.objectContaining({ key: "cache_warm" }),
+      ],
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
+    });
   });
 
-  test("setFeature accepts only prompt_cache_ttl select values", async () => {
+  test("applyOptions accepts only valid prompt_cache_ttl select values", async () => {
     const { queryFactory, queryMock } = createIsolatedQueryMock();
     const client = new ClaudeAgentClient({
       logger,
@@ -5435,19 +6149,111 @@ describe("prompt_cache_ttl feature", () => {
       provider: "claude",
       cwd: process.cwd(),
       model: "claude-opus-4-8",
-      featureValues: { prompt_cache_ttl: "5m" },
+      providerOptions: { prompt_cache_ttl: "5m" },
     });
 
     try {
-      await session.setFeature?.("prompt_cache_ttl", "1h");
-      expect(session.features.find((f) => f.id === "prompt_cache_ttl")?.value).toBe("1h");
-      await expect(session.setFeature?.("prompt_cache_ttl", "30m")).rejects.toThrow(
-        "Invalid prompt_cache_ttl value",
+      await session.applyOptions?.({ prompt_cache_ttl: "1h" });
+      expect(session.controls?.some((c) => c.key === "prompt_cache_ttl")).toBe(true);
+      await expect(session.applyOptions?.({ prompt_cache_ttl: "30m" })).rejects.toThrow(
+        /prompt_cache_ttl/i,
       );
-      await expect(session.setFeature?.("unknown_feature", true)).rejects.toThrow(
-        "Unknown Claude feature",
+      await expect(session.applyOptions?.({ unknown_feature: true })).rejects.toThrow(
+        /unknown_feature|unrecognized/i,
       );
       expect(queryMock.applyFlagSettings).not.toHaveBeenCalled();
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe("cache_warm option", () => {
+  const logger = createTestLogger();
+
+  function createIsolatedQueryMock() {
+    const queryMock = {
+      close: vi.fn(),
+      return: vi.fn(async () => ({ value: undefined, done: true })),
+      applyFlagSettings: vi.fn(async () => undefined),
+      setModel: vi.fn(async () => undefined),
+      [Symbol.asyncIterator](): AsyncIterator<SDKMessage, void> {
+        return {
+          next: async () => ({ value: undefined, done: true }),
+        };
+      },
+    };
+    const queryFactory = vi.fn(() => queryMock);
+    return { queryFactory, queryMock };
+  }
+
+  function listControls(providerOptions: Record<string, unknown>, model = "claude-sonnet-5") {
+    const client = new ClaudeAgentClient({
+      logger,
+      resolveBinary: async () => "/test/claude/bin",
+      resolveVersion: async () => "2.1.219",
+    });
+    return client.listControls({ provider: "claude", cwd: process.cwd(), model, providerOptions });
+  }
+
+  test("hides cache_warm while the Cache window is Automatic", async () => {
+    await expect(listControls({ prompt_cache_ttl: "default", cache_warm: true })).resolves.toEqual({
+      controls: [expect.objectContaining({ key: "prompt_cache_ttl" })],
+      options: { prompt_cache_ttl: "default", cache_warm: true },
+    });
+  });
+
+  test("lists cache_warm once a Cache window is chosen: on for 5m, off for 1h", async () => {
+    await expect(listControls({ prompt_cache_ttl: "5m" })).resolves.toEqual({
+      controls: [
+        expect.objectContaining({ key: "prompt_cache_ttl" }),
+        expect.objectContaining({ key: "cache_warm" }),
+      ],
+      options: { prompt_cache_ttl: "5m", cache_warm: true },
+    });
+    await expect(listControls({ prompt_cache_ttl: "1h" })).resolves.toEqual({
+      controls: [
+        expect.objectContaining({ key: "prompt_cache_ttl" }),
+        expect.objectContaining({ key: "cache_warm" }),
+      ],
+      options: { prompt_cache_ttl: "1h", cache_warm: false },
+    });
+    await expect(listControls({ prompt_cache_ttl: "5m", cache_warm: false })).resolves.toEqual({
+      controls: [
+        expect.objectContaining({ key: "prompt_cache_ttl" }),
+        expect.objectContaining({ key: "cache_warm" }),
+      ],
+      options: { prompt_cache_ttl: "5m", cache_warm: false },
+    });
+  });
+
+  test("omits cache_warm and prompt_cache_ttl on non-Claude gateway models", async () => {
+    await expect(
+      listControls({ prompt_cache_ttl: "5m", cache_warm: true }, "gemini-3.8-flash-high"),
+    ).resolves.toEqual({
+      controls: [],
+      options: { prompt_cache_ttl: "5m", cache_warm: true },
+    });
+  });
+
+  test("applyOptions toggles cache_warm", async () => {
+    const { queryFactory } = createIsolatedQueryMock();
+    const client = new ClaudeAgentClient({
+      logger,
+      queryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    });
+    const session = await client.createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-sonnet-5",
+      providerOptions: { prompt_cache_ttl: "1h", cache_warm: false },
+    });
+
+    try {
+      expect(session.controls?.some((c) => c.key === "cache_warm")).toBe(true);
+      await session.applyOptions?.({ cache_warm: true });
+      await session.applyOptions?.({ cache_warm: false });
     } finally {
       await session.close();
     }

@@ -9,7 +9,11 @@ import { CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID } from "./providers/claude/feature-d
 /** The fields a loaded agent and its stored record share. */
 export interface PromptCacheExpiryView {
   provider: string;
-  config?: { model?: string | null; featureValues?: Record<string, unknown> | null } | null;
+  config?: {
+    model?: string | null;
+    providerOptions?: Record<string, unknown> | null;
+    featureValues?: Record<string, unknown> | null;
+  } | null;
   runtimeInfo?: { model?: string | null } | null;
   promptCache?: { lastRequest: { at: string }; observedTtl?: PromptCacheTtl } | null;
   lastResponseAt?: Date | string | null;
@@ -19,7 +23,9 @@ export function resolveAgentPromptCacheExpiresAtMs(agent: PromptCacheExpiryView)
   return resolvePromptCacheExpiresAtMs({
     provider: agent.provider,
     modelId: agent.config?.model ?? agent.runtimeInfo?.model,
-    promptCacheTtl: agent.config?.featureValues?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID],
+    promptCacheTtl:
+      agent.config?.providerOptions?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID] ??
+      agent.config?.featureValues?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID],
     observedTtl: agent.promptCache?.observedTtl,
     anchorMs: resolvePromptCacheAnchorMs(agent),
   });

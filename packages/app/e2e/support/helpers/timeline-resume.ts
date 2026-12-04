@@ -112,7 +112,7 @@ function recordUpdatingToastTiming(): void {
   const timing: UpdatingToastTiming = { askedAt: null, shownAt: null };
   window.__updatingToastTiming = timing;
   const send = WebSocket.prototype.send;
-  WebSocket.prototype.send = function sendRecordingQuestion(data) {
+  WebSocket.prototype.send = function sendRecordingQuestion(data: Parameters<typeof send>[0]) {
     if (
       typeof data === "string" &&
       data.includes("agent.timeline.set_subscription.request") &&

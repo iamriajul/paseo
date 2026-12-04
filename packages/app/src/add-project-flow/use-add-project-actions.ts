@@ -42,8 +42,9 @@ export function useAddProjectActions(input: {
   hostId: string | null;
   setState: Dispatch<SetStateAction<AddProjectFlowState>>;
   onClose: () => void;
+  pickFolder?: { serverId: string; onPick: (path: string) => void };
 }): AddProjectActions {
-  const { hostId, setState, onClose } = input;
+  const { hostId, setState, onClose, pickFolder } = input;
   const client = useHostRuntimeClient(hostId ?? "");
   const openProject = useOpenProject(hostId);
   const cloneGithubProject = useCloneGithubProject(hostId);
@@ -98,6 +99,11 @@ export function useAddProjectActions(input: {
   const openFolder = useCallback(
     (path: string) => {
       if (!hostId) return;
+      if (pickFolder) {
+        onClose();
+        pickFolder.onPick(path);
+        return;
+      }
       void run(
         hostId,
         async () => {
@@ -111,7 +117,7 @@ export function useAddProjectActions(input: {
         "Unable to add project",
       );
     },
-    [hostId, openProject, run],
+    [hostId, onClose, openProject, pickFolder, run],
   );
 
   // The desktop folder dialog is modal to the window, so nothing else can start while it is open.

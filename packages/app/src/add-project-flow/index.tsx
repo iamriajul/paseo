@@ -119,6 +119,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
     openAddProjectFlow({
       hosts: availableHosts,
       ...(request.preferredHostId ? { preferredHostId: request.preferredHostId } : {}),
+      ...(request.pickFolder ? { folderPickerHostId: request.pickFolder.serverId } : {}),
     }),
   );
   useEffect(() => {
@@ -136,7 +137,12 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
     remembered: rememberedLocation,
     projectPaths: recommendedPaths,
   });
-  const actions = useAddProjectActions({ hostId: state.hostId, setState, onClose });
+  const actions = useAddProjectActions({
+    hostId: state.hostId,
+    setState,
+    onClose,
+    pickFolder: request.pickFolder,
+  });
 
   // An offline host keeps its drafts, but nothing submits until it is back or the user picks
   // another host. Gated here, once, so the footer, Enter and the native Go key all agree.

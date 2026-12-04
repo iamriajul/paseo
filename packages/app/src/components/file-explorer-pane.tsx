@@ -318,6 +318,54 @@ function EntryNameInputRow({
   );
 }
 
+function resolveTreeRowContextMenuActions(input: {
+  isDirectory: boolean;
+  isExpanded: boolean;
+  props: Pick<
+    TreeRowItemProps,
+    | "onOpenInEditor"
+    | "onRevealEntry"
+    | "onDownloadFolder"
+    | "onAddToChat"
+    | "onOpenFileToSide"
+    | "onRevealInFiles"
+    | "onNewEntry"
+    | "onRenameEntry"
+    | "onDuplicateEntry"
+    | "onDeleteEntry"
+  >;
+  handlers: {
+    handleOpenInEditor: () => void;
+    handleReveal: () => void;
+    handleDownload: () => void;
+    handleAddToChat: () => void;
+    handleOpenToSide: () => void;
+    handleRevealInFiles: () => void;
+    handleNewFile: () => void;
+    handleNewFolder: () => void;
+    handleCollapseDirectory: () => void;
+    handleRename: () => void;
+    handleDuplicate: () => void;
+    handleDelete: () => void;
+  };
+}) {
+  const { isDirectory, isExpanded, props, handlers } = input;
+  return {
+    onOpenInEditor: isDirectory && props.onOpenInEditor ? handlers.handleOpenInEditor : undefined,
+    onReveal: props.onRevealEntry ? handlers.handleReveal : undefined,
+    onDownload: !isDirectory || props.onDownloadFolder ? handlers.handleDownload : undefined,
+    onAddToChat: props.onAddToChat ? handlers.handleAddToChat : undefined,
+    onOpenToSide: !isDirectory && props.onOpenFileToSide ? handlers.handleOpenToSide : undefined,
+    onRevealInFiles: props.onRevealInFiles ? handlers.handleRevealInFiles : undefined,
+    onNewFile: props.onNewEntry ? handlers.handleNewFile : undefined,
+    onNewFolder: props.onNewEntry ? handlers.handleNewFolder : undefined,
+    onCollapseFolder: isDirectory && isExpanded ? handlers.handleCollapseDirectory : undefined,
+    onRename: props.onRenameEntry ? handlers.handleRename : undefined,
+    onDuplicate: props.onDuplicateEntry ? handlers.handleDuplicate : undefined,
+    onDelete: props.onDeleteEntry ? handlers.handleDelete : undefined,
+  };
+}
+
 function TreeRowItem({
   serverId,
   workspaceId,
@@ -438,6 +486,37 @@ function TreeRowItem({
     onDeleteEntry?.(entry);
   }, [onDeleteEntry, entry]);
 
+  const menuActions = resolveTreeRowContextMenuActions({
+    isDirectory,
+    isExpanded,
+    props: {
+      onOpenInEditor,
+      onRevealEntry,
+      onDownloadFolder,
+      onAddToChat,
+      onOpenFileToSide,
+      onRevealInFiles,
+      onNewEntry,
+      onRenameEntry,
+      onDuplicateEntry,
+      onDeleteEntry,
+    },
+    handlers: {
+      handleOpenInEditor,
+      handleReveal,
+      handleDownload,
+      handleAddToChat,
+      handleOpenToSide,
+      handleRevealInFiles,
+      handleNewFile,
+      handleNewFolder,
+      handleCollapseDirectory,
+      handleRename,
+      handleDuplicate,
+      handleDelete,
+    },
+  });
+
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -476,22 +555,11 @@ function TreeRowItem({
       </ContextMenuTrigger>
       <FileActionsContextMenuContent
         fileKind={entry.kind}
-        onOpenInEditor={isDirectory && onOpenInEditor ? handleOpenInEditor : undefined}
         editorTargetName={editorTargetName}
         onCopyPath={handleCopy}
         onCopyRelativePath={handleCopyRelativePath}
-        onReveal={onRevealEntry ? handleReveal : undefined}
         revealTargetName={revealTargetName}
-        onDownload={!isDirectory || onDownloadFolder ? handleDownload : undefined}
-        onAddToChat={onAddToChat ? handleAddToChat : undefined}
-        onOpenToSide={!isDirectory && onOpenFileToSide ? handleOpenToSide : undefined}
-        onRevealInFiles={onRevealInFiles ? handleRevealInFiles : undefined}
-        onNewFile={onNewEntry ? handleNewFile : undefined}
-        onNewFolder={onNewEntry ? handleNewFolder : undefined}
-        onCollapseFolder={isDirectory && isExpanded ? handleCollapseDirectory : undefined}
-        onRename={onRenameEntry ? handleRename : undefined}
-        onDuplicate={onDuplicateEntry ? handleDuplicate : undefined}
-        onDelete={onDeleteEntry ? handleDelete : undefined}
+        {...menuActions}
         testIDPrefix={testID}
       />
     </ContextMenu>
@@ -510,6 +578,36 @@ interface FileExplorerPaneProps {
    * too; this just keeps the controls from being offered.
    */
   readOnly?: boolean;
+}
+
+function useFileExplorerCapabilities(serverId: string, readOnly: boolean) {
+  // COMPAT(fsEntryOps): added in v0.3.0, remove gate after 2027-02-08.
+  const fsEntryOpsEnabled =
+    useSessionStore(
+      (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryOps === true,
+    ) && !readOnly;
+  // COMPAT(fsEntryDuplicate): added in v0.3.0, remove gate after 2027-02-09.
+  const fsEntryDuplicateEnabled =
+    useSessionStore(
+      (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryDuplicate === true,
+    ) && !readOnly;
+  // COMPAT(fsEntryUpload): added in v0.11.901, remove gate after 2027-02-12.
+  const fsEntryUploadEnabled =
+    useSessionStore(
+      (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryUpload === true,
+    ) && !readOnly;
+  return { fsEntryOpsEnabled, fsEntryDuplicateEnabled, fsEntryUploadEnabled };
+}
+
+function useFileExplorerConnection(serverId: string) {
+  const client = useHostRuntimeClient(serverId);
+  const connectionStatus = useHostRuntimeConnectionStatus(serverId);
+  return {
+    client,
+    canFetch: Boolean(client && connectionStatus === "online"),
+    isHostConnecting: connectionStatus === "connecting" || connectionStatus === "idle",
+    isHostUnavailable: connectionStatus === "offline" || connectionStatus === "error",
+  };
 }
 
 export function FileExplorerPane({
@@ -571,21 +669,8 @@ export function FileExplorerPane({
     workspaceDirectory: normalizedWorkspaceRoot,
     projectId,
   });
-  // COMPAT(fsEntryOps): added in v0.3.0, remove gate after 2027-02-08.
-  const fsEntryOpsEnabled =
-    useSessionStore(
-      (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryOps === true,
-    ) && !readOnly;
-  // COMPAT(fsEntryDuplicate): added in v0.3.0, remove gate after 2027-02-09.
-  const fsEntryDuplicateEnabled =
-    useSessionStore(
-      (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryDuplicate === true,
-    ) && !readOnly;
-  // COMPAT(fsEntryUpload): added in v0.11.901, remove gate after 2027-02-12.
-  const fsEntryUploadEnabled =
-    useSessionStore(
-      (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryUpload === true,
-    ) && !readOnly;
+  const { fsEntryOpsEnabled, fsEntryDuplicateEnabled, fsEntryUploadEnabled } =
+    useFileExplorerCapabilities(serverId, readOnly);
   const [pendingEdit, setPendingEdit] = useState<ExplorerPendingEdit | null>(null);
   const filterQuery = useFileFilterQuery(workspaceStateKey);
   const refreshFilterResults = useRefreshFileFilterResults(serverId);
@@ -646,11 +731,8 @@ export function FileExplorerPane({
   const treeListRef = useRef<FlatList<ExplorerListRow>>(null);
   const scrollbar = useOverlayFlatListScrollbar(treeListRef, { enabled: !isCompact });
 
-  const client = useHostRuntimeClient(serverId);
-  const connectionStatus = useHostRuntimeConnectionStatus(serverId);
-  const canFetch = Boolean(client && connectionStatus === "online");
-  const isHostConnecting = connectionStatus === "connecting" || connectionStatus === "idle";
-  const isHostUnavailable = connectionStatus === "offline" || connectionStatus === "error";
+  const { client, canFetch, isHostConnecting, isHostUnavailable } =
+    useFileExplorerConnection(serverId);
 
   const hasInitializedRef = useRef(false);
   const wasCanFetchRef = useRef(canFetch);
@@ -796,7 +878,7 @@ export function FileExplorerPane({
   const handleDownloadFolderEntry = useMemo(
     () =>
       downloadFolder
-        ? (entry: ExplorerEntry) => downloadFolder({ path: entry.path, name: entry.name })
+        ? (entry: ExplorerEntryRef) => downloadFolder({ path: entry.path, name: entry.name })
         : undefined,
     [downloadFolder],
   );
@@ -1317,9 +1399,10 @@ export function FileExplorerPane({
           recordHistory: false,
           setCurrentPath: false,
         });
-        const conflictDirectories = freshDirectory
-          ? new Map([[freshDirectory.path, freshDirectory]])
-          : directories;
+        const conflictDirectories =
+          freshDirectory && typeof freshDirectory === "object"
+            ? new Map([[freshDirectory.path, freshDirectory]])
+            : directories;
         const trimmedNames = files.map((file) => file.fileName.trim());
         const existingConflicts = findUploadConflicts({
           parentPath,
@@ -1456,10 +1539,10 @@ export function FileExplorerPane({
     (entry: ExplorerEntry) => (
       <GridEntryMenu
         entry={entry}
-        onCopyPath={handleCopyPath}
-        onCopyRelativePath={handleCopyRelativePath}
-        onReveal={fileManagerTarget ? handleRevealEntry : undefined}
-        revealTargetName={fileManagerTarget?.label}
+        onCopyPath={fileActions.copyPath}
+        onCopyRelativePath={fileActions.copyRelativePath}
+        onReveal={fileActions.revealTargetName ? handleRevealEntry : undefined}
+        revealTargetName={fileActions.revealTargetName ?? undefined}
         onDownload={handleDownloadEntry}
         onDownloadFolder={handleDownloadFolderEntry}
         onAddToChat={onAddToChat}
@@ -1469,11 +1552,9 @@ export function FileExplorerPane({
       />
     ),
     [
-      fileManagerTarget,
+      fileActions,
       fsEntryDuplicateEnabled,
       fsEntryOpsEnabled,
-      handleCopyPath,
-      handleCopyRelativePath,
       handleDeleteEntry,
       handleDownloadEntry,
       handleDownloadFolderEntry,

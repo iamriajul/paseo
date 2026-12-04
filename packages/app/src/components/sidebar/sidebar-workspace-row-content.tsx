@@ -56,12 +56,8 @@ const foregroundMutedColorMapping = (theme: Theme) => ({
 });
 
 const ThemedCheck = withUnistyles(Check);
-const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const ThemedCircleAlert = withUnistyles(CircleAlert);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
-const ThemedMonitor = withUnistyles(Monitor);
-const ThemedFolder = withUnistyles(Folder);
-const ThemedFolderGit2 = withUnistyles(FolderGit2);
 const ThemedTerminal = withUnistyles(Terminal);
 
 export function SidebarWorkspaceRowFrame({

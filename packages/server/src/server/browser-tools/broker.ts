@@ -343,7 +343,13 @@ export class BrowserToolsBroker {
 
     if (this.clients.size === 0)
       return { ok: false, payload: this.noBrowserHostFailure(requestId) };
-    const eligible = Array.from(this.clients.values()).filter(({ target }) => target.canOpenTabs);
+    // Fork: collapse lingering reconnect connections for the same appId to the newest one.
+    const latestEligibleByApp = new Map<string, RegisteredBrowserHost>();
+    for (const host of this.clients.values()) {
+      if (!host.target.canOpenTabs) continue;
+      latestEligibleByApp.set(host.client.appId ?? host.client.id, host);
+    }
+    const eligible = Array.from(latestEligibleByApp.values());
     if (eligible.length === 1) return { ok: true, value: eligible[0] };
     if (eligible.length === 0) {
       return {

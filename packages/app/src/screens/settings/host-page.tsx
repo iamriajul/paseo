@@ -53,7 +53,6 @@ import { LocalDaemonSection } from "@/desktop/components/desktop-updates-section
 import { ConnectedDevicesView } from "@/devices";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
-import { useHostFeature } from "@/runtime/host-features";
 import {
   getHostRuntimeStore,
   isHostRuntimeConnected,
@@ -78,6 +77,7 @@ import { ICON_SIZE } from "@/styles/theme";
 import type { Theme } from "@/styles/theme";
 import { useProviderIcon } from "@/components/provider-icons";
 import { HostAgentToolsRow } from "./agent-tools-row";
+import { ServerBrowserSettingsRow } from "@/server-browser/settings-row";
 import { RestartRecoveryRow } from "./restart-recovery-card";
 import { IdleRuntimeCleanupRow } from "./idle-runtime-cleanup-card";
 import { restartDaemonFromSettings, updateDaemonFromSettings } from "./daemon-lifecycle";
@@ -277,6 +277,9 @@ export function HostToolsPage({ serverId }: { serverId: string }) {
           <SettingsSection title={t("settings.host.tools.toolsTitle")}>
             <SettingsCard testID="host-page-inject-mcp-card">
               <HostAgentToolsRow serverId={serverId} />
+            </SettingsCard>
+            <SettingsCard>
+              <ServerBrowserSettingsRow serverId={serverId} />
             </SettingsCard>
           </SettingsSection>
           <SettingsSection title={t("settings.hostSections.agents")}>

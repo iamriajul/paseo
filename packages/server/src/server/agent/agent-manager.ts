@@ -31,6 +31,7 @@ import {
   promptCacheInputTokens,
   CACHE_AUTO_COMPACT_FEATURE_ID,
   CACHE_WARM_MAX_PINGS_FEATURE_ID,
+  ONE_HOUR_CACHE_WARM_MAX_PINGS,
   isCacheWarmMaxPingsValue,
   type PromptCacheCompaction,
   type AgentPromptCacheState,
@@ -2642,6 +2643,51 @@ export class AgentManager {
     );
   }
 
+  private buildResumeRegisterOptions(input: {
+    launchedOptions: ProviderOptions;
+    options?: ResumeAgentOptions;
+    record: StoredAgentRecord | null;
+    workspaceId?: string;
+    launchEnv?: Record<string, string>;
+    purpose: AgentResumePurpose;
+    session: AgentSession;
+    handle: AgentPersistenceHandle;
+  }) {
+    const { launchedOptions, options, record, workspaceId, launchEnv, purpose, session, handle } =
+      input;
+    const persistence =
+      purpose === "interactive" && session.persistenceUpdatedOnResume
+        ? (session.describePersistence() ?? handle)
+        : handle;
+    const recordOverrides = record
+      ? {
+          metadata: record.metadata,
+          attention: extractAttention(record),
+          // Shown until the reopened session reports its own.
+          sessionMetrics: record.sessionMetrics,
+          promptCache: record.promptCache,
+          gatewayAccounts: record.gatewayAccounts,
+          cacheWarmPause: record.cacheWarmPause,
+          consecutiveWarmPings: record.consecutiveWarmPings,
+          totalWarmPings: record.totalWarmPings,
+          warmUpCostUsd: record.warmUpCostUsd,
+          lastUsage: record.lastUsage,
+        }
+      : {};
+    return {
+      launchedOptions,
+      ...options,
+      // The caller read its metadata and attention before this turn in the lane; a setMetadata
+      // or attention clear queued ahead of it has saved a newer record, the one the open hooks saw.
+      ...recordOverrides,
+      workspaceId,
+      launchEnv,
+      persistence,
+      restoring: true,
+      importMissingHistory: true,
+    };
+  }
+
   private async resumeAgentSession(
     handle: AgentPersistenceHandle,
     overrides?: Partial<AgentSessionConfig>,
@@ -2710,35 +2756,21 @@ export class AgentManager {
     );
     if (purpose === "history") this.historySessions.add(session);
     await this.requireExternalMcpSupport(session, providerLaunchConfig, launchContext);
-    const registered = await this.registerSession(session, storedConfig, resolvedAgentId, {
-      launchedOptions,
-      ...options,
-      // The caller read its metadata and attention before this turn in the lane; a setMetadata
-      // or attention clear queued ahead of it has saved a newer record, the one the open hooks saw.
-      ...(record
-        ? {
-            metadata: record.metadata,
-            attention: extractAttention(record),
-            // Shown until the reopened session reports its own.
-            sessionMetrics: record.sessionMetrics,
-          }
-        : {}),
-      workspaceId,
-      launchEnv,
-      persistence:
-        purpose === "interactive" && session.persistenceUpdatedOnResume
-          ? (session.describePersistence() ?? handle)
-          : handle,
-      restoring: true,
-      importMissingHistory: true,
-      promptCache: record?.promptCache,
-      gatewayAccounts: record?.gatewayAccounts,
-      cacheWarmPause: record?.cacheWarmPause,
-      consecutiveWarmPings: record?.consecutiveWarmPings,
-      totalWarmPings: record?.totalWarmPings,
-      warmUpCostUsd: record?.warmUpCostUsd,
-      lastUsage: record?.lastUsage,
-    });
+    const registered = await this.registerSession(
+      session,
+      storedConfig,
+      resolvedAgentId,
+      this.buildResumeRegisterOptions({
+        launchedOptions,
+        options,
+        record,
+        workspaceId,
+        launchEnv,
+        purpose,
+        session,
+        handle,
+      }),
+    );
     return await this.settleStoredRewind(registered);
   }
 
@@ -3464,6 +3496,7 @@ export class AgentManager {
     options?: { rehydrateFromDisk?: boolean; requireVoiceSpeak?: boolean },
   ): Promise<{ agent: ManagedAgent; rewind: RewindSettlement }> {
     this.assertAcceptingAgentRegistrations();
+    const rehydrateFromDisk = options?.rehydrateFromDisk === true;
     let existing = this.requireSessionAgent(agentId);
     assertSideQuestionOverridesAllowed(existing, overrides);
     if (this.hasInFlightRun(agentId)) {
@@ -4136,21 +4169,10 @@ export class AgentManager {
     }
   }
 
+  private readonly latestResponseAtByAgentId = new Map<string, Date>();
+
   resolveLatestTimelineResponseTimestamp(agentId: string): Date | null {
-    if (!this.timelineStore.has(agentId)) {
-      return null;
-    }
-    const rows = this.timelineStore.getRows(agentId);
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const item = rows[i].item;
-      if (
-        item.type === "assistant_message" ||
-        (item.type === "tool_call" && item.status === "completed")
-      ) {
-        return new Date(rows[i].timestamp);
-      }
-    }
-    return null;
+    return this.latestResponseAtByAgentId.get(agentId) ?? null;
   }
 
   resolveStoredAgentLastResponseAt(record: StoredAgentRecord): string | null {
@@ -4366,12 +4388,16 @@ export class AgentManager {
           const patch = this.convertLegacyOptions(agent.provider, requested);
           let ended: ProviderOptionsPatch = {};
           let sent: ProviderOptionsPatch = {};
-          if (Object.keys(patch).length > 0) {
+          const { daemonCachePatch, providerPatch } = this.splitDaemonCacheOptionsPatch(
+            agent.provider,
+            patch,
+          );
+          if (Object.keys(providerPatch).length > 0) {
             // A provider that cannot apply options to a running agent must not store them either.
             if (!agent.session.applyOptions) {
               throw new ProviderOptionsValidationError(
                 agent.provider,
-                Object.keys(patch).map((key) => ({
+                Object.keys(providerPatch).map((key) => ({
                   path: [key],
                   message:
                     "cannot change on a running session; it applies when the agent is opened",
@@ -4379,11 +4405,11 @@ export class AgentManager {
               );
             }
             const set = Object.fromEntries(
-              Object.entries(patch).filter(([, value]) => value != null),
+              Object.entries(providerPatch).filter(([, value]) => value != null),
             );
             const resolved = this.effectiveOptionsFor(agent.provider, set);
             sent = Object.fromEntries(
-              Object.keys(patch).map((key) => [key, resolved[key] ?? null]),
+              Object.keys(providerPatch).map((key) => [key, resolved[key] ?? null]),
             );
             const modelBefore = agent.runtimeInfo?.model;
             ended = (await agent.session.applyOptions(sent)) ?? {};
@@ -4397,21 +4423,21 @@ export class AgentManager {
               agent.config.model = modelAfter;
             }
           }
+          if (Object.keys(daemonCachePatch).length > 0) {
+            sent = { ...sent, ...daemonCachePatch };
+          }
           this.storeOptionsPatch({ agent, patch: { ...patch, ...ended } });
           this.updateEffectiveOptions({ agent, sent, reported: ended });
           if (CLAUDE_CACHE_WARM_FEATURE_ID in patch) {
             this.cacheWarmManager?.onFeatureToggled(
               agentId,
-              agent.effectiveOptions[CLAUDE_CACHE_WARM_FEATURE_ID] === true,
+              agent.effectiveOptions?.[CLAUDE_CACHE_WARM_FEATURE_ID] === true,
             );
           }
           if (CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID in patch) {
             this.cacheWarmManager?.onTtlChanged(agentId);
           }
-          if (
-            CACHE_AUTO_COMPACT_FEATURE_ID in patch ||
-            CACHE_WARM_MAX_PINGS_FEATURE_ID in patch
-          ) {
+          if (CACHE_AUTO_COMPACT_FEATURE_ID in patch || CACHE_WARM_MAX_PINGS_FEATURE_ID in patch) {
             this.cacheWarmManager?.schedule(agentId);
           }
           this.touchUpdatedAt(agent);
@@ -4420,6 +4446,37 @@ export class AgentManager {
         options,
       ),
     );
+  }
+
+  private splitDaemonCacheOptionsPatch(
+    provider: AgentProvider,
+    patch: ProviderOptionsPatch,
+  ): { daemonCachePatch: ProviderOptionsPatch; providerPatch: ProviderOptionsPatch } {
+    const daemonCachePatch: ProviderOptionsPatch = {};
+    const providerPatch: ProviderOptionsPatch = {};
+    for (const [key, value] of Object.entries(patch)) {
+      if (key === CACHE_AUTO_COMPACT_FEATURE_ID) {
+        if (value !== null && typeof value !== "boolean") {
+          throw new ProviderOptionsValidationError(provider, [
+            { path: [key], message: `${key} expects a boolean or null` },
+          ]);
+        }
+        daemonCachePatch[key] = value;
+      } else if (key === CACHE_WARM_MAX_PINGS_FEATURE_ID) {
+        if (value !== null && !isCacheWarmMaxPingsValue(value)) {
+          throw new ProviderOptionsValidationError(provider, [
+            {
+              path: [key],
+              message: `${key} expects a whole number from 1 to ${ONE_HOUR_CACHE_WARM_MAX_PINGS}`,
+            },
+          ]);
+        }
+        daemonCachePatch[key] = value;
+      } else {
+        providerPatch[key] = value;
+      }
+    }
+    return { daemonCachePatch, providerPatch };
   }
 
   /** The config as the opened session left it: its own difference from the options it was given. */
@@ -5169,6 +5226,12 @@ export class AgentManager {
     const agent = this.requireAgent(agentId);
     item = limitAgentTimelineItemContent(item);
     this.touchUpdatedAt(agent);
+    if (
+      item.type === "assistant_message" ||
+      (item.type === "tool_call" && item.status === "completed")
+    ) {
+      this.latestResponseAtByAgentId.set(agentId, new Date());
+    }
     const event: AgentStreamEvent = { type: "timeline", item, provider: agent.provider };
     const result = await this.timeline.ingest(
       { agentId },
@@ -5252,6 +5315,36 @@ export class AgentManager {
     }
   }
 
+  private async handleCanceledForegroundTurnStart(params: {
+    agent: ActiveManagedAgent;
+    agentId: string;
+    pendingRun: PendingForegroundRun;
+    effectivePrompt: AgentPromptInput;
+    options?: AgentPromptSubmissionOptions;
+  }): Promise<void> {
+    const { agent, agentId, pendingRun, effectivePrompt, options } = params;
+    if (pendingRun.settled) return;
+    if (options?.clientMessageId) {
+      await this.recordSubmittedPrompt(
+        agent,
+        effectivePrompt,
+        options.clientMessageId,
+        "rejected",
+        {
+          messageId: options.clientMessageId,
+          uploadedImages: options.uploadedImages,
+        },
+      );
+    }
+    await this.handleStreamEvent(agent, {
+      type: "turn_canceled",
+      provider: agent.provider,
+      reason: "interrupted",
+    });
+    this.finalizeForegroundTurn(agent);
+    this.runs.settleForegroundRun(agentId, pendingRun.token);
+  }
+
   private async startPendingForegroundTurn(params: {
     agent: ActiveManagedAgent;
     agentId: string;
@@ -5287,27 +5380,13 @@ export class AgentManager {
       agent.activeTurnIsWarmPing = false;
       this.clearPendingSubmittedPrompt(options);
       if (error instanceof AgentTurnStartCanceledError) {
-        if (!pendingRun.settled) {
-          if (options?.clientMessageId) {
-            await this.recordSubmittedPrompt(
-              agent,
-              effectivePrompt,
-              options.clientMessageId,
-              "rejected",
-              {
-                messageId: options.clientMessageId,
-                uploadedImages: options.uploadedImages,
-              },
-            );
-          }
-          await this.handleStreamEvent(agent, {
-            type: "turn_canceled",
-            provider: agent.provider,
-            reason: "interrupted",
-          });
-          this.finalizeForegroundTurn(agent);
-          this.runs.settleForegroundRun(agentId, pendingRun.token);
-        }
+        await this.handleCanceledForegroundTurnStart({
+          agent,
+          agentId,
+          pendingRun,
+          effectivePrompt,
+          options,
+        });
         return null;
       }
       if (pendingRun.settled) {
@@ -6554,7 +6633,7 @@ export class AgentManager {
       throw new Error("Source agent has no provider session id to fork");
     }
 
-    const timeline = this.fetchTimeline(input.sourceAgentId, {
+    const timeline = await this.fetchTimeline(input.sourceAgentId, {
       direction: "tail",
       limit: 0,
     });
@@ -6597,7 +6676,7 @@ export class AgentManager {
     );
 
     try {
-      await this.hydrateTimelineFromProvider(forked.id, { force: true, broadcast: true });
+      await this.reconcileProviderHistory(forked.id);
     } catch (error) {
       this.logger.warn(
         { err: error, agentId: forked.id, sourceAgentId: source.id },
@@ -6714,7 +6793,7 @@ export class AgentManager {
     source: ActiveManagedAgent,
     input: { boundaryMessageId?: string; boundaryCursor?: { epoch: string; seq: number } },
   ): Promise<{ upToMessageId: string; boundaryAt: string | null }> {
-    const timeline = this.fetchTimeline(source.id, { direction: "tail", limit: 0 });
+    const timeline = await this.fetchTimeline(source.id, { direction: "tail", limit: 0 });
     const boundaryMessageId = resolveNativeForkBoundaryMessageId({
       rows: timeline.rows,
       timelineEpoch: timeline.epoch,
@@ -6727,7 +6806,7 @@ export class AgentManager {
     });
     return {
       upToMessageId,
-      boundaryAt: this.resolveTimelineMessageTimestamp(source.id, boundaryMessageId),
+      boundaryAt: await this.resolveTimelineMessageTimestamp(source.id, boundaryMessageId),
     };
   }
 
@@ -6749,8 +6828,11 @@ export class AgentManager {
     });
   }
 
-  private resolveTimelineMessageTimestamp(agentId: string, messageId: string): string | null {
-    const rows = this.fetchTimeline(agentId, { direction: "tail", limit: 0 }).rows;
+  private async resolveTimelineMessageTimestamp(
+    agentId: string,
+    messageId: string,
+  ): Promise<string | null> {
+    const rows = (await this.fetchTimeline(agentId, { direction: "tail", limit: 0 })).rows;
     const row = rows.find(
       (candidate) =>
         candidate.item.type === "assistant_message" &&
@@ -7430,47 +7512,6 @@ export class AgentManager {
     };
   }
 
-  private resolveManagedAgentRegistrationOptions(
-    now: Date,
-    durableTimelineHasRows: boolean,
-    options:
-      | {
-          createdAt?: Date;
-          updatedAt?: Date;
-          lastUserMessageAt?: Date | null;
-          lastResponseAt?: Date | null;
-          labels?: Record<string, string>;
-          historyPrimed?: boolean;
-          lastUsage?: AgentUsage;
-          lastError?: string;
-          attention?: AttentionState;
-          workspaceId?: string;
-          owner?: AgentOwner;
-          promptCache?: AgentPromptCacheState;
-          gatewayAccounts?: GatewayAccountChange[];
-          cacheWarmPause?: AgentCacheWarmPause;
-          consecutiveWarmPings?: number;
-          totalWarmPings?: number;
-          warmUpCostUsd?: number;
-        }
-      | undefined,
-  ) {
-    return {
-      workspaceId: options?.workspaceId,
-      owner: options?.owner,
-      createdAt: options?.createdAt ?? now,
-      updatedAt: options?.updatedAt ?? now,
-      historyPrimed: options?.historyPrimed ?? durableTimelineHasRows,
-      lastUserMessageAt: options?.lastUserMessageAt ?? null,
-      lastResponseAt: options?.lastResponseAt ?? null,
-      lastUsage: options?.lastUsage,
-      lastError: options?.lastError,
-      attention: resolveInitialAttention(options?.attention),
-      labels: options?.labels ?? {},
-      ...pickCacheWarmRegistration(options),
-    };
-  }
-
   private buildManagedAgentForRegister(params: {
     resolvedAgentId: string;
     session: AgentSession;
@@ -7543,7 +7584,12 @@ export class AgentManager {
       rateLimitCooldown,
       internal: config.internal ?? false,
       background: params.background,
+      createdAt: options?.createdAt ?? now,
+      updatedAt: options?.updatedAt ?? now,
+      workspaceId: options?.workspaceId,
+      owner: options?.owner,
       ...agentEntityData(options),
+      ...pickCacheWarmRegistration(options),
       lastResponseAt,
     } as ActiveManagedAgent;
   }
@@ -7938,6 +7984,24 @@ export class AgentManager {
     );
   }
 
+  private settleLiveTerminalEvent(
+    agent: ActiveManagedAgent,
+    eventTurnId: string | undefined,
+    isForegroundEvent: boolean,
+    terminalDisposition: ActiveTurnTerminalDisposition,
+  ): void {
+    this.runs.settleTerminalRun(agent.id, eventTurnId);
+    if (isForegroundEvent) {
+      this.finalizeForegroundTurn(agent, eventTurnId);
+    } else if (terminalDisposition !== "stale" && !agent.activeForegroundTurnId) {
+      // Publish autonomous readiness only after the tracked run has settled.
+      this.emitState(agent);
+      this.cacheWarmManager?.schedule(agent.id);
+    }
+    // A compaction that gave up with its turn sends no completed marker.
+    if (terminalDisposition !== "stale") this.promptDispatchGate.compactionEnded(agent.id);
+  }
+
   private async handleStreamEvent(
     agent: ActiveManagedAgent,
     event: AgentStreamEvent,
@@ -7994,16 +8058,7 @@ export class AgentManager {
 
     if (!options?.fromHistory) {
       if (isTurnTerminalEvent(event)) {
-        this.runs.settleTerminalRun(agent.id, eventTurnId);
-        if (isForegroundEvent) {
-          this.finalizeForegroundTurn(agent, eventTurnId);
-        } else if (terminalDisposition !== "stale" && !agent.activeForegroundTurnId) {
-          // Publish autonomous readiness only after the tracked run has settled.
-          this.emitState(agent);
-          this.cacheWarmManager?.schedule(agent.id);
-        }
-        // A compaction that gave up with its turn sends no completed marker.
-        if (terminalDisposition !== "stale") this.promptDispatchGate.compactionEnded(agent.id);
+        this.settleLiveTerminalEvent(agent, eventTurnId, isForegroundEvent, terminalDisposition);
       }
 
       if (flags.shouldDispatchEvent) {
@@ -8312,7 +8367,9 @@ export class AgentManager {
       if (lastMessage) {
         candidates.push(lastMessage);
       }
-      const lastItem = await this.getLastItemFromStores(agentId);
+      const lastItem =
+        (await this.fetchTimeline(agentId, { direction: "tail", limit: 1 })).rows.at(-1)?.item ??
+        null;
       if (lastItem && (lastItem.type === "error" || lastItem.type === "notification")) {
         candidates.push(lastItem.message);
       }
@@ -8736,6 +8793,12 @@ export class AgentManager {
       onRecorded?: () => void;
     },
   ): Promise<void> {
+    if (
+      item.type === "assistant_message" ||
+      (item.type === "tool_call" && item.status === "completed")
+    ) {
+      this.latestResponseAtByAgentId.set(agentId, new Date());
+    }
     const event: AgentStreamEvent = {
       type: "timeline",
       item,

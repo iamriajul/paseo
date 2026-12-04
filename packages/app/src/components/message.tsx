@@ -785,6 +785,44 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
 
 const TIMESTAMP_REVEAL_MS = 3000;
 
+function AssistantTurnFooterActions({
+  getContent,
+  onQuote,
+  sideQuestionActions,
+  onFork,
+  showNativeForkOption,
+  metrics,
+}: {
+  getContent?: () => string;
+  onQuote?: () => void;
+  sideQuestionActions?: ReactNode;
+  onFork?: (target: AssistantForkTarget) => void;
+  showNativeForkOption: boolean;
+  metrics?: AssistantTurnFooterProps["metrics"];
+}) {
+  const canFork = Boolean(onFork);
+  const hasMetrics = metrics !== undefined && metrics.length > 0;
+  if (!getContent && !onQuote && !sideQuestionActions && !canFork && !hasMetrics) {
+    return null;
+  }
+  return (
+    <View style={assistantTurnFooterStylesheet.actions}>
+      {getContent ? (
+        <TurnCopyButton
+          getContent={getContent}
+          containerStyle={assistantTurnFooterStylesheet.copyButton}
+        />
+      ) : null}
+      {onQuote ? <TurnQuoteButton onPress={onQuote} /> : null}
+      {sideQuestionActions}
+      {onFork ? (
+        <AssistantForkMenu onFork={onFork} showNativeTabOption={showNativeForkOption} />
+      ) : null}
+      {hasMetrics ? <TurnMetricsButton metrics={metrics} /> : null}
+    </View>
+  );
+}
+
 /**
  * Footer rendered next to the copy button at the end of an assistant turn.
  * Shows the turn duration and swaps to the end timestamp when both are known.
@@ -848,27 +886,17 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
     },
     [onFork],
   );
-  const canFork = Boolean(onFork);
-  const hasMetrics = metrics !== undefined && metrics.length > 0;
 
   return (
     <View style={assistantTurnFooterStylesheet.container}>
-      {getContent || onQuote || sideQuestionActions || canFork || hasMetrics ? (
-        <View style={assistantTurnFooterStylesheet.actions}>
-          {getContent ? (
-            <TurnCopyButton
-              getContent={getContent}
-              containerStyle={assistantTurnFooterStylesheet.copyButton}
-            />
-          ) : null}
-          {onQuote ? <TurnQuoteButton onPress={onQuote} /> : null}
-          {sideQuestionActions}
-          {canFork ? (
-            <AssistantForkMenu onFork={handleFork} showNativeTabOption={showNativeForkOption} />
-          ) : null}
-          {hasMetrics ? <TurnMetricsButton metrics={metrics} /> : null}
-        </View>
-      ) : null}
+      <AssistantTurnFooterActions
+        getContent={getContent}
+        onQuote={onQuote}
+        sideQuestionActions={sideQuestionActions}
+        onFork={onFork ? handleFork : undefined}
+        showNativeForkOption={showNativeForkOption}
+        metrics={metrics}
+      />
       {primaryLabel ? (
         <Pressable
           style={assistantTurnFooterStylesheet.labelButton}
@@ -2103,6 +2131,21 @@ function useDetailWheelPropagationBlocker(input: {
   }, [detailWrapperRef, enabled]);
 }
 
+function buildExpandableBadgePressHandlers(input: {
+  isInteractive: boolean;
+  onToggle?: () => void;
+  onPressIn: () => void;
+  onPressOut: () => void;
+}) {
+  if (!input.isInteractive) return {};
+  return {
+    onPress: input.onToggle,
+    onPressIn: input.onPressIn,
+    onPressOut: input.onPressOut,
+    accessibilityRole: "button" as const,
+  };
+}
+
 export const ExpandableBadge = memo(function ExpandableBadge({
   label,
   style,
@@ -2223,19 +2266,17 @@ export const ExpandableBadge = memo(function ExpandableBadge({
   const ThemedIcon = useMemo(() => (icon ? withUnistyles(icon) : null), [icon]);
   const iconNode = renderExpandableBadgeIcon({ isError, isActive, ThemedIcon });
   const iconSlotNode = renderExpandableBadgeIconSlot({
-    showChevron: isInteractive && (isHovered || isExpanded),
+    showChevron: isInteractive && isActive,
     chevronStyle,
     iconNode,
   });
 
-  const pressHandlers = isInteractive
-    ? {
-        onPress: onToggle,
-        onPressIn: handlePressIn,
-        onPressOut: handlePressOut,
-        accessibilityRole: "button" as const,
-      }
-    : {};
+  const pressHandlers = buildExpandableBadgePressHandlers({
+    isInteractive,
+    onToggle,
+    onPressIn: handlePressIn,
+    onPressOut: handlePressOut,
+  });
 
   return (
     <View

@@ -14,7 +14,6 @@ import type { AgentClient, AgentProvider, AgentSessionConfig } from "./agent-sdk
 import { PARENT_AGENT_ID_LABEL } from "@getpaseo/protocol/agent-labels";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { parseAgentMessage } from "./agent-messages/index.js";
-import { getOrCreateServerId } from "../server-id.js";
 import { CLAUDE_NEW_AGENT_PROMPT_CACHE_TTL } from "./providers/claude/feature-definitions.js";
 
 interface StructuredContent {
@@ -1665,7 +1664,7 @@ describe("Suite G: Wake-ups during a compaction", () => {
       expect(parseAgentMessage(steered[1]!)?.text).toBe("Worker finished");
       expect(interrupts).toEqual([]);
       expect(recipientPrompts).toEqual(["Work until the context fills"]);
-      const timeline = daemon.daemon.agentManager.getTimeline(recipient.id);
+      const timeline = await daemon.daemon.agentManager.getTimeline(recipient.id);
       const compactionAt = timeline.findIndex(
         (item) => item.type === "compaction" && item.status === "completed",
       );

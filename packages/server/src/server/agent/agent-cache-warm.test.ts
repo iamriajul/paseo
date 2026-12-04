@@ -82,7 +82,12 @@ function buildAgent(options: HarnessOptions): ManagedAgent {
     id: "agent-1",
     provider: "claude",
     cwd: "/test",
-    config: { provider: "claude", cwd: "/test", model: options.model, featureValues },
+    config: {
+      provider: "claude",
+      cwd: "/test",
+      model: options.model,
+      providerOptions: featureValues,
+    },
     lifecycle: options.lifecycle ?? "idle",
     pendingPermissions: new Map((options.pending ?? []).map((request) => [request.id, request])),
     lastResponseAt: lastResponseAtMs === null ? null : new Date(lastResponseAtMs),
@@ -105,7 +110,7 @@ function createHarness(options: HarnessOptions = {}) {
     return { disposition: "turn_started" as const };
   });
   const setAgentFeature = vi.fn(async (_id: string, featureId: string, value: unknown) => {
-    agent.config.featureValues = { ...agent.config.featureValues, [featureId]: value };
+    agent.config.providerOptions = { ...agent.config.providerOptions, [featureId]: value };
   });
   const warmPromptCache = vi.fn(async () => {
     // The fork's request reads the cache, which moves the anchor like any request.
@@ -152,7 +157,7 @@ function createHarness(options: HarnessOptions = {}) {
         if (counts.totalWarmPings !== undefined) agent.totalWarmPings = counts.totalWarmPings;
       },
     } as unknown as AgentManager,
-    agentStorage: { list: async () => [] } as unknown as AgentStorage,
+    agentStorage: { listAll: async () => [] } as unknown as AgentStorage,
     logger: pino({ level: "silent" }),
     sendPrompt,
     isCacheAutoCompactByDefault: () => options.autoCompactByDefault ?? false,
@@ -916,11 +921,11 @@ describe("AgentCacheWarmManager", () => {
     const { manager, agent } = createHarness({ ttl: "1h", cacheWarm: false });
     expect(manager.schedule("agent-1")).toBe(false);
 
-    agent.config.featureValues = { ...agent.config.featureValues, cache_warm: true };
+    agent.config.providerOptions = { ...agent.config.providerOptions, cache_warm: true };
     manager.onFeatureToggled("agent-1", true);
     expect(manager.getPending("agent-1")).not.toBeNull();
 
-    agent.config.featureValues = { ...agent.config.featureValues, cache_warm: false };
+    agent.config.providerOptions = { ...agent.config.providerOptions, cache_warm: false };
     manager.onFeatureToggled("agent-1", false);
     expect(manager.getPending("agent-1")).toBeNull();
   });
@@ -945,7 +950,7 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
       updatedAt: new Date(START).toISOString(),
       labels: {},
       lastStatus: "closed",
-      config: { featureValues: { prompt_cache_ttl: "1h", cache_warm: true } },
+      config: { providerOptions: { prompt_cache_ttl: "1h", cache_warm: true } },
       promptCache: promptCacheAt(START - 10 * MINUTE),
       ...overrides,
     } as StoredAgentRecord;
@@ -964,7 +969,7 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
         recordCacheWarmStop: () => undefined,
         warmPromptCache,
       } as unknown as AgentManager,
-      agentStorage: { list: async () => records } as unknown as AgentStorage,
+      agentStorage: { listAll: async () => records } as unknown as AgentStorage,
       logger: pino({ level: "silent" }),
       sendPrompt,
       loadAgent,
@@ -987,7 +992,7 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
     const { manager } = await bootstrapWith([
       storedRecord({ id: "archived", archivedAt: new Date(START).toISOString() }),
       storedRecord({ id: "running", lastStatus: "running" }),
-      storedRecord({ id: "automatic", config: { featureValues: { cache_warm: true } } }),
+      storedRecord({ id: "automatic", config: { providerOptions: { cache_warm: true } } }),
     ]);
     expect(manager.getPending("archived")).toBeNull();
     expect(manager.getPending("running")).toBeNull();
@@ -1089,7 +1094,7 @@ describe("AgentCacheWarmManager with a real AgentManager", () => {
       {
         provider: "claude",
         cwd: workdir,
-        featureValues: { prompt_cache_ttl: "1h", cache_warm: true },
+        providerOptions: { prompt_cache_ttl: "1h", cache_warm: true },
       },
       undefined,
       { workspaceId: undefined },

@@ -1379,15 +1379,15 @@ async function startCompaction(
   session: CompactingSteeringSession,
 ): Promise<void> {
   session.compact("loading");
-  await vi.waitFor(() =>
-    expect(manager.getTimeline(agentId)).toContainEqual(
+  await vi.waitFor(async () =>
+    expect(await manager.getTimeline(agentId)).toContainEqual(
       expect.objectContaining({ type: "compaction", status: "loading" }),
     ),
   );
 }
 
-function compactionTimeline(manager: AgentManager, agentId: string): string[] {
-  return manager.fetchTimeline(agentId, { limit: 0 }).rows.flatMap((row) => {
+async function compactionTimeline(manager: AgentManager, agentId: string): Promise<string[]> {
+  return (await manager.fetchTimeline(agentId, { limit: 0 })).rows.flatMap((row) => {
     if (row.item.type === "user_message") return [`${row.turnId}: ${row.item.text}`];
     if (row.item.type === "compaction") return [`${row.turnId}: compaction ${row.item.status}`];
     return [];
@@ -1431,7 +1431,7 @@ test("a steer sent while the agent compacts waits for the compaction, then joins
     await expect(send).resolves.toEqual({ disposition: "steered" });
     expect(session.interruptCount).toBe(0);
     expect(session.startPrompts).toEqual(["initial"]);
-    expect(compactionTimeline(manager, agentId)).toEqual([
+    expect(await compactionTimeline(manager, agentId)).toEqual([
       "active-turn-1: compaction loading",
       "active-turn-1: compaction completed",
       "active-turn-1: Agent finished",
@@ -1460,7 +1460,7 @@ test("an interrupt sent while the agent compacts waits for the compaction instea
     expect(holds).toEqual(["person"]);
 
     session.compact("completed");
-    await expect(send).resolves.toEqual({ disposition: "turn_started" });
+    await expect(send).resolves.toMatchObject({ disposition: "turn_started" });
     expect(session.interruptCount).toBe(1);
     expect(session.startPrompts).toEqual(["initial", "Do this instead"]);
   } finally {
@@ -1483,13 +1483,13 @@ test("sends held by a compaction that ends its turn go out once, in arrival orde
 
     session.endTurn();
     await expect(Promise.all(sends)).resolves.toEqual([
-      { disposition: "turn_started" },
+      expect.objectContaining({ disposition: "turn_started" }),
       { disposition: "steered" },
       { disposition: "steered" },
     ]);
     expect(session.interruptCount).toBe(0);
     expect(session.startPrompts).toEqual(["initial", "first"]);
-    expect(compactionTimeline(manager, agentId)).toEqual([
+    expect(await compactionTimeline(manager, agentId)).toEqual([
       "active-turn-1: compaction loading",
       "active-turn-2: first",
       "active-turn-2: second",
@@ -1560,7 +1560,7 @@ test("an interrupt overtaken by a compaction during its admission waits for that
     expect(holds).toEqual(["person"]);
 
     session.compact("completed");
-    await expect(send).resolves.toEqual({ disposition: "turn_started" });
+    await expect(send).resolves.toMatchObject({ disposition: "turn_started" });
     expect(interruptsWhileCompacting).toBe(0);
     expect(session.interruptCount).toBe(1);
     expect(session.startPrompts).toEqual(["initial", "Do this instead"]);
@@ -19407,7 +19407,7 @@ test("setAgentFeature notifies cacheWarmManager on prompt_cache_ttl and cache_wa
   } as unknown as import("./agent-cache-warm.js").AgentCacheWarmManager;
 
   class FeatureSession extends TestAgentSession {
-    override async setFeature(_featureId: string, _value: unknown): Promise<void> {}
+    override async applyOptions(): Promise<void> {}
   }
 
   class FeatureClient extends TestAgentClient {
@@ -19430,20 +19430,20 @@ test("setAgentFeature notifies cacheWarmManager on prompt_cache_ttl and cache_wa
     });
     snapshotId = snapshot.id;
 
-    await manager.setAgentFeature(snapshot.id, "prompt_cache_ttl", "5m");
+    await manager.setAgentOptions(snapshot.id, { prompt_cache_ttl: "5m" });
     expect(onTtlChanged).toHaveBeenCalledWith(snapshot.id);
 
-    await manager.setAgentFeature(snapshot.id, "cache_warm", true);
+    await manager.setAgentOptions(snapshot.id, { cache_warm: true });
     expect(onFeatureToggled).toHaveBeenCalledWith(snapshot.id, true);
 
-    // The warm-up cap is the daemon's own: kept in featureValues, carried on the snapshot.
-    await manager.setAgentFeature(snapshot.id, "cache_warm_max_pings", 4);
-    expect(manager.getAgent(snapshot.id)?.config.featureValues?.cache_warm_max_pings).toBe(4);
-    await expect(manager.setAgentFeature(snapshot.id, "cache_warm_max_pings", 13)).rejects.toThrow(
-      "cache_warm_max_pings expects a whole number from 1 to 12",
-    );
+    // The warm-up cap is the daemon's own: kept in providerOptions, carried on the snapshot.
+    await manager.setAgentOptions(snapshot.id, { cache_warm_max_pings: 4 });
+    expect(manager.getAgent(snapshot.id)?.config.providerOptions?.cache_warm_max_pings).toBe(4);
     await expect(
-      manager.setAgentFeature(snapshot.id, "cache_warm_max_pings", 2.5),
+      manager.setAgentOptions(snapshot.id, { cache_warm_max_pings: 13 }),
+    ).rejects.toThrow("cache_warm_max_pings expects a whole number from 1 to 12");
+    await expect(
+      manager.setAgentOptions(snapshot.id, { cache_warm_max_pings: 2.5 }),
     ).rejects.toThrow();
   } finally {
     if (snapshotId) await manager.closeAgent(snapshotId);

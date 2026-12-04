@@ -1,7 +1,11 @@
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
 import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
 import { createRestartRecovery } from "./agent/restart-recovery/index.js";
-import { sendPreparedPromptToAgent, sendPromptToAgent, unarchiveAgentState } from "./agent/agent-prompt.js";
+import {
+  sendPreparedPromptToAgent,
+  sendPromptToAgent,
+  unarchiveAgentState,
+} from "./agent/agent-prompt.js";
 import { createChangeRequestWatches } from "./agent/change-request-watches/index.js";
 import {
   createJsonWakeUpHoldStore,
@@ -593,6 +597,7 @@ function createInitialMetadataGenerationConfig(
   const instructions = config.metadataGeneration?.instructions?.trim();
   return {
     providers: config.metadataGeneration?.providers ?? [],
+    customEndpoint: resolveInitialMetadataCustomEndpoint(config.metadataGeneration),
     ...(instructions ? { instructions } : {}),
   };
 }

@@ -321,23 +321,33 @@ describe("collapseTurns", () => {
 
     it("folds every wake up to the next input and keeps only the last reply", () => {
       const result = collapse(spanned(), { spansWakes });
-      expect(ids(result.tail)).toEqual(["received", "r3", "prompt", "r4"]);
+      expect(ids(result.tail)).toEqual([
+        "received",
+        "turn-summary:received",
+        "r3",
+        "prompt",
+        "turn-summary:prompt",
+        "r4",
+      ]);
       expect(result.hostIdByHiddenRowId.get("w2")).toBe("received");
       expect(result.hostIdByHiddenRowId.get("r1")).toBe("received");
-      expect(result.turnsByHostId.get("received")?.summary.tools.commandCount).toBe(4);
+      expect(result.summaryRowsByHostId.get("received")?.tools.commandCount).toBe(4);
     });
 
     it("ends each run at its own turn for other hosts", () => {
       const result = collapse(spanned());
       expect(ids(result.tail)).toEqual([
         "received",
+        "turn-summary:received",
         "r1",
         "w1",
+        "turn-summary:w1",
         "r2",
         "w2",
         "t3",
         "r3",
         "prompt",
+        "turn-summary:prompt",
         "r4",
       ]);
     });
@@ -348,16 +358,23 @@ describe("collapseTurns", () => {
         ...inTurn("wake-1", [wake("w1"), shell("c2")]),
       ];
       const result = collapse(tail, { spansWakes });
-      expect(ids(result.tail)).toEqual(["received", "r1"]);
+      expect(ids(result.tail)).toEqual(["received", "turn-summary:received", "r1"]);
       const opened = collapse(tail, { spansWakes, expandedHostIds: new Set(["received"]) });
-      expect(ids(opened.tail)).toEqual(["received", "c1", "r1", "w1", "c2"]);
+      expect(ids(opened.tail)).toEqual([
+        "received",
+        "turn-summary:received",
+        "c1",
+        "r1",
+        "w1",
+        "c2",
+      ]);
       expect([...opened.nestedItemIds]).toEqual(["c1", "w1", "c2"]);
     });
 
     it("keeps the finished turns folded while a wake is still working", () => {
       const tail = spanned().slice(0, 8);
       const result = collapse(tail, { spansWakes, isLatestTurnOpen: true });
-      expect(ids(result.tail)).toEqual(["received", "r2", "w2", "t3"]);
+      expect(ids(result.tail)).toEqual(["received", "turn-summary:received", "r2", "w2", "t3"]);
     });
 
     it("stops at a heartbeat, which is an input of its own", () => {
@@ -368,7 +385,14 @@ describe("collapseTurns", () => {
         ...inTurn("first", [user("received"), shell("c1"), reply("r1")]),
         ...inTurn("beat", [heartbeat, shell("c2"), reply("r2")]),
       ];
-      expect(ids(collapse(tail, { spansWakes }).tail)).toEqual(["received", "r1", "hb", "r2"]);
+      expect(ids(collapse(tail, { spansWakes }).tail)).toEqual([
+        "received",
+        "turn-summary:received",
+        "r1",
+        "hb",
+        "turn-summary:hb",
+        "r2",
+      ]);
     });
   });
 });

@@ -182,7 +182,7 @@ async function createSource(labels: Record<string, string> = {}) {
       cwd: workdir,
       model: "claude-opus-5-5",
       modeId: "bypassPermissions",
-      featureValues: { prompt_cache_ttl: "1h", cache_warm: true, cache_auto_compact: true },
+      providerOptions: { prompt_cache_ttl: "1h", cache_warm: true, cache_auto_compact: true },
       mcpServers: { paseo: { type: "http", url: "http://127.0.0.1:1/mcp" } },
     },
     undefined,
@@ -225,12 +225,12 @@ describe("openSideQuestion", () => {
     const side = manager.getAgent(agentId);
 
     expect(side?.config.model).toBe("claude-opus-5-5");
-    expect(side?.config.featureValues?.prompt_cache_ttl).toBe("1h");
+    expect(side?.config.providerOptions?.prompt_cache_ttl).toBe("1h");
     expect(side?.config.sideQuestion).toBe(true);
     expect(side?.config.modeId).toBe("default");
     expect(side?.config.mcpServers).toEqual({});
-    expect(side?.config.featureValues?.cache_warm).toBe(false);
-    expect(side?.config.featureValues?.cache_auto_compact).toBe(false);
+    expect(side?.config.providerOptions?.cache_warm).toBe(false);
+    expect(side?.config.providerOptions?.cache_auto_compact).toBe(false);
     expect(side?.config.providerOptions?.sessionAffinityId).toBe(sourceSessionId);
     // Only its own label: the source's parent label would make it a subagent.
     expect(side?.labels).toMatchObject({ [SIDE_QUESTION_OF_LABEL]: source.id });
@@ -251,7 +251,7 @@ describe("a side question's settings are locked", () => {
     ["mode", (id: string) => manager.setAgentMode(id, "bypassPermissions")],
     ["model", (id: string) => manager.setAgentModel(id, "claude-haiku-5-5")],
     ["thinking option", (id: string) => manager.setAgentThinkingOption(id, "high")],
-    ["feature", (id: string) => manager.setAgentFeature(id, "cache_auto_compact", true)],
+    ["feature", (id: string) => manager.setAgentOptions(id, { cache_auto_compact: true })],
     [
       "configuration",
       (id: string) => manager.reloadAgentSession(id, { modeId: "bypassPermissions" }),
@@ -267,7 +267,7 @@ describe("a side question's settings are locked", () => {
     const source = await createSource();
     await manager.openSideQuestion({ sourceAgentId: source.id });
     await expect(
-      manager.setAgentFeature(source.id, "cache_auto_compact", false),
+      manager.setAgentOptions(source.id, { cache_auto_compact: false }),
     ).resolves.toBeUndefined();
   });
 });

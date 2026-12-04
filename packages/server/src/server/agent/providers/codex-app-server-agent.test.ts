@@ -2914,9 +2914,7 @@ describe("Codex app-server provider", () => {
   });
 
   test("persists an acknowledged instruction snapshot before a turn on repeated opens", async () => {
-    const artifactDir = path.resolve(process.cwd(), "../../.artifacts");
-    mkdirSync(artifactDir, { recursive: true });
-    const dir = await mkdtemp(path.join(artifactDir, "codex-receipt-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "codex-receipt-"));
     const storage = new AgentStorage(dir, createTestLogger());
     const codex = createReopenableCodexAgent({}, storage);
     try {
@@ -9513,13 +9511,14 @@ describe("Codex Gateway model discovery", () => {
     },
     runtimeSettings?: ProviderRuntimeSettings,
   ): CodexAppServerAgentClient {
-    const provider = new CodexAppServerAgentClient(createTestLogger(), runtimeSettings, deps);
+    const provider = new CodexAppServerAgentClient(createTestLogger(), runtimeSettings, {
+      ...deps,
+      appServerProcess: createFakeCodexAppServerProcess(() => appServer.child),
+    });
     const internals = castInternals<{
       autoReviewEnabledPromise: Promise<boolean> | null;
-      spawnAppServer: () => Promise<ChildProcessWithoutNullStreams>;
     }>(provider);
     internals.autoReviewEnabledPromise = Promise.resolve(false);
-    internals.spawnAppServer = async () => appServer.child;
     return provider;
   }
 
@@ -9749,13 +9748,16 @@ describe("Codex Gateway context window and model catalog", () => {
       },
     );
     const internals = castInternals<{
-      spawnAppServer: (
-        launchEnv?: Record<string, string>,
-        options?: { goalsEnabled?: boolean; agentId?: string; model?: string },
-      ) => Promise<ChildProcessWithoutNullStreams>;
+      prepareAppServerSpawn: (options: {
+        environment: Record<string, string>;
+        goalsEnabled?: boolean;
+        agentId?: string;
+        model?: string;
+      }) => Promise<() => ChildProcessWithoutNullStreams>;
     }>(provider);
 
-    const child = await internals.spawnAppServer();
+    const spawn = await internals.prepareAppServerSpawn({ environment: {} });
+    const child = spawn();
     let stdout = "";
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString();
@@ -9793,10 +9795,10 @@ describe("Codex Gateway app-server launch provider", () => {
       } as ConstructorParameters<typeof CodexAppServerAgentClient>[2],
     );
     return castInternals<{
-      spawnAppServer: (
-        launchEnv?: Record<string, string>,
-        options?: { model?: string },
-      ) => Promise<ChildProcessWithoutNullStreams>;
+      prepareAppServerSpawn: (options: {
+        environment: Record<string, string>;
+        model?: string;
+      }) => Promise<() => ChildProcessWithoutNullStreams>;
     }>(provider);
   }
 
@@ -9805,9 +9807,11 @@ describe("Codex Gateway app-server launch provider", () => {
     model?: string,
     providerId?: string,
   ): Promise<string[]> {
-    const child = await gatewayProvider(advertised, providerId).spawnAppServer(undefined, {
+    const spawn = await gatewayProvider(advertised, providerId).prepareAppServerSpawn({
+      environment: {},
       model,
     });
+    const child = spawn();
     let stdout = "";
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString();
@@ -9856,6 +9860,7 @@ describe("Codex thread resume provider", () => {
       request: vi.fn(async (method: string, params: Record<string, unknown>) => {
         requests.push({ method, params });
         if (method === "thread/loaded/list") return { data: [] };
+        if (method === "thread/read") return { thread: { id: "test-thread", turns: [] } };
         if (method === "thread/resume") return {};
         throw new Error(`Unexpected request: ${method}`);
       }),

@@ -418,18 +418,13 @@ function buildForkDraftSetup(agent: AgentScreenAgent): WorkspaceDraftTabSetup | 
     return undefined;
   }
 
-  const featureValues: Record<string, unknown> = {};
-  for (const feature of agent.features ?? []) {
-    featureValues[feature.id] = feature.value;
-  }
-
   return {
     provider: agent.provider,
     cwd: agent.cwd,
     modeId: agent.currentModeId ?? agent.runtimeInfo?.modeId ?? null,
     model: agent.model ?? agent.runtimeInfo?.model ?? null,
     thinkingOptionId: agent.thinkingOptionId ?? agent.runtimeInfo?.thinkingOptionId ?? null,
-    featureValues,
+    providerOptions: { ...agent.options },
   };
 }
 
@@ -572,6 +567,10 @@ function resolveSupportsNativeFork(input: {
 // tracked in react-native-reanimated#8422.
 const shouldDisableEntryExitAnimations = Platform.OS === "android";
 const scrollIndicatorFadeIn = shouldDisableEntryExitAnimations ? undefined : FadeIn.duration(200);
+function resolveBottomOverlayControlOffset(clearance: number | undefined): number {
+  return Math.max(16, clearance ?? 0);
+}
+
 const scrollIndicatorFadeOut = shouldDisableEntryExitAnimations ? undefined : FadeOut.duration(200);
 
 function ScrollToBottomButton({
@@ -1123,8 +1122,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     );
     const toggleAgentGroup = useCallback(
       (hostId: string) => {
-        viewportRef.current?.holdReadingPosition();
-        toggleAgentMessageGroup({ serverId: resolvedServerId, agentId, hostId });
+        const apply = () =>
+          toggleAgentMessageGroup({ serverId: resolvedServerId, agentId, hostId });
+        if (viewportRef.current) {
+          viewportRef.current.holdRow(hostId, apply, "top");
+        } else {
+          apply();
+        }
       },
       [agentId, resolvedServerId],
     );
@@ -1182,7 +1186,9 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               images={item.images}
               attachments={item.attachments}
               timestamp={item.timestamp.getTime()}
-              capabilities={canRewindPrompt && !inSideQuestionPane ? context.capabilities : undefined}
+              capabilities={
+                canRewindPrompt && !inSideQuestionPane ? context.capabilities : undefined
+              }
               client={client}
               isFirstInGroup={layoutItem.isFirstInUserGroup}
               isLastInGroup={layoutItem.isLastInUserGroup}

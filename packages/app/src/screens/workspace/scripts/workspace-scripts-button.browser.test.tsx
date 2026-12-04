@@ -72,6 +72,7 @@ const ACTIONS: WorkspaceScriptActions = {
   stop: noop,
   restart: noop,
   copyUrl: noop,
+  openService: noop,
   resolveLocalLink: () => ({ url: `http://localhost:${PORT}`, label: LOCAL_LABEL }),
   isStartPending: false,
   isStopPending: false,

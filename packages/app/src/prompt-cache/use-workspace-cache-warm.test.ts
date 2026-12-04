@@ -41,7 +41,7 @@ function agentWith(overrides: Partial<Agent>): Agent {
     status: "idle",
     labels: {},
     pendingPermissions: [],
-    features: [{ type: "select", id: "prompt_cache_ttl", value: "5m" }],
+    options: { prompt_cache_ttl: "5m" },
     promptCache: { lastRequest: sample, turnFirstRequest: sample },
     ...overrides,
   } as unknown as Agent;
@@ -85,19 +85,14 @@ describe("useWorkspaceCacheWarm", () => {
     expect(
       setup(
         agentWith({
-          features: [
-            { type: "select", id: "prompt_cache_ttl", value: "5m" },
-            { type: "toggle", id: "cache_warm", value: false },
-          ] as Agent["features"],
+          options: { prompt_cache_ttl: "5m", cache_warm: false },
         }),
       ).result.current.text,
     ).toBeNull();
     expect(
       setup(
         agentWith({
-          features: [
-            { type: "select", id: "prompt_cache_ttl", value: "default" },
-          ] as Agent["features"],
+          options: { prompt_cache_ttl: "default" },
         }),
       ).result.current.text,
     ).toBeNull();
@@ -105,7 +100,7 @@ describe("useWorkspaceCacheWarm", () => {
 
   it("reads the current time when the window changes while nothing was ticking", () => {
     const automatic = agentWith({
-      features: [{ type: "select", id: "prompt_cache_ttl", value: "default" }] as Agent["features"],
+      options: { prompt_cache_ttl: "default" },
     });
     const { result } = setup(automatic);
     expect(result.current.text).toBeNull();
@@ -189,10 +184,7 @@ describe("useWorkspaceCacheWarm", () => {
 
   it("under the warm-cache filter, counts a warm cache with no warm-up down to it expiring", () => {
     const warmUpOff = agentWith({
-      features: [
-        { type: "select", id: "prompt_cache_ttl", value: "5m" },
-        { type: "toggle", id: "cache_warm", value: false },
-      ] as Agent["features"],
+      options: { prompt_cache_ttl: "5m", cache_warm: false },
     });
     expect(setup(warmUpOff).result.current.text).toBeNull();
 

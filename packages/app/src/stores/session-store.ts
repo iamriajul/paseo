@@ -1007,19 +1007,20 @@ function isSessionServerInfoUnchanged(input: {
     nextUrlOpeners,
     nextBrowserPreview,
   } = input;
-  const prevHostname = currentServerInfo?.hostname?.trim() || null;
-  const prevVersion = currentServerInfo?.version?.trim() || null;
-  const prevMachineKind = currentServerInfo?.machineKind?.trim() || null;
+  if (!currentServerInfo) return false;
+  const prevHostname = currentServerInfo.hostname?.trim() || null;
+  const prevVersion = currentServerInfo.version?.trim() || null;
+  const prevMachineKind = currentServerInfo.machineKind?.trim() || null;
   return (
-    currentServerInfo?.serverId === input.nextServerId &&
+    currentServerInfo.serverId === input.nextServerId &&
     prevHostname === nextHostname &&
     prevVersion === nextVersion &&
     prevMachineKind === nextMachineKind &&
-    currentServerInfo?.desktopManaged === nextDesktopManaged &&
-    areServerCapabilitiesEqual(currentServerInfo?.capabilities, nextCapabilities) &&
-    areServerInfoFeaturesEqual(currentServerInfo?.features, nextFeatures) &&
-    areServerInfoUrlOpenersEqual(currentServerInfo?.urlOpeners, nextUrlOpeners) &&
-    areServerInfoBrowserPreviewEqual(currentServerInfo?.browserPreview, nextBrowserPreview)
+    currentServerInfo.desktopManaged === nextDesktopManaged &&
+    areServerCapabilitiesEqual(currentServerInfo.capabilities, nextCapabilities) &&
+    areServerInfoFeaturesEqual(currentServerInfo.features, nextFeatures) &&
+    areServerInfoUrlOpenersEqual(currentServerInfo.urlOpeners, nextUrlOpeners) &&
+    areServerInfoBrowserPreviewEqual(currentServerInfo.browserPreview, nextBrowserPreview)
   );
 }
 

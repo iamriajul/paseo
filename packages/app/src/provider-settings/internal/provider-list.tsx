@@ -11,6 +11,7 @@ import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { settingsStyles } from "@/styles/settings";
 import { buildProviderDefinitions } from "@/utils/provider-definitions";
+import { CliproxyapiSettingsCard } from "@/screens/settings/cliproxyapi-card";
 import { AddProviderSheet } from "./add-provider-sheet";
 import { useProviderConfigActions, type ProviderEntry } from "./provider-config";
 import { ProviderGlyph } from "./provider-glyph";
@@ -95,6 +96,7 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
 
   return (
     <>
+      <CliproxyapiSettingsCard serverId={serverId} />
       <SettingsSection
         title={t("settings.providers.title")}
         trailing={addButton}

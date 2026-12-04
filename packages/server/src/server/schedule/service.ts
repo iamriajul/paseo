@@ -1064,7 +1064,7 @@ export class ScheduleService {
     now: Date,
   ): Promise<{ schedule: StoredSchedule; runId: string } | null> {
     let claimed: { schedule: StoredSchedule; runId: string } | null = null;
-    const updatedSchedule = await this.store.update(scheduleId, async (schedule) => {
+    await this.store.update(scheduleId, async (schedule) => {
       if (
         schedule.status !== "active" ||
         !schedule.nextRunAt ||

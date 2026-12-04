@@ -1981,7 +1981,7 @@ test("workspace mark unread selects the newest finished workspace root", async (
   });
 
   expect(markedAgentIds).toEqual(["root-agent"]);
-  expect(findByType(emitted, "workspace.mark_unread.response").payload).toEqual({
+  expect(findByType(emitted, "workspace.mark_unread.response").payload).toMatchObject({
     requestId: "req-mark-unread",
     workspaceId: workspace.workspaceId,
     markedAgentId: "root-agent",
@@ -2072,7 +2072,7 @@ test("workspace mark unread selects a finished cross-workspace child with scoped
     });
 
     expect(markedAgentIds).toEqual(["newer-child"]);
-    expect(findByType(emitted, "workspace.mark_unread.response").payload).toEqual({
+    expect(findByType(emitted, "workspace.mark_unread.response").payload).toMatchObject({
       requestId: "req-mark-unread",
       workspaceId: workspace.workspaceId,
       markedAgentId: "newer-child",
@@ -2152,7 +2152,7 @@ test("workspace mark unread rejects workspaces without a read root agent", async
     requestId: "req-mark-unread",
   });
 
-  expect(findByType(emitted, "workspace.mark_unread.response").payload).toEqual({
+  expect(findByType(emitted, "workspace.mark_unread.response").payload).toMatchObject({
     requestId: "req-mark-unread",
     workspaceId: workspace.workspaceId,
     markedAgentId: null,
@@ -2187,18 +2187,21 @@ test("workspace mark unread sets stored agent attention to true and finished", a
     requiresAttention: false,
     attentionReason: null,
   });
-  const session = createSessionForWorkspaceTests({ onMessage: (message) => emitted.push(message) });
+  const markedAgentIds: string[] = [];
+  const session = createSessionForWorkspaceTests({
+    onMessage: (message) => emitted.push(message),
+    agentManager: {
+      markAgentUnread: async (agentId: string) => {
+        markedAgentIds.push(agentId);
+      },
+    },
+  });
 
   session.workspaceRegistry.list = async () => [workspace];
   session.workspaceRegistry.get = async (id: string) =>
     id === workspace.workspaceId ? workspace : null;
   session.projectRegistry.list = async () => [project];
   session.projectRegistry.get = async (id: string) => (id === project.projectId ? project : null);
-  session.agentStorage.get = async (agentId: string) =>
-    agentId === storedRecord.id ? storedRecord : null;
-  session.agentStorage.upsert = async (record: unknown) => {
-    storedRecord = record as StoredAgentRecord;
-  };
   session.listAgentPayloads = async () => [
     makeAgent({
       id: storedRecord.id,
@@ -2217,9 +2220,7 @@ test("workspace mark unread sets stored agent attention to true and finished", a
     requestId: "req-unread-1",
   });
 
-  expect(storedRecord.requiresAttention).toBe(true);
-  expect(storedRecord.attentionReason).toBe("finished");
-  expect(storedRecord.attentionTimestamp).not.toBeNull();
+  expect(markedAgentIds).toEqual([storedRecord.id]);
   expect(findByType(emitted, "workspace.mark_unread.response").payload).toMatchObject({
     requestId: "req-unread-1",
     workspaceId: workspace.workspaceId,
@@ -2227,12 +2228,6 @@ test("workspace mark unread sets stored agent attention to true and finished", a
     success: true,
     error: null,
   });
-  const agentUpdate = findByType(emitted, "agent_update");
-  expect(agentUpdate.payload.kind).toBe("upsert");
-  if (agentUpdate.payload.kind === "upsert") {
-    expect(agentUpdate.payload.agent.requiresAttention).toBe(true);
-    expect(agentUpdate.payload.agent.attentionReason).toBe("finished");
-  }
 });
 
 test("workspace mark unread responds with an error for non-existent workspace", async () => {
@@ -2299,7 +2294,15 @@ test("workspace mark unread can mark multiple workspaces in one request", async 
       }),
     ]),
   );
-  const session = createSessionForWorkspaceTests({ onMessage: (message) => emitted.push(message) });
+  const markedAgentIds: string[] = [];
+  const session = createSessionForWorkspaceTests({
+    onMessage: (message) => emitted.push(message),
+    agentManager: {
+      markAgentUnread: async (agentId: string) => {
+        markedAgentIds.push(agentId);
+      },
+    },
+  });
 
   session.workspaceRegistry.list = async () => workspaces;
   session.workspaceRegistry.get = async (id: string) =>
@@ -2307,11 +2310,6 @@ test("workspace mark unread can mark multiple workspaces in one request", async 
   session.projectRegistry.list = async () => projects;
   session.projectRegistry.get = async (id: string) =>
     projects.find((project) => project.projectId === id) ?? null;
-  session.agentStorage.get = async (agentId: string) => storedRecords.get(agentId) ?? null;
-  session.agentStorage.upsert = async (record: unknown) => {
-    const storedRecord = record as StoredAgentRecord;
-    storedRecords.set(storedRecord.id, storedRecord);
-  };
   session.listAgentPayloads = async () =>
     Array.from(storedRecords.values()).map((record) => {
       const owner = workspaces.find((workspace) => workspace.cwd === record.cwd);
@@ -2332,10 +2330,7 @@ test("workspace mark unread can mark multiple workspaces in one request", async 
     requestId: "req-unread-multi",
   });
 
-  expect(Array.from(storedRecords.values()).map((record) => record.requiresAttention)).toEqual([
-    true,
-    true,
-  ]);
+  expect(markedAgentIds).toEqual(["stored-agent-1", "stored-agent-2"]);
   expect(findByType(emitted, "workspace.mark_unread.response").payload).toMatchObject({
     requestId: "req-unread-multi",
     workspaceId: workspaces.map((workspace) => workspace.workspaceId),

@@ -81,6 +81,20 @@ export function resolveEffectiveThinkingOptionId(options: {
   return normalizeThinkingOptionId(options.configuredThinkingOptionId);
 }
 
+function projectAgentAttentionFields(agent: ManagedAgent): {
+  requiresAttention: boolean;
+  attentionReason: StoredAgentRecord["attentionReason"];
+  attentionTimestamp: string | null;
+} {
+  return {
+    requiresAttention: agent.attention.requiresAttention,
+    attentionReason: agent.attention.requiresAttention ? agent.attention.attentionReason : null,
+    attentionTimestamp: agent.attention.requiresAttention
+      ? agent.attention.attentionTimestamp.toISOString()
+      : null,
+  };
+}
+
 export function toStoredAgentRecord(
   agent: ManagedAgent,
   options?: ProjectionOptions,
@@ -112,11 +126,7 @@ export function toStoredAgentRecord(
     persistence,
     ...projectSessionMetrics(agent.sessionMetrics),
     lastError: agent.lastError ?? undefined,
-    requiresAttention: agent.attention.requiresAttention,
-    attentionReason: agent.attention.requiresAttention ? agent.attention.attentionReason : null,
-    attentionTimestamp: agent.attention.requiresAttention
-      ? agent.attention.attentionTimestamp.toISOString()
-      : null,
+    ...projectAgentAttentionFields(agent),
     internal: options?.internal,
     ...(agent.background ? { background: true } : {}),
     owner: agent.owner,
@@ -210,14 +220,7 @@ export function toAgentPayload(
   }
 
   // Handle attention state
-  payload.requiresAttention = agent.attention.requiresAttention;
-  if (agent.attention.requiresAttention) {
-    payload.attentionReason = agent.attention.attentionReason;
-    payload.attentionTimestamp = agent.attention.attentionTimestamp.toISOString();
-  } else {
-    payload.attentionReason = null;
-    payload.attentionTimestamp = null;
-  }
+  Object.assign(payload, projectAgentAttentionFields(agent));
 
   return payload;
 }
@@ -314,10 +317,10 @@ type CacheWarmState = Pick<
 
 /** The agent's explicit idle-cap compaction choice; an unset one follows the host default. */
 function projectCacheAutoCompact(
-  config: { featureValues?: Record<string, unknown> | null } | null | undefined,
+  config: { providerOptions?: Record<string, unknown> | null } | null | undefined,
 ): Pick<AgentSnapshotPayload, "cacheAutoCompact" | "cacheWarmMaxPings"> {
-  const value = config?.featureValues?.[CACHE_AUTO_COMPACT_FEATURE_ID];
-  const maxPings = config?.featureValues?.[CACHE_WARM_MAX_PINGS_FEATURE_ID];
+  const value = config?.providerOptions?.[CACHE_AUTO_COMPACT_FEATURE_ID];
+  const maxPings = config?.providerOptions?.[CACHE_WARM_MAX_PINGS_FEATURE_ID];
   return {
     ...(typeof value === "boolean" ? { cacheAutoCompact: value } : {}),
     ...(isCacheWarmMaxPingsValue(maxPings) ? { cacheWarmMaxPings: maxPings } : {}),
@@ -350,6 +353,16 @@ function projectStoredRuntimeActive(
   return record.provider === "claude" ? { runtimeActive: false } : {};
 }
 
+function projectStoredAttentionFields(
+  record: StoredAgentRecord,
+): Pick<AgentSnapshotPayload, "requiresAttention" | "attentionReason" | "attentionTimestamp"> {
+  return {
+    requiresAttention: record.requiresAttention ?? false,
+    attentionReason: record.attentionReason ?? null,
+    attentionTimestamp: record.attentionTimestamp ?? null,
+  };
+}
+
 export function buildStoredAgentPayload(
   record: StoredAgentRecord,
   validProviders: Iterable<AgentProvider>,
@@ -360,6 +373,18 @@ export function buildStoredAgentPayload(
     lastResponseAt?: string | null;
   },
 ): AgentSnapshotPayload {
+  const defaultCapabilities: AgentCapabilityFlags = {
+    supportsStreaming: false,
+    supportsSessionPersistence: true,
+    supportsDynamicModes: false,
+    supportsMcpServers: false,
+    supportsReasoningStream: false,
+    supportsToolInvocations: true,
+    supportsRewindConversation: false,
+    supportsRewindFiles: false,
+    supportsRewindBoth: false,
+  };
+
   const createdAt = new Date(record.createdAt);
   const updatedAt = new Date(resolveStoredAgentUpdatedAt(record));
 
@@ -369,7 +394,7 @@ export function buildStoredAgentPayload(
   const persistence = projectPersistenceHandleForWire(
     buildStoredPersistenceHandle(record, validProviders),
   );
-  const thinking = resolveStoredAgentThinking(record, runtimeInfo);
+  const thinkingOptionId = record.config?.thinkingOptionId ?? null;
 
   return {
     id: record.id,
@@ -377,8 +402,11 @@ export function buildStoredAgentPayload(
     cwd: record.cwd,
     ...(record.workspaceId ? { workspaceId: record.workspaceId } : {}),
     model: record.config?.model ?? null,
-    thinkingOptionId: thinking.thinkingOptionId,
-    effectiveThinkingOptionId: thinking.effectiveThinkingOptionId,
+    thinkingOptionId,
+    effectiveThinkingOptionId: resolveEffectiveThinkingOptionId({
+      runtimeInfo,
+      configuredThinkingOptionId: thinkingOptionId,
+    }),
     ...(runtimeInfo ? { runtimeInfo } : {}),
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
@@ -393,9 +421,7 @@ export function buildStoredAgentPayload(
     pendingPermissions: [],
     persistence,
     title: record.title ?? null,
-    requiresAttention: record.requiresAttention ?? false,
-    attentionReason: record.attentionReason ?? null,
-    attentionTimestamp: record.attentionTimestamp ?? null,
+    ...projectStoredAttentionFields(record),
     archivedAt: record.archivedAt ?? null,
     ...visibilityFlags(record),
     labels: normalizeLabels(record.labels),

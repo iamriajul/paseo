@@ -26,25 +26,41 @@ import { ImageGalleryView } from "@/file-explorer/gallery/view";
 import type { ImageGallery } from "@/file-explorer/gallery/model";
 import { useFileTabActions } from "./actions";
 
-/**
- * The file tab: stats the file, picks its panel and mounts it. The panel reads, saves and shows
- * its own loading; the tab only knows the file exists, its kind, and whether the panel has
- * unsaved changes.
- */
-export function FilePane({
-  serverId,
-  workspaceId,
-  workspaceRoot,
-  location,
-  navigationRevision,
+function FilePaneErrorMessage({
+  isHostUnavailable,
+  snapshot,
+  onRetry,
 }: {
+  isHostUnavailable: boolean;
+  snapshot: FileHandleSnapshot;
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation();
+  if (isHostUnavailable && snapshot.status !== "ready") {
+    return <Text style={styles.errorText}>{t("workspace.terminal.hostDisconnected")}</Text>;
+  }
+  return (
+    <>
+      <Text style={styles.errorText}>
+        {snapshot.status === "error" ? snapshot.error : t("panels.file.notFound")}
+      </Text>
+      {onRetry ? (
+        <Button variant="outline" onPress={onRetry}>
+          {t("common.actions.retry")}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+function useFilePaneState(input: {
   serverId: string;
   workspaceId?: string | null;
   workspaceRoot: string;
   location: WorkspaceFileLocation;
   navigationRevision: number;
 }) {
-  const { t } = useTranslation();
+  const { serverId, workspaceId, workspaceRoot, location, navigationRevision } = input;
   const connectionStatus = useHostRuntimeConnectionStatus(serverId);
   const isHostUnavailable = connectionStatus === "offline" || connectionStatus === "error";
   const root = workspaceRoot.trim();
@@ -69,7 +85,12 @@ export function FilePane({
   const snapshot = useFileHandleSnapshot(handle);
   const targetKey = target ? `${target.cwd}:${target.path}` : null;
   // An image in a folder Files has listed pages through that folder's images.
-  const gallery = useImageGallery({ serverId, workspaceId, workspaceRoot: root, filePath: path });
+  const gallery = useImageGallery({
+    serverId,
+    workspaceId: workspaceId ?? "",
+    workspaceRoot: root,
+    filePath: path,
+  });
   const { panel, choice } = useFilePanelChoice({
     serverId,
     targetKey,
@@ -85,6 +106,52 @@ export function FilePane({
     target: !isHostUnavailable ? target : null,
     active: isActive,
   });
+  return {
+    isHostUnavailable,
+    root,
+    path,
+    target,
+    targetKey,
+    handle,
+    snapshot,
+    gallery,
+    panel,
+    choice,
+    actions,
+  };
+}
+
+/**
+ * The file tab: stats the file, picks its panel and mounts it. The panel reads, saves and shows
+ * its own loading; the tab only knows the file exists, its kind, and whether the panel has
+ * unsaved changes.
+ */
+export function FilePane({
+  serverId,
+  workspaceId,
+  workspaceRoot,
+  location,
+  navigationRevision,
+}: {
+  serverId: string;
+  workspaceId?: string | null;
+  workspaceRoot: string;
+  location: WorkspaceFileLocation;
+  navigationRevision: number;
+}) {
+  const {
+    isHostUnavailable,
+    root,
+    path,
+    target,
+    targetKey,
+    handle,
+    snapshot,
+    gallery,
+    panel,
+    choice,
+    actions,
+  } = useFilePaneState({ serverId, workspaceId, workspaceRoot, location, navigationRevision });
   const [modified, setModified] = useState(false);
   usePublishPanelInstanceAttributes({ modified, suspendPendingSave: handle?.holdWrites });
   const panelLocation = useMemo(
@@ -99,7 +166,7 @@ export function FilePane({
   const outsideBar = (
     <OutsideFileBar
       serverId={serverId}
-      workspaceId={workspaceId}
+      workspaceId={workspaceId ?? null}
       workspaceRoot={root}
       filePath={path}
     />
@@ -125,8 +192,9 @@ export function FilePane({
       </View>
     );
   }
-  if (isHostUnavailable && snapshot.status !== "ready" && target) {
-    body = <Text style={styles.errorText}>{t("workspace.terminal.hostDisconnected")}</Text>;
+  const showDisconnectedError = isHostUnavailable && snapshot.status !== "ready" && Boolean(target);
+  if (showDisconnectedError) {
+    body = <FilePaneErrorMessage isHostUnavailable snapshot={snapshot} />;
   } else if (!handle || snapshot.status === "loading") {
     return (
       <View style={styles.container} testID="workspace-file-pane">
@@ -135,14 +203,7 @@ export function FilePane({
     );
   } else if (snapshot.status === "missing" || snapshot.status === "error") {
     body = (
-      <>
-        <Text style={styles.errorText}>
-          {snapshot.status === "error" ? snapshot.error : t("panels.file.notFound")}
-        </Text>
-        <Button variant="outline" onPress={handle.retry}>
-          {t("common.actions.retry")}
-        </Button>
-      </>
+      <FilePaneErrorMessage isHostUnavailable={false} snapshot={snapshot} onRetry={handle.retry} />
     );
   } else if (!panel || tooLarge) {
     return (

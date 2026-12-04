@@ -44,7 +44,7 @@ export default function contribute(client) {
     const daemon = spawnTsx(
       path.resolve(__dirname, "../../fixtures/builtin-settings/daemon.mts"),
       [root, new URL(baseURL!).origin, testInfo.outputPath("daemon"), appPackage.version],
-      { stdio: ["ignore", "inherit", "inherit", "ipc"] },
+      { label: "builtin-plugin-settings-daemon", stdio: ["ignore", "inherit", "inherit", "ipc"] },
     );
     try {
       const [host] = await Promise.race([

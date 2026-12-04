@@ -25,6 +25,7 @@ describe("selectHostBadges showIcon", () => {
       serverId: "beta",
       label: "Beta",
       color: "none",
+      icon: "server",
       showLabel: true,
       showIcon: false,
     });

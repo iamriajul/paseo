@@ -1,7 +1,6 @@
-import type { AgentStreamEventPayload } from "@getpaseo/protocol/messages";
 import type { AgentStreamReducerEvent } from "./session-stream-reducers";
 
-export function isUserMessageStreamEvent(event: AgentStreamEventPayload): boolean {
+export function isUserMessageStreamEvent(event: AgentStreamReducerEvent["event"]): boolean {
   return event.type === "timeline" && event.item.type === "user_message";
 }
 

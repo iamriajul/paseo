@@ -924,7 +924,8 @@ function summarizeBrowserSuccess(
       const location = tab.location ? ` location=${tab.location}` : "";
       // Fork: an idle server tab whose page was unloaded (docs/server-browser.md).
       const suspended = tab.suspended ? " suspended (the next command reloads its page)" : "";
-      return `- browserId=${tab.browserId}${active}${location}${suspended} title=${JSON.stringify(tab.title || "Untitled")} url=${tab.url} host=${JSON.stringify(tab.browserHost.label)}`;
+      const host = tab.browserHost ? ` host=${JSON.stringify(tab.browserHost.label)}` : "";
+      return `- browserId=${tab.browserId}${active}${location}${suspended} title=${JSON.stringify(tab.title || "Untitled")} url=${tab.url}${host}`;
     });
     return withDialogs(
       [
@@ -936,7 +937,7 @@ function summarizeBrowserSuccess(
 
   if (payload.result.command === "new_tab") {
     return withDialogs(
-      `Created browser tab browserId=${payload.result.browserId}${payload.result.location ? ` location=${payload.result.location}` : ""} url=${payload.result.url} on ${payload.result.browserHost.label}. Use this browserId for tab-scoped browser tools.`,
+      `Created browser tab browserId=${payload.result.browserId}${payload.result.location ? ` location=${payload.result.location}` : ""} url=${payload.result.url}${payload.result.browserHost ? ` on ${payload.result.browserHost.label}` : ""}. Use this browserId for tab-scoped browser tools.`,
     );
   }
 

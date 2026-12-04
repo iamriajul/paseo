@@ -206,6 +206,7 @@ describe("getClaudeModels", () => {
       .filter((model) => model.isSelectable !== false && model.legacy !== true)
       .map((model) => model.id);
     expect(current).toEqual([
+      "claude-opus-5-5[1m]",
       "claude-opus-5-5",
       "claude-mythos-5-2",
       "claude-fable-5-2",
@@ -214,12 +215,12 @@ describe("getClaudeModels", () => {
     ]);
     expect(
       getClaudeModels().filter((model) => model.isSelectable !== false && model.legacy === true),
-    ).toHaveLength(15);
+    ).toHaveLength(18);
   });
 
   it("never marks the default model legacy on an older Claude Code", () => {
     const defaultModel = getClaudeModels("2.1.279").find((model) => model.isDefault);
-    expect(defaultModel?.id).toBe("claude-opus-5");
+    expect(defaultModel?.id).toBe("claude-opus-5[1m]");
     expect(defaultModel?.legacy).toBeUndefined();
     expect(getClaudeModels("2.1.218").find((model) => model.isDefault)?.legacy).toBeUndefined();
   });
@@ -278,7 +279,6 @@ describe("getClaudeModels", () => {
       "high",
       "xhigh",
       "max",
-      CLAUDE_ULTRACODE_THINKING_OPTION_ID,
     ]);
     expect(models.get("claude-fable-5")?.thinkingOptions?.map((option) => option.id)).not.toContain(
       CLAUDE_DISABLED_THINKING_OPTION_ID,
@@ -289,7 +289,6 @@ describe("getClaudeModels", () => {
       "high",
       "xhigh",
       "max",
-      CLAUDE_ULTRACODE_THINKING_OPTION_ID,
     ]);
   });
 
@@ -472,7 +471,9 @@ describe("ClaudeAgentClient.fetchCatalog", () => {
       { id: "low", label: "Low" },
       { id: "medium", label: "Medium" },
       { id: "high", label: "High", isDefault: true },
+      { id: "xhigh", label: "Extra High" },
       { id: "max", label: "Max" },
+      { id: "ultracode", label: "Ultra Code" },
     ];
     const fableThinkingOptions = [
       { id: "low", label: "Low" },
@@ -1707,7 +1708,6 @@ describe("enrichClaudeCatalogModel", () => {
       "high",
       "xhigh",
       "max",
-      "ultracode",
     ]);
     expect(model.defaultThinkingOptionId).toBe("high");
   });

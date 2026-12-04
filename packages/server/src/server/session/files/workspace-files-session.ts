@@ -1,4 +1,3 @@
-import path from "node:path";
 import type pino from "pino";
 import type { OwnedOperation, SessionDelivery } from "../owned-subscriptions/index.js";
 import type { FileVersion } from "@getpaseo/protocol/messages";
@@ -941,5 +940,3 @@ async function openFolderDownload(
     abort,
   };
 }
-
-const DAEMON_STATE_REFUSAL = { status: "error", error: DAEMON_STATE_ACCESS_MESSAGE } as const;

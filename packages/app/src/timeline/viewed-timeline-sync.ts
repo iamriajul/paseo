@@ -51,6 +51,18 @@ function isPaintedFromReplica(
   );
 }
 
+function resolveUnrangedCacheAction(
+  beforeTimeline: ReturnType<typeof selectAgentTimelineState>,
+  currentTimeline: ReturnType<typeof selectAgentTimelineState>,
+): "keep_stored" | "skip" | "apply" {
+  if (beforeTimeline.status === "painted") {
+    return currentTimeline.status === "painted" && currentTimeline.items === beforeTimeline.items
+      ? "keep_stored"
+      : "skip";
+  }
+  return currentTimeline.status === "cold" ? "apply" : "skip";
+}
+
 async function prepareCachedTimeline(input: {
   serverId: string;
   agentId: string;
@@ -71,12 +83,9 @@ async function prepareCachedTimeline(input: {
   const currentHead = session?.agentStreamHead.get(input.agentId);
   if (currentTimeline.status === "synced") return undefined;
   if (!stored.range) {
-    if (beforeTimeline.status === "painted") {
-      return currentTimeline.status === "painted" && currentTimeline.items === beforeTimeline.items
-        ? stored
-        : undefined;
-    }
-    if (currentTimeline.status !== "cold") return undefined;
+    const action = resolveUnrangedCacheAction(beforeTimeline, currentTimeline);
+    if (action === "keep_stored") return stored;
+    if (action === "skip") return undefined;
   }
   // Fork: a second prepare over rows this replica already painted would hand them back in as
   // the live head, and the canonical last reply would land in the head as an open turn.

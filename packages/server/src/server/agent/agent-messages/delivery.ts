@@ -209,10 +209,7 @@ interface Dependencies {
   subscribe?: (listener: (recipientId: string) => void) => () => void;
   /** Notify before a recipient's turn is stopped with no prompt replacing it. */
   onStop?: (listener: (recipientId: string) => void) => () => void;
-  tryRunOutOfBand?(
-    request: AgentMessageDispatchRequest,
-    onAccepted: () => void,
-  ): Promise<boolean>;
+  tryRunOutOfBand?(request: AgentMessageDispatchRequest, onAccepted: () => void): Promise<boolean>;
   /** Hand a batch to the recipient. Resolves once the provider admitted it. */
   dispatch(request: AgentMessageDispatchRequest): Promise<PromptDispatchDisposition>;
   /** Bound the wait for the provider to admit a direct prompt. Unbounded when absent. */
@@ -759,7 +756,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     error: unknown;
     recipientId: string;
     messages: Admitted[];
-    request: DispatchRequest;
+    request: AgentMessageDispatchRequest;
     stopped: () => boolean;
   }): Promise<"retry" | "done"> {
     const { error, recipientId, messages, request, stopped } = input;

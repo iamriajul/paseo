@@ -109,6 +109,14 @@ export const BUILTIN_TOOL_METADATA = {
     scope: "agent",
     permission: "workspace.read",
   },
+
+  // Backlog tasks
+  list_backlog_tasks: { group: "orchestration", scope: "both", permission: "workspace.read" },
+  get_backlog_task: { group: "orchestration", scope: "both", permission: "workspace.read" },
+  create_backlog_task: { group: "orchestration", scope: "both", permission: "workspace.write" },
+  update_backlog_task: { group: "orchestration", scope: "both", permission: "workspace.write" },
+  resolve_backlog_task: { group: "orchestration", scope: "both", permission: "workspace.write" },
+  delete_backlog_task: { group: "orchestration", scope: "both", permission: "workspace.write" },
 } as const satisfies Record<string, PaseoToolMetadata>;
 
 export type BuiltInToolName = keyof typeof BUILTIN_TOOL_METADATA;

@@ -1,8 +1,5 @@
 import { webContents as allWebContents, type WebContents } from "electron";
-import {
-  PASEO_BROWSER_PROFILE_PARTITION,
-  parseBrowserPartition,
-} from "../browser-partition.js";
+import { PASEO_BROWSER_PROFILE_PARTITION, parseBrowserPartition } from "../browser-partition.js";
 import {
   BROWSER_NEW_TAB_REQUEST_EVENT,
   buildBrowserPopupWebPreferences,
@@ -90,7 +87,10 @@ export function registerAttachedPaseoBrowser(input: RegisterAttachedBrowserInput
   const parsed = parseBrowserPartition(input.partition);
   const isForkPerBrowserPartition =
     !parsed && input.partition.startsWith(`${PASEO_BROWSER_PROFILE_PARTITION}-`);
-  if ((!parsed && !isForkPerBrowserPartition) || guest.session !== input.sessionFromPartition(input.partition)) {
+  if (
+    (!parsed && !isForkPerBrowserPartition) ||
+    guest.session !== input.sessionFromPartition(input.partition)
+  ) {
     return false;
   }
   if (parsed?.route === "host" && !(input.isAllowedHostSession?.(guest.session) ?? false)) {

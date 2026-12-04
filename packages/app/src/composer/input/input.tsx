@@ -1474,6 +1474,10 @@ function resolvePresentationSendDisabled(input: {
   );
 }
 
+function resolveShowFocusBorder(isFocused: boolean, readOnly: boolean, disabled: boolean) {
+  return isFocused && !readOnly && !disabled;
+}
+
 function shouldShowFullscreenControl(
   compact: boolean,
   readOnly: boolean,
@@ -2268,7 +2272,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       void handleStopRealtimeVoice();
     }, [handleStopRealtimeVoice]);
 
-    const showFocusBorder = isInputFocused && !readOnly && !disabled;
+    const showFocusBorder = resolveShowFocusBorder(isInputFocused, readOnly, disabled);
     const inputWrapperCombinedStyle = useMemo(
       () => [
         styles.inputWrapper,

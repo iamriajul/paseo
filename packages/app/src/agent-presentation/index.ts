@@ -1,7 +1,6 @@
 import { isSideQuestionAgent } from "@getpaseo/protocol/agent-labels";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/shallow";
-import { useTranslation } from "react-i18next";
 import { i18n } from "@/i18n/i18next";
 import { useProviderIcon } from "@/components/provider-icons";
 import type { PanelDescriptor } from "@/panels/panel-registry";
@@ -33,16 +32,30 @@ export function useAgentDescriptor(
       const session = state.sessions[context.serverId];
       const agent =
         session?.agents?.get(target.agentId) ?? session?.agentDetails?.get(target.agentId) ?? null;
+      const isTurnActive = selectAgentTurnPresentation(session, target.agentId).isActive;
+      if (!agent) {
+        return {
+          provider: "codex" as const,
+          title: null,
+          isSideQuestion: false,
+          status: null,
+          backgroundWork: undefined,
+          pendingPermissionCount: 0,
+          requiresAttention: false,
+          attentionReason: null,
+          isTurnActive,
+        };
+      }
       return {
-        provider: agent?.provider ?? "codex",
-        title: agent?.title ?? null,
-        isSideQuestion: isSideQuestionAgent({ labels: agent?.labels }),
-        status: agent?.status ?? null,
-        backgroundWork: agent?.backgroundWork,
-        pendingPermissionCount: agent?.pendingPermissions.length ?? 0,
-        requiresAttention: agent?.requiresAttention ?? false,
-        attentionReason: agent?.attentionReason ?? null,
-        isTurnActive: selectAgentTurnPresentation(session, target.agentId).isActive,
+        provider: agent.provider,
+        title: agent.title,
+        isSideQuestion: isSideQuestionAgent({ labels: agent.labels }),
+        status: agent.status,
+        backgroundWork: agent.backgroundWork,
+        pendingPermissionCount: agent.pendingPermissions.length,
+        requiresAttention: agent.requiresAttention ?? false,
+        attentionReason: agent.attentionReason ?? null,
+        isTurnActive,
       };
     }),
   );

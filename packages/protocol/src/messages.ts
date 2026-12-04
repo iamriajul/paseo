@@ -270,12 +270,7 @@ const MutableMetadataGenerationConfigSchema = z
     providers: z.array(MutableStructuredGenerationProviderSchema).default([]),
     // COMPAT(metadataGenerationInstructions): added in v0.18.0, keep optional while older daemons omit it.
     instructions: z.string().optional(),
-    customEndpoint: MetadataCustomEndpointSchema.default({
-      enabled: false,
-      baseUrl: "",
-      apiKey: "",
-      model: "",
-    }),
+    customEndpoint: MetadataCustomEndpointSchema.optional(),
   })
   .passthrough();
 
@@ -394,12 +389,6 @@ export const MutableDaemonConfigSchema = z
     cliproxyapi: CliproxyapiConfigSchema.optional(),
     metadataGeneration: MutableMetadataGenerationConfigSchema.default({
       providers: [],
-      customEndpoint: {
-        enabled: false,
-        baseUrl: "",
-        apiKey: "",
-        model: "",
-      },
     }),
     autoArchiveAfterMerge: z.boolean().default(false),
     enableTerminalAgentHooks: z.boolean().default(false),

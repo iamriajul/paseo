@@ -123,17 +123,22 @@ export function useStreamHistoryWindow(input: {
     return revealLoadedHistory() || (await loadRemoteOlder());
   }, [loadRemoteOlder, revealLoadedHistory]);
 
-  // Everything loaded is mounted and still draws fewer rows than a window holds, as when the
-  // daemon's tail page is mostly warm-ups. The chat looks empty and has nothing to scroll, so
-  // fetch older pages without waiting for a gesture until the rows fill a window or history ends.
+  // Everything loaded is mounted and still draws fewer rows than a window holds because hidden
+  // warm-up rows ate the tail page. The chat looks empty and has nothing to scroll, so fetch
+  // older pages without waiting for a gesture until the rows fill a window or history ends.
+  // Only fire when hidden warm-ups are actually present: a normal short page from an older
+  // daemon should not trigger unsolicited pagination behind history-start-pagination.
   // One request per oldest row bounds it: a page that adds nothing does not repeat.
   const minRenderedRows = getMountedRecentStreamItems();
   const oldestItemId = items[0]?.id ?? null;
+  const renderedRows = countRenderedStreamRows(items, minRenderedRows);
+  const hasHiddenWarmUps = renderedRows < Math.min(items.length, minRenderedRows);
   const needsOlderRows =
     start === 0 &&
     oldestItemId !== null &&
     remoteHasOlder &&
-    countRenderedStreamRows(items, minRenderedRows) < minRenderedRows;
+    hasHiddenWarmUps &&
+    renderedRows < minRenderedRows;
   const filledFromOldestRef = useRef<string | null>(null);
   useEffect(() => {
     if (!needsOlderRows || isLoadingRemoteOlder || filledFromOldestRef.current === oldestItemId) {

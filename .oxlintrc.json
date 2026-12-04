@@ -638,7 +638,6 @@
         "packages/app/src/background-tasks/track.tsx",
         "packages/app/src/components/attention-banner-host.tsx",
         "packages/app/src/components/explorer-ports-pane.tsx",
-        "packages/app/src/components/read-aloud-buttons.tsx",
         "packages/app/src/components/sidebar/sidebar-backlog-row.tsx",
         "packages/app/src/composer/todo-pill.tsx",
         "packages/app/src/desktop/browser/pane/index.android.tsx",

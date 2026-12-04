@@ -3480,6 +3480,20 @@ export class Session {
     switch (msg.type) {
       case "metadataGeneration.customEndpoint.listModels.request":
         return this.handleMetadataCustomEndpointListModelsRequest(msg);
+      case "voice.read_aloud.rewrite.request":
+        // COMPAT(voiceReadAloudRewrite): feature removed in v0.15.922; keep replying cleanly to old clients until 2027-04-03.
+        this.emit({
+          type: "voice.read_aloud.rewrite.response",
+          payload: {
+            requestId: msg.requestId,
+            rewrittenText: null,
+            error: {
+              code: "unsupported",
+              message: "Read-aloud rewrite has been removed.",
+            },
+          },
+        });
+        return Promise.resolve();
       case "voice.dictation.polish.request":
         return this.handleVoiceDictationPolishRequest(msg);
       case "models.dev.lookup_model.request":

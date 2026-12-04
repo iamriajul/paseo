@@ -1417,12 +1417,6 @@ describe("DaemonConfigStore", () => {
       undefined,
     );
 
-    const defaultCustomEndpoint = {
-      enabled: false,
-      baseUrl: "",
-      apiKey: "",
-      model: "",
-    };
     const updated = await store.patch({
       metadataGeneration: {
         instructions: "  Write in Simplified Chinese.\nDo not use em dashes.  ",
@@ -1431,7 +1425,6 @@ describe("DaemonConfigStore", () => {
     expect(updated.metadataGeneration).toEqual({
       providers: [{ provider: "claude", model: "haiku" }],
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
-      customEndpoint: defaultCustomEndpoint,
     });
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
@@ -1446,7 +1439,6 @@ describe("DaemonConfigStore", () => {
     expect(withProviders.metadataGeneration).toEqual({
       providers: [{ provider: "codex", model: "gpt-5.4-mini" }],
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
-      customEndpoint: defaultCustomEndpoint,
     });
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({
       providers: [{ provider: "codex", model: "gpt-5.4-mini" }],
@@ -1458,7 +1450,6 @@ describe("DaemonConfigStore", () => {
     expect(afterRemove.metadataGeneration).toEqual({
       providers: [],
       instructions: "Write in Simplified Chinese.\nDo not use em dashes.",
-      customEndpoint: defaultCustomEndpoint,
     });
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({
       providers: [],
@@ -1471,7 +1462,6 @@ describe("DaemonConfigStore", () => {
     });
     expect(cleared.metadataGeneration).toEqual({
       providers: [],
-      customEndpoint: defaultCustomEndpoint,
     });
     expect(cleared.metadataGeneration.instructions).toBeUndefined();
     expect(loadPersistedConfig(paseoHome).agents?.metadataGeneration).toEqual({ providers: [] });
@@ -1495,12 +1485,7 @@ describe("DaemonConfigStore", () => {
       undefined,
     );
 
-    expect(store.get().metadataGeneration.customEndpoint).toEqual({
-      enabled: false,
-      baseUrl: "",
-      apiKey: "",
-      model: "",
-    });
+    expect(store.get().metadataGeneration.customEndpoint).toBeUndefined();
 
     await store.patch({
       metadataGeneration: {

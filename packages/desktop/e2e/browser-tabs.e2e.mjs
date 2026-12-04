@@ -1695,7 +1695,8 @@ async function main() {
       return;
     }
     const checkPinnedTabs = async () => {
-      const pinnedClient = await createCallerClient(
+      const pinnedClient = await connectBrowserToolClient(
+        daemonPort,
         await createCallerAgent(daemonPort, workspaceIds[2]),
       );
       try {

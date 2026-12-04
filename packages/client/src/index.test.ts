@@ -1646,7 +1646,6 @@ test("config actions delegate to existing daemon config RPCs", async () => {
       browserTools: { enabled: false },
       metadataGeneration: {
         providers: [],
-        customEndpoint: { enabled: false, baseUrl: "", apiKey: "", model: "" },
       },
       autoArchiveAfterMerge: false,
       autoResumeOnRateLimit: true,
@@ -1706,7 +1705,6 @@ test("config actions delegate to existing daemon config RPCs", async () => {
       browserTools: { enabled: false },
       metadataGeneration: {
         providers: [],
-        customEndpoint: { enabled: false, baseUrl: "", apiKey: "", model: "" },
       },
       autoArchiveAfterMerge: false,
       autoResumeOnRateLimit: true,

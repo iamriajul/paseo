@@ -21,7 +21,7 @@ function harness(items: StreamItem[], mounted: string[]) {
     scrollToBottom: () => {},
     scrollToItem: () => {},
     prepareForViewportChange: () => {},
-    holdReadingPosition: () => {},
+    holdRow: (_rowId, apply) => apply(),
     scrollToMessagePoint: (messageId, point) => {
       scrolls.push({ messageId, point });
     },

@@ -3,7 +3,7 @@ import type { Socket } from "node:net";
 import zlib from "node:zlib";
 import type { RequestHandler } from "express";
 import type { Logger } from "pino";
-import { stripHopByHopHeaders } from "../service-proxy.js";
+import { stripHopByHopHeaders } from "./http-utils.js";
 import { createHtmlInjectionStream } from "./html-injection.js";
 import { buildInjectedScripts } from "./inject/index.js";
 import { transformPreviewResponseHeaders } from "./response-headers.js";

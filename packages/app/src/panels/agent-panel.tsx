@@ -150,7 +150,6 @@ import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
 import { applyLegacyDaemonWorkspaceOwnership } from "@/workspace/legacy-daemon-workspaces";
 import type { WorkspaceFileOpenRequest } from "@/workspace/file-open";
 import { buildDraftAgentSetup, type ClientSlashCommand } from "@/client-slash-commands";
-import { useIsRateLimitCooldownActive } from "@/rate-limit-cooldown/use-rate-limit-cooldown";
 
 interface ChatAgentStateShape {
   serverId: string | null;
@@ -1219,6 +1218,35 @@ function ChatAgentContent({
   );
 }
 
+function resolveChatAgentReadyFlags(input: {
+  draft: DraftConversation | null;
+  paneHost: string;
+  sideQuestionMainId: string | null;
+  archivedAt: Date | null | undefined;
+  isArchivingCurrentAgent: boolean;
+  routeBottomAnchorRequest: RouteBottomAnchorRequest;
+  hasCachedHistory: boolean;
+  showHistorySyncError: boolean;
+}) {
+  const showsComposer =
+    input.draft !== null || input.paneHost !== "sheet" || input.sideQuestionMainId !== null;
+  const hasActiveComposer = !input.archivedAt && !input.isArchivingCurrentAgent;
+  const hasAgentComposer = showsComposer && hasActiveComposer && !input.draft;
+  const showAgentTracks = hasActiveComposer && !input.draft && !input.sideQuestionMainId;
+  const isInitialHistoryLoading =
+    input.routeBottomAnchorRequest?.reason === "initial-entry" &&
+    !input.hasCachedHistory &&
+    !input.showHistorySyncError;
+  return {
+    showsComposer,
+    hasActiveComposer,
+    hasAgentComposer,
+    showAgentTracks,
+    isInitialHistoryLoading,
+    revealInitialHistory: input.hasCachedHistory || input.showHistorySyncError,
+  };
+}
+
 const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   serverId,
   workspace,
@@ -1313,7 +1341,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     },
     [focusRestoredComposer, streamViewRef],
   );
-  const hasAgentComposer = showsComposer && hasActiveComposer && !draft;
   const parentAgentId = useParentAgentId(serverId, agentId);
   // With a composer the parent is a pill above it; without one, the box takes the composer's place.
   const parentPillAgentId = showsComposer ? parentAgentId : null;
@@ -1404,10 +1431,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   ) : (
     agentComposerSection
   );
-  const isInitialHistoryLoading =
-    routeBottomAnchorRequest?.reason === "initial-entry" &&
-    !hasCachedHistory &&
-    !showHistorySyncError;
   const {
     isHidden: isInitialHistoryHidden,
     onVisibilityChange: handleInitialHistoryVisibilityChange,

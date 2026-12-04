@@ -1749,7 +1749,7 @@ describe("Suite G: Wake-ups during a compaction", () => {
       expect(parseAgentMessage(steered[1]!)?.text).toBe("Worker finished");
       expect(interrupts).toEqual([]);
       expect(recipientPrompts).toEqual(["Work until the context fills"]);
-      const timeline = daemon.daemon.agentManager.getTimeline(recipient.id);
+      const timeline = await daemon.daemon.agentManager.getTimeline(recipient.id);
       const compactionAt = timeline.findIndex(
         (item) => item.type === "compaction" && item.status === "completed",
       );

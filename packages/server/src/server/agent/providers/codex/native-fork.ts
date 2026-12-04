@@ -24,7 +24,8 @@ async function readThreadTurns(
 ): Promise<ThreadTurns> {
   const order: string[] = [];
   const turnByItemId = new Map<string, string>();
-  for await (const row of readCodexThreadHistory(client, threadId)) {
+  const history = await readCodexThreadHistory(client, threadId);
+  for await (const row of history.rows) {
     if (!row.turnId) continue;
     if (order.at(-1) !== row.turnId) order.push(row.turnId);
     const itemId = readItemId(row.item);

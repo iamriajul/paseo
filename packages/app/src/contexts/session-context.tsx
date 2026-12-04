@@ -42,7 +42,6 @@ import { sendOsNotification } from "@/utils/os-notifications";
 import { deliverAttentionInterrupt } from "@/utils/deliver-attention-interrupt";
 import { getAgentBringToFrontOverride } from "@/stores/agent-bring-to-front-store";
 import { getIsAppActivelyVisible, getIsAppVisible } from "@/utils/app-visibility";
-import { router } from "expo-router";
 import {
   getInitKey,
   getInitDeferred,
@@ -223,8 +222,8 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
         session,
         attentionNotified: attentionNotifiedRef.current,
         preferences: getCurrentNotificationPreferences(queryClient),
-        sendNotification: (notification) =>
-          deliverAttentionInterrupt({
+        sendNotification: async (notification) => {
+          await deliverAttentionInterrupt({
             title: notification.title,
             body: notification.body,
             data: notification.data,
@@ -233,10 +232,9 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
             focusedAgentId: session?.focusedAgentId ?? null,
             focusedTerminalId: session?.focusedTerminalId ?? null,
             isActivelyVisible: getIsAppActivelyVisible(appStateRef.current),
-            navigate: (route) => {
-              router.navigate(route as never);
-            },
-          }),
+          });
+          return true;
+        },
       });
     },
     [queryClient, serverId],
@@ -627,19 +625,17 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
         serverId,
         payload: message.payload,
         preferences: getCurrentNotificationPreferences(queryClient),
-        sendNotification: (notification) => {
+        sendNotification: async (notification) => {
           const session = useSessionStore.getState().sessions[serverId];
-          return deliverAttentionInterrupt({
+          await deliverAttentionInterrupt({
             title: notification.title,
             body: notification.body,
             data: notification.data,
             target: { kind: "terminal", id: message.payload.terminalId },
             focusedAgentId: session?.focusedAgentId ?? null,
             focusedTerminalId: session?.focusedTerminalId ?? null,
-            navigate: (route) => {
-              router.navigate(route as never);
-            },
           });
+          return true;
         },
       });
     });

@@ -37,6 +37,7 @@ vi.mock("react-native", () => {
     },
   );
   return {
+    StyleSheet: { create: <T,>(styles: T) => styles },
     View,
     useWindowDimensions: () => ({ width: 1024, height: 768, scale: 1, fontScale: 1 }),
   };
@@ -53,6 +54,21 @@ vi.mock("react-native-reanimated", () => ({
     ),
   },
   useAnimatedReaction: () => undefined,
+  useAnimatedRef: () => {
+    const ref = React.useRef<unknown>(null);
+    return React.useMemo(() => {
+      const callback = (node: unknown) => {
+        ref.current = node;
+      };
+      Object.defineProperty(callback, "current", {
+        get: () => ref.current,
+        set: (value) => {
+          ref.current = value;
+        },
+      });
+      return callback;
+    }, []);
+  },
   useAnimatedStyle: () => ({}),
 }));
 
@@ -71,7 +87,9 @@ vi.mock("@/styles/unistyles-inline-style", () => ({
 }));
 
 vi.mock("@/components/ui/autocomplete", () => ({
-  Autocomplete: ({ emptyText }: { emptyText?: string }) => <div>{emptyText}</div>,
+  Autocomplete: ({ status }: { status?: { kind: string; message?: string } | null }) => (
+    <div>{status?.message}</div>
+  ),
 }));
 
 vi.mock("@/components/ui/floating-panel-portal", () => ({
@@ -85,6 +103,8 @@ vi.mock("@/keyboard/shift", () => ({
   useKeyboardShift: () => ({ isMoving: { value: false } }),
 }));
 
+const emptyStatus = { kind: "empty", message: "Choose a project to see commands" } as const;
+
 describe("AutocompletePopover", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -92,6 +112,13 @@ describe("AutocompletePopover", () => {
   beforeEach(() => {
     vi.stubGlobal("requestAnimationFrame", runFrame);
     vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -119,7 +146,7 @@ describe("AutocompletePopover", () => {
           options={noOptions}
           selectedIndex={-1}
           onSelect={ignoreSelect}
-          emptyText="Choose a project to see commands"
+          status={emptyStatus}
         >
           <span>composer</span>
         </AutocompletePopover>,

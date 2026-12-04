@@ -28,7 +28,7 @@ import type { AgentCacheWarmPause } from "@getpaseo/protocol/messages";
 import type { AgentManager, ManagedAgent } from "./agent-manager.js";
 import type { AgentPermissionRequest } from "./agent-sdk-types.js";
 import type { AgentStorage, StoredAgentRecord } from "./agent-storage.js";
-import { sendPromptToAgent } from "./agent-prompt.js";
+import { sendPreparedPromptToAgent } from "./agent-prompt.js";
 import { ensureAgentLoaded } from "./agent-loading.js";
 import type { WarmUpAccountBlock } from "./gateway/warm-up-account.js";
 import {
@@ -119,7 +119,7 @@ function viewLiveAgent(
   return {
     provider: agent.provider,
     modelId: agent.config?.model ?? agent.runtimeInfo?.model,
-    featureValues: agent.config?.featureValues,
+    featureValues: agent.config?.providerOptions,
     observedTtl: agent.promptCache?.observedTtl,
     isDelegated: getParentAgentIdFromLabels(agent.labels) !== null,
     activity,
@@ -128,7 +128,7 @@ function viewLiveAgent(
     anchorMs: resolvePromptCacheAnchorMs(agent),
     consecutivePings: input.consecutivePings,
     autoCompact: resolveCacheAutoCompactEnabled({
-      explicitValue: agent.config?.featureValues?.[CACHE_AUTO_COMPACT_FEATURE_ID],
+      explicitValue: agent.config?.providerOptions?.[CACHE_AUTO_COMPACT_FEATURE_ID],
       hostDefault: input.autoCompactByDefault,
     }),
     contextTokens: readContextTokens(agent.promptCache),
@@ -146,7 +146,7 @@ function viewDormantRecord(record: StoredAgentRecord, input: ViewInput): CacheWa
   return {
     provider: record.provider,
     modelId: record.config?.model ?? record.runtimeInfo?.model,
-    featureValues: record.config?.featureValues ?? undefined,
+    featureValues: record.config?.providerOptions ?? undefined,
     observedTtl: record.promptCache?.observedTtl,
     isDelegated: getParentAgentIdFromLabels(record.labels) !== null,
     activity: wasRunning ? "busy" : "ready",
@@ -155,7 +155,7 @@ function viewDormantRecord(record: StoredAgentRecord, input: ViewInput): CacheWa
     anchorMs: resolvePromptCacheAnchorMs(record),
     consecutivePings: input.consecutivePings,
     autoCompact: resolveCacheAutoCompactEnabled({
-      explicitValue: record.config?.featureValues?.[CACHE_AUTO_COMPACT_FEATURE_ID],
+      explicitValue: record.config?.providerOptions?.[CACHE_AUTO_COMPACT_FEATURE_ID],
       hostDefault: input.autoCompactByDefault,
     }),
     contextTokens: readContextTokens(record.promptCache),
@@ -380,7 +380,7 @@ export interface AgentCacheWarmManagerDependencies {
   agentManager: AgentManager;
   agentStorage: AgentStorage;
   logger: Logger;
-  sendPrompt?: typeof sendPromptToAgent;
+  sendPrompt?: typeof sendPreparedPromptToAgent;
   pingPrompt?: string;
   now?: () => number;
   /** Host setting `cacheAutoCompact`, read on every decision so a change applies at once. */
@@ -438,7 +438,7 @@ export class AgentCacheWarmManager {
   private readonly agentManager: AgentManager;
   private readonly agentStorage: AgentStorage;
   private readonly logger: Logger;
-  private readonly send: typeof sendPromptToAgent;
+  private readonly send: typeof sendPreparedPromptToAgent;
   private readonly loadAgent: (agentId: string) => Promise<unknown>;
   private readonly pingPrompt: string;
   private readonly now: () => number;
@@ -473,7 +473,7 @@ export class AgentCacheWarmManager {
     this.agentManager = dependencies.agentManager;
     this.agentStorage = dependencies.agentStorage;
     this.logger = dependencies.logger;
-    this.send = dependencies.sendPrompt ?? sendPromptToAgent;
+    this.send = dependencies.sendPrompt ?? sendPreparedPromptToAgent;
     this.loadAgent =
       dependencies.loadAgent ??
       ((agentId) =>
@@ -947,7 +947,7 @@ export class AgentCacheWarmManager {
       this.onAgentRegistered(agent.id, agent.consecutiveWarmPings);
       this.schedule(agent.id);
     }
-    const records = await this.agentStorage.list();
+    const records = await this.agentStorage.listAll();
     for (const record of records) {
       if (record.archivedAt || record.internal || this.agentManager.getAgent(record.id)) {
         continue;

@@ -56,7 +56,7 @@ interface SupportedMutableConfigPatch {
   };
   providers?: MutableDaemonConfig["providers"];
   removeProviders?: string[];
-  metadataGeneration?: Partial<MutableDaemonConfig["metadataGeneration"]>;
+  metadataGeneration?: MutableDaemonConfigPatch["metadataGeneration"];
   autoArchiveAfterMerge?: boolean;
   autoResumeOnRateLimit?: boolean;
   cacheWarmSubagents?: boolean;
@@ -583,12 +583,40 @@ function persistMetadataGeneration(input: {
       ? (input.persisted as Record<string, unknown>)
       : {};
   const next: Record<string, unknown> = { ...persistedRecord };
-  if (input.merged) {
-    Object.assign(next, input.merged);
+  if (input.patch.providers !== undefined) {
+    next["providers"] = input.patch.providers;
+  } else if (
+    persistedRecord["providers"] !== undefined &&
+    input.merged &&
+    typeof input.merged === "object" &&
+    "providers" in input.merged
+  ) {
+    next["providers"] = (input.merged as Record<string, unknown>)["providers"];
   }
-  if (input.patch.providers !== undefined) next["providers"] = input.patch.providers;
-  if (input.patch.instructions !== undefined) next["instructions"] = input.patch.instructions;
-  if (input.patch.customEndpoint !== undefined) next["customEndpoint"] = input.patch.customEndpoint;
+  if (input.patch.instructions !== undefined) {
+    const trimmed = input.patch.instructions.trim();
+    if (trimmed.length > 0) {
+      next["instructions"] = trimmed;
+    } else {
+      delete next["instructions"];
+    }
+  }
+  if (input.patch.customEndpoint !== undefined) {
+    next["customEndpoint"] = input.patch.customEndpoint;
+  } else if (
+    input.merged &&
+    typeof input.merged === "object" &&
+    "customEndpoint" in input.merged &&
+    !isDefaultCustomEndpoint(
+      (
+        input.merged as {
+          customEndpoint?: MutableDaemonConfig["metadataGeneration"]["customEndpoint"];
+        }
+      ).customEndpoint,
+    )
+  ) {
+    next["customEndpoint"] = (input.merged as Record<string, unknown>)["customEndpoint"];
+  }
   const endpoint = next["customEndpoint"] as
     | MutableDaemonConfig["metadataGeneration"]["customEndpoint"]
     | undefined;
@@ -626,7 +654,6 @@ function pickPromptCachePatch(
 }
 
 function pickSupportedPatchFields(patch: MutableDaemonConfigPatch): SupportedMutableConfigPatch {
-  const metadataGeneration = pickMetadataGenerationPatch(patch.metadataGeneration);
   return {
     ...pickRelayPatch(patch.relay),
     ...pickToolsPatch(patch.tools),

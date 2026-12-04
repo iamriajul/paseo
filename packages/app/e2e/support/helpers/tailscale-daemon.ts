@@ -16,6 +16,7 @@ export async function startTailscaleTestDaemon(
   );
   const initialMode = options?.initialAvailable === false ? "unavailable" : "available";
   const child = spawnTsx(entrypoint, [origin, initialMode], {
+    label: "tailscale-test-daemon",
     stdio: ["ignore", "inherit", "inherit", "ipc"],
   });
   const signal = AbortSignal.timeout(30_000);

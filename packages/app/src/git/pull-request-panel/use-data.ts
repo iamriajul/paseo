@@ -15,7 +15,7 @@ import { prPaneTimelineQueryKey } from "./query-keys";
 
 type CheckoutPrStatus = CheckoutPrStatusResponse["payload"]["status"];
 type CheckoutPrStatusPayloadError = CheckoutPrStatusResponse["payload"]["error"];
-type PullRequestTimeline = PullRequestTimelineResponse["payload"];
+type PullRequestTimeline = NonNullable<PullRequestTimelineResponse["payload"]>;
 
 export interface UsePrPaneDataOptions {
   serverId: string;
@@ -125,12 +125,16 @@ export async function fetchPrPaneTimelinePage(
   input: FetchPrPaneTimelinePageInput,
 ): Promise<PullRequestTimeline> {
   try {
-    return await input.client.pullRequestTimeline({
+    const payload = await input.client.pullRequestTimeline({
       cwd: input.cwd,
       prNumber: input.prNumber,
       repoOwner: input.repoOwner,
       repoName: input.repoName,
     });
+    if (!payload) {
+      throw new Error("Pull request timeline response had no payload");
+    }
+    return payload;
   } catch (error) {
     if (isUnsupportedTimelineError(error)) {
       input.registry.add(

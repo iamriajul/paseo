@@ -752,7 +752,7 @@ function resolveInitialCadence(snapshot: ScheduleFormSnapshot, timezone: string)
 function claudePreferenceFeatureValues(
   preferences: FormPreferences | null | undefined,
 ): Record<string, unknown> | undefined {
-  return preferences?.providerPreferences?.claude?.featureValues;
+  return preferences?.providerPreferences?.claude?.options;
 }
 
 function buildInitialState(snapshot: ScheduleFormSnapshot): ScheduleFormState {

@@ -386,7 +386,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     onBeforeScroll: () => {
       bottomAnchorController.detachByUser();
     },
-    scrollToNewest: () => scrollToBottom({ animated: false }),
+    scrollToNewest: () => scrollToBottom(false),
   });
   const { scrollToMessagePoint, setRowHeight } = messagePointScroll;
 

@@ -142,7 +142,7 @@ export function attachGatewaySessionRouteWatcher(deps: GatewaySessionRouteWatche
     const cacheWindowMs =
       resolveEffectivePromptCacheWindows({
         observedTtl: agent.promptCache?.observedTtl,
-        promptCacheTtl: agent.config.featureValues?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID],
+        promptCacheTtl: agent.config.providerOptions?.[CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID],
       })?.cacheWindowMs ?? FIVE_MINUTE_CACHE_WINDOW_MS;
     const changes = nextGatewayAccountChanges(
       route,

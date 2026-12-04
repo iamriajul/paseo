@@ -129,7 +129,7 @@ interface AgentCacheFacts {
 }
 
 function readFeatureValue(agent: Agent, id: string): unknown {
-  return agent.features?.find((feature) => feature.id === id)?.value;
+  return agent.options?.[id];
 }
 
 function readAgentCacheFacts(agent: Agent): AgentCacheFacts {

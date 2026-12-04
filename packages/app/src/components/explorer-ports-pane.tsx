@@ -51,8 +51,8 @@ function buildPortRows(input: {
       port: script.port,
       protocol: script.type === "service" ? "HTTP" : "TCP",
       lifecycle: script.lifecycle,
-      openUrl: link.primary?.url ?? null,
-      inAppUrl: resolveServiceBrowserUrl({ script, selected: link.primary }),
+      openUrl: link?.url ?? null,
+      inAppUrl: resolveServiceBrowserUrl({ script, selected: link }),
     });
   }
   return rows.sort((a, b) => {

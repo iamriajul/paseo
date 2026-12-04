@@ -23,10 +23,7 @@ const pendingAgentInitializations = new Map<string, Promise<ManagedAgent>>();
 
 export type AgentLoaderManager = Pick<
   AgentManager,
-  | "createAgentFromRecord"
-  | "getAgent"
-  | "getRegisteredProviderIds"
-  | "resumeAgentFromPersistence"
+  "createAgentFromRecord" | "getAgent" | "getRegisteredProviderIds" | "resumeAgentFromPersistence"
 > &
   Partial<Pick<AgentManager, "waitForAgentClose" | "reconcilePendingProviderSwitch">>;
 

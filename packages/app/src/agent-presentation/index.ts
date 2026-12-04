@@ -1,7 +1,6 @@
 import { isSideQuestionAgent } from "@getpaseo/protocol/agent-labels";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/shallow";
-import { useTranslation } from "react-i18next";
 import { i18n } from "@/i18n/i18next";
 import { useProviderIcon } from "@/components/provider-icons";
 import type { PanelDescriptor } from "@/panels/panel-registry";

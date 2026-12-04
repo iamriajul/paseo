@@ -211,8 +211,8 @@ async function openFixture(): Promise<Fixture> {
       cwd,
       model: "claude-haiku-5-5",
       modeId: "bypassPermissions",
-      featureValues: { prompt_cache_ttl: "5m" },
       providerOptions: {
+        prompt_cache_ttl: "5m",
         settings: { permissions: { allow: ["Bash(*)", "Write(*)", "Edit(*)"] } },
       },
     },
@@ -241,27 +241,31 @@ async function openFixture(): Promise<Fixture> {
   return started;
 }
 
-function assistantReplyIds(fixture: Fixture, agentId: string): string[] {
-  return fixture.manager
-    .fetchTimeline(agentId, { direction: "tail", limit: 0 })
-    .rows.flatMap((row) =>
-      row.item.type === "assistant_message" && row.item.messageId ? [row.item.messageId] : [],
-    );
+async function assistantReplyIds(fixture: Fixture, agentId: string): Promise<string[]> {
+  return (
+    await fixture.manager.fetchTimeline(agentId, { direction: "tail", limit: 0 })
+  ).rows.flatMap((row) =>
+    row.item.type === "assistant_message" && row.item.messageId ? [row.item.messageId] : [],
+  );
 }
 
 /** Sends through the daemon's own prompt path, then waits for the turn's final reply. */
 async function ask(fixture: Fixture, agentId: string, prompt: string): Promise<void> {
-  const seen = new Set(assistantReplyIds(fixture, agentId));
+  const seen = new Set(await assistantReplyIds(fixture, agentId));
   await sendPromptToAgent({
     agentManager: fixture.manager,
     agentStorage: fixture.storage,
+    agentMessages: {
+      sendDirect: (_input: unknown, send: (joined: { prompt: string }) => unknown) =>
+        send({ prompt }),
+    } as never,
     agentId,
     prompt,
     logger,
   });
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
-    const replied = assistantReplyIds(fixture, agentId).some((id) => !seen.has(id));
+    const replied = (await assistantReplyIds(fixture, agentId)).some((id) => !seen.has(id));
     if (replied && fixture.manager.getAgent(agentId)?.lifecycle === "idle") return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -335,7 +339,7 @@ describe(`side questions on Claude Code ${CLAUDE_CODE_VERSION}`, () => {
     expect(asked).toContain("This is a side question");
     expect(asked).toContain("why ok?");
     // The timeline shows the user's own words.
-    const timeline = fixture.manager.fetchTimeline(agentId, { direction: "tail", limit: 0 });
+    const timeline = await fixture.manager.fetchTimeline(agentId, { direction: "tail", limit: 0 });
     const userTexts = timeline.rows.flatMap((row) =>
       row.item.type === "user_message" ? [row.item.text] : [],
     );
@@ -355,9 +359,9 @@ describe(`side questions on Claude Code ${CLAUDE_CODE_VERSION}`, () => {
   test("an earlier point forks only up to the chosen reply", async () => {
     const fixture = await openFixture();
     await ask(fixture, fixture.sourceId, "first turn");
-    const firstReply = fixture.manager
-      .fetchTimeline(fixture.sourceId, { direction: "tail", limit: 0 })
-      .rows.findLast((row) => row.item.type === "assistant_message");
+    const firstReply = (
+      await fixture.manager.fetchTimeline(fixture.sourceId, { direction: "tail", limit: 0 })
+    ).rows.findLast((row) => row.item.type === "assistant_message");
     const boundaryMessageId =
       firstReply?.item.type === "assistant_message" ? firstReply.item.messageId : undefined;
     expect(boundaryMessageId).toBeTruthy();

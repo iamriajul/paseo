@@ -188,7 +188,7 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
       if (!client) {
         return;
       }
-      if (!hasDraftContent(draft)) {
+      if (draft.text.length === 0 && draft.attachments.length === 0) {
         void clearComposerOnHost({ client, clientDraftKey: draftKey });
         return;
       }
@@ -384,18 +384,10 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
       // reaches the screen. Publish the accepted remote text the way hydration does.
       const after = useDraftStore.getState().getDraftInput(draftKey)?.text ?? "";
       if (after !== before) {
-        textPublication.cancel();
         publishTextReplacement("replace", after);
       }
     });
-  }, [
-    draftKey,
-    hostServerId,
-    isHostOnline,
-    publishTextReplacement,
-    supportsUiState,
-    textPublication,
-  ]);
+  }, [draftKey, hostServerId, isHostOnline, publishTextReplacement, supportsUiState]);
 
   const providerSelection = useMemo<ProviderSelectionState>(
     () => ({

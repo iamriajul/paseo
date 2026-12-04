@@ -531,7 +531,6 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
     interrupt: () => inner.interrupt(),
     forceInterrupt: inner.forceInterrupt?.bind(inner),
     stopBackgroundWork: inner.stopBackgroundWork?.bind(inner),
-    steerActiveTurn: inner.steerActiveTurn?.bind(inner),
     stopBackgroundTask: inner.stopBackgroundTask?.bind(inner),
     readBackgroundTaskOutput: inner.readBackgroundTaskOutput?.bind(inner),
     resolveNativeForkUpToMessageId: inner.resolveNativeForkUpToMessageId?.bind(inner),
@@ -1085,7 +1084,7 @@ function addDerivedProviders(
         baseFactory(logger, mergedRuntimeSettings, {
           managedProcesses: options.managedProcesses,
           openCodeBridge: options.openCodeBridge,
-          providerParams,
+          providerParams: override.params,
           profileModels: [...(override.models ?? []), ...(override.additionalModels ?? [])],
           customProvider: {
             id: providerId,

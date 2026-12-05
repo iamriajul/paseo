@@ -84,6 +84,7 @@ export interface ScheduleDisclosureState {
   showArchiveOnFinishField: boolean;
   showPromptCacheField: boolean;
   showCacheWarmUpField: boolean;
+  showCacheWarmUpCapField: boolean;
   showSkipWhileActiveField: boolean;
 }
 
@@ -171,6 +172,7 @@ export interface ScheduleFormModel {
   setSkipWhileActive: (value: boolean) => void;
   setPromptCacheTtl: (value: SchedulePromptCacheTtl) => void;
   setPromptCacheWarmUp: (value: boolean) => void;
+  setPromptCacheMaxPings: (value: number | null) => void;
   setSubmitError: (value: string | null) => void;
 }
 
@@ -564,6 +566,7 @@ function resolveDisclosure(state: ScheduleFormState): ScheduleDisclosureState {
       showArchiveOnFinishField: false,
       showPromptCacheField: false,
       showCacheWarmUpField: false,
+      showCacheWarmUpCapField: false,
       showSkipWhileActiveField: false,
     };
   }
@@ -593,6 +596,10 @@ function resolveDisclosure(state: ScheduleFormState): ScheduleDisclosureState {
       }),
     showPromptCacheField,
     showCacheWarmUpField: showPromptCacheField && state.promptCache.ttl !== "default",
+    showCacheWarmUpCapField:
+      showPromptCacheField &&
+      state.promptCache.ttl !== "default" &&
+      resolvePromptCacheWarmUp(state.promptCache),
     showSkipWhileActiveField:
       hasProject &&
       state.hosts.find((entry) => entry.serverId === state.selectedServerId)
@@ -830,6 +837,7 @@ function buildInitialState(snapshot: ScheduleFormSnapshot): ScheduleFormState {
       showArchiveOnFinishField: false,
       showPromptCacheField: false,
       showCacheWarmUpField: false,
+      showCacheWarmUpCapField: false,
       showSkipWhileActiveField: false,
     },
     canSubmit: false,
@@ -1272,12 +1280,16 @@ export function openScheduleForm(snapshot: ScheduleFormSnapshot): ScheduleFormMo
     },
     setPromptCacheTtl(value) {
       userModified = { ...userModified, promptCache: true };
-      // A new window starts from its own warm-up default rather than the old window's choice.
-      publish({ ...state, promptCache: { ttl: value, warmUp: null } });
+      // A new window starts from its own warm-up and cap defaults rather than the old window's choice.
+      publish({ ...state, promptCache: { ttl: value, warmUp: null, maxPings: null } });
     },
     setPromptCacheWarmUp(value) {
       userModified = { ...userModified, promptCache: true };
       publish({ ...state, promptCache: { ...state.promptCache, warmUp: value } });
+    },
+    setPromptCacheMaxPings(value) {
+      userModified = { ...userModified, promptCache: true };
+      publish({ ...state, promptCache: { ...state.promptCache, maxPings: value } });
     },
     setSubmitError(value) {
       publish({ ...state, submitError: value });

@@ -2186,6 +2186,7 @@ Official files changed: `components/message.tsx` (the Quote buttons, the user bu
 npm test --workspace=@getpaseo/app -- src/quotes src/composer/actions.test.ts src/stores/draft-store --bail=1
 grep -q 'if (attachment.kind === "quote") {' packages/app/src/composer/attachments/submit.ts
 grep -q "serializeQuotedPrompt" packages/app/src/composer/actions.ts
+grep -q 'maxWidth: "100%"' packages/app/src/quotes/quote-card.tsx
 ```
 
 ## side-questions
@@ -2233,4 +2234,27 @@ Paseo's SQLite timeline stores only a `{ type: "compaction" }` marker, so switch
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/claude/compaction-summary.test.ts packages/server/src/server/agent/provider-switch/handoff-context.test.ts packages/server/src/server/agent/activity-curator.test.ts --bail=1
 grep -q "readLatestClaudeCompactionSummary" packages/server/src/server/agent/agent-manager.ts
 grep -q "readLatestClaudeCompactionSummary" packages/server/src/server/session.ts
+```
+
+## schedule-cache-warm-up-cap
+
+**expose `cache_warm_max_pings` (1–12) in the Schedule form when prompt cache warm-up is enabled**
+
+Schedules already support `prompt_cache_ttl` and `cache_warm`, and the daemon already respects `cache_warm_max_pings` (1–12 pings) from `featureValues`. `schedule-prompt-cache.ts`, `schedule-form-model.ts`, and `schedule-form-sheet.tsx` now expose a "Warm-up cap" selector whenever a Claude schedule has an explicit cache window (`5m` or `1h`) and warm-up is enabled, omitting `cache_warm_max_pings` when left on default or when warm-up is off.
+
+```bash
+npm test --workspace=@getpaseo/app -- src/schedules/schedule-prompt-cache.test.ts src/schedules/schedule-form-model.test.ts --bail=1
+grep -q "schedule-cache-warm-up-cap-trigger" packages/app/src/components/schedules/schedule-form-sheet.tsx
+```
+
+## claude-profile-auto-compact-window
+
+**allow Claude Agent Profiles to cap `CLAUDE_CODE_AUTO_COMPACT_WINDOW` per profile**
+
+Claude Agent Profiles can set `options.auto_compact_window` (`"default"` or `"150k"`..`"750k"`) in `agent-profile-form-fields.tsx` without adding clutter to the composer toolbar. `ClaudeProviderOptionsSchema` validates the option, `applyClaudeAutoCompactWindowOverrideEnv` maps it to `CLAUDE_CODE_AUTO_COMPACT_WINDOW` on launch (overriding defaults when set, leaving them untouched for `"default"`), and `ClaudeAgentSession` strips it from SDK options and flags a query restart if changed live.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/claude/agent.env.test.ts -t "auto_compact_window" --bail=1
+npm test --workspace=@getpaseo/app -- src/agent-profiles/internal/profile-form-model.test.ts --bail=1
+grep -q "agent-profile-feature-row-auto_compact_window" packages/app/src/agent-profiles/settings/agent-profile-form-fields.tsx
 ```

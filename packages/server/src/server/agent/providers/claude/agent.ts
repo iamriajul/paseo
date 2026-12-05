@@ -53,6 +53,7 @@ import {
   applyClaudeGatewayModelIdentityEnv,
   applyClaudeMaxContextTokensEnv,
   applyClaudeMaxOutputTokensEnv,
+  applyClaudeAutoCompactWindowOverrideEnv,
   applyClaudePromptCacheTtlEnv,
   isClaudeCustomNonFamilyModel,
   resolveClaudeMaxOutputTokens,
@@ -3888,6 +3889,7 @@ class ClaudeAgentSession implements AgentSession {
           "ultracode",
           CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
           CLAUDE_CACHE_WARM_FEATURE_ID,
+          "auto_compact_window",
         ],
       });
     }
@@ -3907,6 +3909,8 @@ class ClaudeAgentSession implements AgentSession {
     const ultracodeChanged = providerOptions.ultracode !== this.config.providerOptions.ultracode;
     const promptCacheTtlChanged =
       providerOptions.prompt_cache_ttl !== this.config.providerOptions.prompt_cache_ttl;
+    const autoCompactWindowChanged =
+      providerOptions.auto_compact_window !== this.config.providerOptions.auto_compact_window;
     const cacheWarmChanged = providerOptions.cache_warm !== this.config.providerOptions.cache_warm;
     if (ultracodeChanged) this.assertUltracodeChangeSupported(providerOptions.ultracode);
     if (fastModeChanged || ultracodeChanged) {
@@ -3916,9 +3920,9 @@ class ClaudeAgentSession implements AgentSession {
       });
       this.cachedRuntimeInfo = null;
     }
-    if (promptCacheTtlChanged) {
-      // CLAUDE_CODE_PROMPT_CACHE_TTL is read when the Claude process starts, so the
-      // running query keeps writing the old TTL until it is relaunched.
+    if (promptCacheTtlChanged || autoCompactWindowChanged) {
+      // CLAUDE_CODE_PROMPT_CACHE_TTL and CLAUDE_CODE_AUTO_COMPACT_WINDOW are read when
+      // the Claude process starts, so the running query keeps the old values until relaunched.
       this.queryRestartNeeded = true;
       this.cachedRuntimeInfo = null;
     }
@@ -5226,6 +5230,7 @@ class ClaudeAgentSession implements AgentSession {
       cache_warm: _cacheWarm,
       cache_auto_compact: _cacheAutoCompact,
       cache_warm_max_pings: _cacheWarmMaxPings,
+      auto_compact_window: _autoCompactWindow,
       sessionAffinityId,
       ...sdkProviderOptions
     } = this.config.providerOptions;
@@ -5233,6 +5238,10 @@ class ClaudeAgentSession implements AgentSession {
     const settingsOptions = await this.buildSettingsOptions(providerOptions);
     const sdkEnv = this.harnessEnvironment;
     const envWithCacheTtl = applyClaudePromptCacheTtlEnv(sdkEnv, this.config.providerOptions);
+    const launchEnv = applyClaudeAutoCompactWindowOverrideEnv(
+      envWithCacheTtl,
+      this.config.providerOptions,
+    );
 
     const claudeBinary = await this.resolveBinary();
     this.logger.debug(
@@ -5294,7 +5303,7 @@ class ClaudeAgentSession implements AgentSession {
       perTaskStopAffordance: true,
       hooks: { ...this.buildHooks(), Stop: [{ hooks: [this.observeStopHook] }] },
       ...(this.persistSession === undefined ? {} : { persistSession: this.persistSession }),
-      env: envWithCacheTtl,
+      env: launchEnv,
     };
 
     if (this.config.mcpServers) {

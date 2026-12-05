@@ -189,6 +189,54 @@ function AgentProfileControlRow({
   );
 }
 
+const CLAUDE_AUTO_COMPACT_WINDOW_OPTIONS: readonly { label: string; value: string }[] = [
+  { label: "Model default", value: "default" },
+  { label: "150k tokens", value: "150k" },
+  { label: "200k tokens", value: "200k" },
+  { label: "300k tokens", value: "300k" },
+  { label: "400k tokens", value: "400k" },
+  { label: "500k tokens", value: "500k" },
+  { label: "600k tokens", value: "600k" },
+  { label: "750k tokens", value: "750k" },
+];
+
+function readClaudeAutoCompactWindow(options: ProviderOptions): string {
+  const value = options.auto_compact_window;
+  if (
+    typeof value === "string" &&
+    CLAUDE_AUTO_COMPACT_WINDOW_OPTIONS.some((option) => option.value === value)
+  ) {
+    return value;
+  }
+  return "default";
+}
+
+function ClaudeAutoCompactWindowRow({
+  options,
+  disabled,
+  model,
+}: {
+  options: ProviderOptions;
+  disabled: boolean;
+  model: AgentProfileFormModel;
+}): ReactElement {
+  const handleSelect = useCallback(
+    (value: string) => model.setOption("auto_compact_window", value),
+    [model],
+  );
+  return (
+    <SettingsSelect
+      label="Auto-compact window"
+      hint="Cap context tokens before Claude auto-compacts. Leave on Model default to use Claude's normal threshold."
+      value={readClaudeAutoCompactWindow(options)}
+      options={CLAUDE_AUTO_COMPACT_WINDOW_OPTIONS}
+      onValueChange={handleSelect}
+      disabled={disabled}
+      testID="agent-profile-feature-row-auto_compact_window"
+    />
+  );
+}
+
 function AgentProfileAdvancedFields({
   model,
   state,
@@ -211,6 +259,13 @@ function AgentProfileAdvancedFields({
         provider: state.providerDisplay.label,
       })
     : t("settings.host.agentProfiles.featuresLabel");
+  const mergedProfileOptions = useMemo(
+    () => ({ ...state.options, ...state.optionEdits }),
+    [state.options, state.optionEdits],
+  );
+  const showAutoCompactWindow =
+    state.provider === "claude" || typeof mergedProfileOptions.auto_compact_window === "string";
+  const showProviderOptionsField = state.disclosure.showControlsField || showAutoCompactWindow;
   const optionsPendingSpinner = useMemo(
     () =>
       state.controlsPending ? (
@@ -284,7 +339,7 @@ function AgentProfileAdvancedFields({
         />
       </Field>
 
-      {state.disclosure.showControlsField ? (
+      {showProviderOptionsField ? (
         <Field
           label={providerOptionsTitle}
           trailing={optionsPendingSpinner}
@@ -301,6 +356,13 @@ function AgentProfileAdvancedFields({
                   model={model}
                 />
               ))}
+              {showAutoCompactWindow ? (
+                <ClaudeAutoCompactWindowRow
+                  options={mergedProfileOptions}
+                  disabled={state.isSubmitting}
+                  model={model}
+                />
+              ) : null}
             </SettingsCard>
           </View>
         </Field>

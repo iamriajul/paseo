@@ -54,7 +54,10 @@ import type {
   ScheduleFormSnapshot,
   ScheduleFormState,
 } from "@/schedules/schedule-form-model";
-import type { SchedulePromptCacheTtl } from "@/schedules/schedule-prompt-cache";
+import {
+  defaultPromptCacheMaxPings,
+  type SchedulePromptCacheTtl,
+} from "@/schedules/schedule-prompt-cache";
 import { validateCron } from "@/utils/schedule-format";
 import { toErrorMessage } from "@/utils/error-messages";
 import { getDeviceTimeZone } from "@/utils/device-timezone";
@@ -723,6 +726,40 @@ interface ScheduleTargetFieldsProps {
   mutationServerId: string;
 }
 
+function SchedulePromptCacheFields({
+  model,
+  state,
+  size,
+}: {
+  model: ScheduleFormModel;
+  state: ScheduleFormState;
+  size: ControlSize;
+}): ReactElement | null {
+  if (!state.disclosure.showPromptCacheField) {
+    return null;
+  }
+  return (
+    <>
+      <SchedulePromptCacheField model={model} state={state} size={size} />
+
+      {state.disclosure.showCacheWarmUpField ? (
+        <Field label="Cache warm-up">
+          <Switch
+            value={state.promptCacheWarmUp}
+            onValueChange={model.setPromptCacheWarmUp}
+            accessibilityLabel="Cache warm-up"
+            testID="schedule-cache-warm-up-switch"
+          />
+        </Field>
+      ) : null}
+
+      {state.disclosure.showCacheWarmUpCapField ? (
+        <ScheduleCacheWarmUpCapField model={model} state={state} size={size} />
+      ) : null}
+    </>
+  );
+}
+
 function ScheduleTargetFields({
   model,
   state,
@@ -964,20 +1001,7 @@ function ScheduleTargetFields({
         />
       ) : null}
 
-      {state.disclosure.showPromptCacheField ? (
-        <SchedulePromptCacheField model={model} state={state} size={controlSize} />
-      ) : null}
-
-      {state.disclosure.showCacheWarmUpField ? (
-        <Field label="Cache warm-up">
-          <Switch
-            value={state.promptCacheWarmUp}
-            onValueChange={model.setPromptCacheWarmUp}
-            accessibilityLabel="Cache warm-up"
-            testID="schedule-cache-warm-up-switch"
-          />
-        </Field>
-      ) : null}
+      <SchedulePromptCacheFields model={model} state={state} size={controlSize} />
 
       {state.disclosure.showIsolationField ? (
         <ScheduleIsolationField model={model} state={state} size={controlSize} />
@@ -1032,6 +1056,86 @@ function SchedulePromptCacheField({
       title="Cache window"
       size={size}
       triggerTestID="schedule-cache-window-trigger"
+    />
+  );
+}
+
+function formatWarmUpCapDuration(ttl: "5m" | "1h", pings: number): string {
+  if (ttl === "5m") {
+    return `~${pings * 4}m`;
+  }
+  return `~${pings}h`;
+}
+
+function ScheduleCacheWarmUpCapField({
+  model,
+  state,
+  size,
+}: {
+  model: ScheduleFormModel;
+  state: ScheduleFormState;
+  size: ControlSize;
+}): ReactElement | null {
+  const ttl = state.promptCache.ttl;
+  const options = useMemo<SelectFieldOption<string>[]>(() => {
+    if (ttl === "default") return [];
+    const defaultPings = defaultPromptCacheMaxPings(ttl);
+    const items: SelectFieldOption<string>[] = [
+      {
+        id: "default",
+        value: "default",
+        label: `Default (${defaultPings} pings · ${formatWarmUpCapDuration(ttl, defaultPings)})`,
+      },
+    ];
+    for (let pings = 1; pings <= defaultPings; pings++) {
+      const noun = pings === 1 ? "ping" : "pings";
+      const value = String(pings);
+      items.push({
+        id: value,
+        value,
+        label: `${pings} ${noun} (${formatWarmUpCapDuration(ttl, pings)})`,
+      });
+    }
+    return items;
+  }, [ttl]);
+
+  const selectedValue =
+    state.promptCache.maxPings === null ? "default" : String(state.promptCache.maxPings);
+  const selectedDisplay = useMemo<SelectFieldDisplay | null>(() => {
+    const match = options.find((option) => option.value === selectedValue);
+    return match ? { label: match.label } : null;
+  }, [options, selectedValue]);
+
+  const handleChange = useCallback(
+    (value: string) => {
+      if (value === "default") {
+        model.setPromptCacheMaxPings(null);
+        return;
+      }
+      const maxPings = ttl === "default" ? 12 : defaultPromptCacheMaxPings(ttl);
+      const parsed = Number.parseInt(value, 10);
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= maxPings) {
+        model.setPromptCacheMaxPings(parsed);
+      }
+    },
+    [model, ttl],
+  );
+
+  if (ttl === "default") return null;
+
+  return (
+    <SelectField
+      label="Warm-up cap"
+      value={selectedValue}
+      selectedDisplay={selectedDisplay}
+      options={options}
+      onChange={handleChange}
+      placeholder="Default"
+      emptyText="No options"
+      searchable={false}
+      title="Warm-up cap"
+      size={size}
+      triggerTestID="schedule-cache-warm-up-cap-trigger"
     />
   );
 }

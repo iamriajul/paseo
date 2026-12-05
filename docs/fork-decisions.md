@@ -2222,3 +2222,15 @@ The root route's loader reads the latest release and the star count from `api.gi
 npx vitest run packages/website/src/latest-release.test.ts --bail=1 -t "configured GitHub API"
 grep -q 'GITHUB_API_URL: "http://127.0.0.1:8189"' packages/website/playwright.config.ts
 ```
+
+## claude-compaction-summary-handoff
+
+**carry Claude Code's latest compaction summary into provider-switch handoffs and cross-provider forks**
+
+Paseo's SQLite timeline stores only a `{ type: "compaction" }` marker, so switching providers or cross-provider forking a compacted Claude session previously dropped everything older than the 80-item / 100k-char tail. `readLatestClaudeCompactionSummary` reads the latest non-sidechain `isCompactSummary: true` entry from `<claudeProjectDir>/<sessionId>.jsonl` (capped at 30k chars) and prepends it to `<chat-history-summary>` ahead of the recent messages in both `buildProviderSwitchHandoff` and `buildAgentForkContextAttachment`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/claude/compaction-summary.test.ts packages/server/src/server/agent/provider-switch/handoff-context.test.ts packages/server/src/server/agent/activity-curator.test.ts --bail=1
+grep -q "readLatestClaudeCompactionSummary" packages/server/src/server/agent/agent-manager.ts
+grep -q "readLatestClaudeCompactionSummary" packages/server/src/server/session.ts
+```

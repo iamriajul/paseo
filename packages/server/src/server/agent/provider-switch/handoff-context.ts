@@ -16,6 +16,8 @@ export const HANDOFF_TAIL_LIMIT = 80;
 export const MAX_HANDOFF_CONTEXT_CHARS = MAX_FORK_CONTEXT_CHARS;
 const MAX_HANDOFF_METADATA_CHARS = 1_000;
 const HANDOFF_OMITTED_MARKER = "[Earlier chat history omitted]\n";
+const COMPACTION_SUMMARY_HEADER = "[Compacted summary of earlier conversation]\n";
+const RECENT_CONVERSATION_HEADER = "\n\n[Recent conversation]\n";
 const HANDOFF_CONTEXT_KINDS: readonly AgentTimelineItem["type"][] = [
   "user_message",
   "assistant_message",
@@ -104,8 +106,10 @@ export function buildProviderSwitchHandoff(input: {
   agentTitle?: string | null;
   cwd?: string | null;
   budgetChars?: number;
+  compactionSummary?: string | null;
 }): ProviderSwitchHandoffResult {
   const budgetChars = input.budgetChars ?? MAX_HANDOFF_CONTEXT_CHARS;
+  const compactionSummary = input.compactionSummary?.trim() || null;
   const tailWindowExceeded = input.rows.length > HANDOFF_TAIL_LIMIT;
   const boundedRows = tailWindowExceeded ? input.rows.slice(-HANDOFF_TAIL_LIMIT) : input.rows;
   const hasOlder = input.hasOlder || tailWindowExceeded;
@@ -119,7 +123,7 @@ export function buildProviderSwitchHandoff(input: {
     },
   );
 
-  if (entries.length === 0 && !hasOlder) {
+  if (entries.length === 0 && !hasOlder && !compactionSummary) {
     return {
       attachment: null,
       summary: {
@@ -138,19 +142,34 @@ export function buildProviderSwitchHandoff(input: {
     agentTitle: input.agentTitle,
     cwd: input.cwd,
   }).length;
-  const bodyBudget = Math.max(0, budgetChars - wrapperOverhead);
+  const summaryBlock = compactionSummary ? `${COMPACTION_SUMMARY_HEADER}${compactionSummary}` : "";
+  const summaryOverhead = summaryBlock
+    ? summaryBlock.length + (entries.length > 0 || hasOlder ? RECENT_CONVERSATION_HEADER.length : 0)
+    : 0;
+  const bodyBudget = Math.max(0, budgetChars - wrapperOverhead - summaryOverhead);
 
   const fitted =
     entries.length > 0
       ? fitHandoffEntries(entries, bodyBudget, hasOlder)
-      : { body: HANDOFF_OMITTED_MARKER.trimEnd(), includedItems: 0, charBudgetTruncated: false };
+      : {
+          body: hasOlder ? HANDOFF_OMITTED_MARKER.trimEnd() : "",
+          includedItems: 0,
+          charBudgetTruncated: false,
+        };
+
+  let combinedBody = fitted.body;
+  if (summaryBlock) {
+    combinedBody = fitted.body
+      ? `${summaryBlock}${RECENT_CONVERSATION_HEADER}${fitted.body}`
+      : summaryBlock;
+  }
 
   const omittedReasons: string[] = [];
   if (hasOlder) omittedReasons.push("tail_window_limit");
   if (fitted.charBudgetTruncated) omittedReasons.push("char_budget");
 
   const text = wrapHandoffContextText({
-    body: fitted.body,
+    body: combinedBody,
     fromProvider: input.fromProvider,
     toProvider: input.toProvider,
     agentTitle: input.agentTitle,

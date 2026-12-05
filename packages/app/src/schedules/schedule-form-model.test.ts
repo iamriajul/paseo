@@ -409,6 +409,7 @@ describe("schedule form model", () => {
       showArchiveOnFinishField: false,
       showPromptCacheField: false,
       showCacheWarmUpField: false,
+      showCacheWarmUpCapField: false,
       showSkipWhileActiveField: false,
     });
 
@@ -423,6 +424,7 @@ describe("schedule form model", () => {
       showArchiveOnFinishField: true,
       showPromptCacheField: false,
       showCacheWarmUpField: false,
+      showCacheWarmUpCapField: false,
       showSkipWhileActiveField: false,
     });
 
@@ -438,6 +440,7 @@ describe("schedule form model", () => {
       showArchiveOnFinishField: true,
       showPromptCacheField: false,
       showCacheWarmUpField: false,
+      showCacheWarmUpCapField: false,
       showSkipWhileActiveField: false,
     });
   });
@@ -1041,21 +1044,43 @@ describe("schedule form model", () => {
       form.setModel("claude", CLAUDE_MODEL);
 
       expect(form.getState()).toMatchObject({
-        disclosure: { showPromptCacheField: true, showCacheWarmUpField: true },
-        promptCache: { ttl: "5m", warmUp: null },
+        disclosure: {
+          showPromptCacheField: true,
+          showCacheWarmUpField: true,
+          showCacheWarmUpCapField: true,
+        },
+        promptCache: { ttl: "5m", warmUp: null, maxPings: null },
         promptCacheWarmUp: true,
         submitFeatureValues: { prompt_cache_ttl: "5m", cache_warm: true },
       });
 
-      form.setPromptCacheWarmUp(false);
+      form.setPromptCacheMaxPings(4);
       expect(form.getState().submitFeatureValues).toEqual({
         prompt_cache_ttl: "5m",
-        cache_warm: false,
+        cache_warm: true,
+        cache_warm_max_pings: 4,
+      });
+
+      form.setPromptCacheWarmUp(false);
+      expect(form.getState()).toMatchObject({
+        disclosure: {
+          showPromptCacheField: true,
+          showCacheWarmUpField: true,
+          showCacheWarmUpCapField: false,
+        },
+        submitFeatureValues: {
+          prompt_cache_ttl: "5m",
+          cache_warm: false,
+        },
       });
 
       form.setPromptCacheTtl("default");
       expect(form.getState()).toMatchObject({
-        disclosure: { showPromptCacheField: true, showCacheWarmUpField: false },
+        disclosure: {
+          showPromptCacheField: true,
+          showCacheWarmUpField: false,
+          showCacheWarmUpCapField: false,
+        },
         submitFeatureValues: undefined,
       });
     });

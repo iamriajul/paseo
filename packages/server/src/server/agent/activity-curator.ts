@@ -384,6 +384,7 @@ export function buildAgentForkContextAttachment(input: {
   boundaryMessageId?: string | null;
   agentTitle?: string | null;
   cwd?: string | null;
+  compactionSummary?: string | null;
 }): {
   attachment: TextAgentAttachment;
   itemCount: number;
@@ -401,10 +402,32 @@ export function buildAgentForkContextAttachment(input: {
     includeKinds: FORK_CONTEXT_KINDS,
     includeExternalToolInput: false,
   });
+  const compactionSummary = input.compactionSummary?.trim() || null;
+  const summaryBlock = compactionSummary
+    ? `[Compacted summary of earlier conversation]\n${compactionSummary}`
+    : "";
+  const recentHeader = "\n\n[Recent conversation]\n";
   const metadata = { agentTitle: input.agentTitle, cwd: input.cwd };
-  const budget = MAX_FORK_CONTEXT_CHARS - buildForkContextText({ body: "", ...metadata }).length;
-  const body =
-    entries.length > 0 ? fitForkContextEntries(entries, budget) : "No chat history to display.";
+  const summaryOverhead = summaryBlock
+    ? summaryBlock.length + (entries.length > 0 ? recentHeader.length : 0)
+    : 0;
+  const budget = Math.max(
+    0,
+    MAX_FORK_CONTEXT_CHARS -
+      buildForkContextText({ body: "", ...metadata }).length -
+      summaryOverhead,
+  );
+  const recentBody = entries.length > 0 ? fitForkContextEntries(entries, budget) : "";
+  let body: string;
+  if (summaryBlock && recentBody) {
+    body = `${summaryBlock}${recentHeader}${recentBody}`;
+  } else if (summaryBlock) {
+    body = summaryBlock;
+  } else if (recentBody) {
+    body = recentBody;
+  } else {
+    body = "No chat history to display.";
+  }
   return {
     attachment: {
       type: "text",

@@ -70,6 +70,47 @@ describe("readLatestClaudeCompactionSummary", () => {
       beforeTimestampMs: Date.parse("2026-12-01T12:00:00.000Z"),
     });
     expect(beforeSecond).toBe("First earlier compaction summary.");
+
+    const withEnvConfigDir = await readLatestClaudeCompactionSummary({
+      cwd,
+      sessionId,
+      env: { CLAUDE_CONFIG_DIR: configDir },
+    });
+    expect(withEnvConfigDir).toBe("Latest compaction summary with key decisions.");
+  });
+
+  test("excludes entries without a valid timestamp when beforeTimestampMs is set", async () => {
+    const root = createTempDir();
+    const configDir = path.join(root, "claude-config");
+    const cwd = path.join(root, "repo");
+    mkdirSync(cwd, { recursive: true });
+    const sessionId = "sess-no-ts";
+    const transcriptFile = path.join(
+      claudeProjectDirSync(cwd, { configDir }),
+      `${sessionId}.jsonl`,
+    );
+    mkdirSync(path.dirname(transcriptFile), { recursive: true });
+    writeFileSync(
+      transcriptFile,
+      `${JSON.stringify({
+        type: "user",
+        isCompactSummary: true,
+        message: { role: "user", content: "Summary without timestamp." },
+      })}\n`,
+      "utf8",
+    );
+
+    expect(
+      await readLatestClaudeCompactionSummary({
+        cwd,
+        sessionId,
+        configDir,
+        beforeTimestampMs: Date.parse("2026-12-05T00:00:00.000Z"),
+      }),
+    ).toBeNull();
+    expect(await readLatestClaudeCompactionSummary({ cwd, sessionId, configDir })).toBe(
+      "Summary without timestamp.",
+    );
   });
 
   test("caps oversized summaries and returns null when missing", async () => {

@@ -11010,7 +11010,11 @@ export class Session {
     agentId: string;
     provider: string;
     cwd: string;
-    rows: readonly { seq: number; timestamp: string | number; item: { id?: string } | object }[];
+    rows: readonly {
+      seq: number;
+      timestamp: string | number;
+      item: { messageId?: string; id?: string } | object;
+    }[];
     boundaryCursor?: { seq: number };
     boundaryMessageId?: string;
   }): Promise<string | null> {
@@ -11022,13 +11026,12 @@ export class Session {
 
     let beforeTimestampMs: number | null = null;
     if (input.boundaryCursor || input.boundaryMessageId) {
-      const boundaryRow = input.rows.find(
-        (row) =>
-          (input.boundaryCursor && row.seq === input.boundaryCursor.seq) ||
-          (input.boundaryMessageId &&
-            "id" in row.item &&
-            (row.item as { id?: unknown }).id === input.boundaryMessageId),
-      );
+      const boundaryRow = input.rows.find((row) => {
+        if (input.boundaryCursor && row.seq === input.boundaryCursor.seq) return true;
+        if (!input.boundaryMessageId) return false;
+        const item = row.item as { messageId?: unknown; id?: unknown };
+        return item.messageId === input.boundaryMessageId || item.id === input.boundaryMessageId;
+      });
       if (boundaryRow) {
         const parsed =
           typeof boundaryRow.timestamp === "number"
@@ -11037,9 +11040,11 @@ export class Session {
         if (Number.isFinite(parsed)) beforeTimestampMs = parsed;
       }
     }
+    const launchEnv = live?.launchEnv ?? stored?.launchEnv;
     return readLatestClaudeCompactionSummary({
       cwd: input.cwd,
       sessionId,
+      env: launchEnv ? { ...process.env, ...launchEnv } : process.env,
       beforeTimestampMs,
     });
   }

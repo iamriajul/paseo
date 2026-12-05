@@ -675,12 +675,16 @@ describe("openAgentProfileForm", () => {
       selectClaude(model);
       model.applyControls(model.getState().controlsRequestKey ?? "", FAST);
       model.setOption("token_budget", 8000);
+      model.setOption("auto_compact_window", "500k");
       model.setOption("fast_mode", true);
 
       model.setModel("claude-haiku-4-5", { label: "Haiku 4.5" });
       model.applyControls(model.getState().controlsRequestKey ?? "", NO_CONTROLS);
 
-      expect(model.getState().submitValue?.options).toEqual({ token_budget: 8000 });
+      expect(model.getState().submitValue?.options).toEqual({
+        token_budget: 8000,
+        auto_compact_window: "500k",
+      });
     });
 
     it("keeps a toggle when the daemon cannot list controls", () => {

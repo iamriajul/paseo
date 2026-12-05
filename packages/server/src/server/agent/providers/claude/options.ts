@@ -42,6 +42,19 @@ const SandboxFilesystemSchema = z
   })
   .strict();
 
+export const CLAUDE_AUTO_COMPACT_WINDOW_VALUES = [
+  "default",
+  "150k",
+  "200k",
+  "300k",
+  "400k",
+  "500k",
+  "600k",
+  "750k",
+] as const;
+
+export type ClaudeAutoCompactWindowOption = (typeof CLAUDE_AUTO_COMPACT_WINDOW_VALUES)[number];
+
 // Claude Agent SDK Options, maintained against @anthropic-ai/claude-agent-sdk 0.3.246.
 export const ClaudeProviderOptionsSchema = z
   .object({
@@ -54,6 +67,8 @@ export const ClaudeProviderOptionsSchema = z
     /** Daemon-owned cache policy overrides stored alongside providerOptions. */
     cache_auto_compact: z.boolean().optional(),
     cache_warm_max_pings: z.number().int().min(1).max(12).optional(),
+    /** Per-profile/session override for CLAUDE_CODE_AUTO_COMPACT_WINDOW. */
+    auto_compact_window: z.enum(CLAUDE_AUTO_COMPACT_WINDOW_VALUES).optional(),
     allowedTools: z.array(z.string()).optional(),
     disallowedTools: z.array(z.string()).optional(),
     additionalDirectories: z.array(z.string()).optional(),

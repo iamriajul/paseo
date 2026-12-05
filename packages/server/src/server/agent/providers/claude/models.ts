@@ -487,6 +487,47 @@ export function applyClaudeAutoCompactWindowEnv(
   );
 }
 
+const CLAUDE_AUTO_COMPACT_WINDOW_PRESET_TOKENS: Record<string, number> = {
+  "150k": 150_000,
+  "200k": 200_000,
+  "300k": 300_000,
+  "400k": 400_000,
+  "500k": 500_000,
+  "600k": 600_000,
+  "750k": 750_000,
+};
+
+/**
+ * Resolve a token limit from the `auto_compact_window` provider option.
+ * `"default"`, missing, or unknown values return undefined so Claude Code keeps
+ * its model/profile default.
+ */
+export function resolveClaudeAutoCompactWindowOverrideTokens(
+  featureValues: Record<string, unknown> | undefined,
+): number | undefined {
+  const raw = featureValues?.["auto_compact_window"];
+  if (typeof raw !== "string") {
+    return undefined;
+  }
+  return CLAUDE_AUTO_COMPACT_WINDOW_PRESET_TOKENS[raw];
+}
+
+/**
+ * Apply CLAUDE_CODE_AUTO_COMPACT_WINDOW from an explicit `auto_compact_window`
+ * provider option (typically configured on an Agent Profile). Overwrites any
+ * default window when set; leaves `env` untouched when unset or `"default"`.
+ */
+export function applyClaudeAutoCompactWindowOverrideEnv(
+  env: NodeJS.ProcessEnv,
+  featureValues: Record<string, unknown> | undefined,
+): NodeJS.ProcessEnv {
+  const tokens = resolveClaudeAutoCompactWindowOverrideTokens(featureValues);
+  if (tokens === undefined) {
+    return env;
+  }
+  return applyClaudeAutoCompactWindowEnv(env, tokens, { overwrite: true });
+}
+
 /**
  * Claude Code reports an assumed window (often 200K) for unrecognized custom model IDs.
  * Never shrink a configured profile window to that guess; still allow a larger reported

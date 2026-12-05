@@ -198,6 +198,7 @@ import {
 import { parsePluginClientId } from "./plugins/plugin-session-identity.js";
 import { gatewayRoutedSessionId } from "./agent/gateway/session-route.js";
 import { buildAgentForkContextAttachment } from "./agent/activity-curator.js";
+import { readLatestClaudeCompactionSummary } from "./agent/providers/claude/compaction-summary.js";
 import {
   buildAgentPrompt,
   resolveAgentPrompt,
@@ -11005,6 +11006,44 @@ export class Session {
     }
   }
 
+  private async readClaudeCompactionSummaryForFork(input: {
+    agentId: string;
+    provider: string;
+    cwd: string;
+    rows: readonly { seq: number; timestamp: string | number; item: { id?: string } | object }[];
+    boundaryCursor?: { seq: number };
+    boundaryMessageId?: string;
+  }): Promise<string | null> {
+    if (input.provider !== "claude") return null;
+    const live = this.agentManager.getAgent(input.agentId);
+    const stored = live ? null : await this.agentStorage.get(input.agentId);
+    const sessionId = live?.persistence?.sessionId ?? stored?.persistence?.sessionId ?? null;
+    if (!sessionId) return null;
+
+    let beforeTimestampMs: number | null = null;
+    if (input.boundaryCursor || input.boundaryMessageId) {
+      const boundaryRow = input.rows.find(
+        (row) =>
+          (input.boundaryCursor && row.seq === input.boundaryCursor.seq) ||
+          (input.boundaryMessageId &&
+            "id" in row.item &&
+            (row.item as { id?: unknown }).id === input.boundaryMessageId),
+      );
+      if (boundaryRow) {
+        const parsed =
+          typeof boundaryRow.timestamp === "number"
+            ? boundaryRow.timestamp
+            : Date.parse(boundaryRow.timestamp);
+        if (Number.isFinite(parsed)) beforeTimestampMs = parsed;
+      }
+    }
+    return readLatestClaudeCompactionSummary({
+      cwd: input.cwd,
+      sessionId,
+      beforeTimestampMs,
+    });
+  }
+
   private async handleAgentForkContextRequest(
     msg: Extract<SessionInboundMessage, { type: "agent.fork_context.request" }>,
   ): Promise<void> {
@@ -11013,6 +11052,14 @@ export class Session {
       const timeline = await this.agentManager.fetchTimeline(msg.agentId, {
         direction: "tail",
         limit: 0,
+      });
+      const compactionSummary = await this.readClaudeCompactionSummaryForFork({
+        agentId: msg.agentId,
+        provider: agentPayload.provider,
+        cwd: agentPayload.cwd,
+        rows: timeline.rows,
+        boundaryCursor: msg.boundaryCursor,
+        boundaryMessageId: msg.boundaryMessageId,
       });
       const forkContext = buildAgentForkContextAttachment({
         rows: timeline.rows,
@@ -11025,6 +11072,7 @@ export class Session {
         boundaryMessageId: msg.boundaryMessageId,
         agentTitle: agentPayload.title,
         cwd: agentPayload.cwd,
+        compactionSummary,
       });
 
       this.emit({

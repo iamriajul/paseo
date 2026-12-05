@@ -155,6 +155,7 @@ import {
   promptHasChatHistoryAttachment,
   renderProviderPromptText,
 } from "./provider-switch/index.js";
+import { readLatestClaudeCompactionSummary } from "./providers/claude/compaction-summary.js";
 import type { AgentOwner } from "./agent-owner.js";
 import type {
   AgentTimelineFetchOptions,
@@ -3139,7 +3140,13 @@ export class AgentManager {
     input: SwitchAgentProviderInput,
     existingLive: ActiveManagedAgent | null,
     storedRecord: StoredAgentRecord | null,
-    source: { fromProvider: AgentProvider; persistedTitle: string | null; cwd: string },
+    source: {
+      fromProvider: AgentProvider;
+      fromPersistence: AgentPersistenceHandle | null;
+      persistedTitle: string | null;
+      cwd: string;
+      launchEnv?: Record<string, string>;
+    },
     markHandedOff: () => void,
   ): Promise<SwitchAgentProviderResult | null> {
     const activeHead = await this.timeline.describe(scope);
@@ -3165,6 +3172,12 @@ export class AgentManager {
       markerRow?.item.type === "provider_switch"
         ? markerRow.item.fromProvider
         : source.fromProvider;
+    const compactionSummary = await this.readClaudeCompactionSummaryForHandoff({
+      fromProvider,
+      persistence: source.fromPersistence,
+      cwd: source.cwd,
+      launchEnv: source.launchEnv,
+    });
     const handoff = buildProviderSwitchHandoff({
       rows: activeTail.rows.filter((row) => row.seq < activeHead.activeSegmentStartSeq),
       hasOlder: activeTail.hasOlder,
@@ -3172,6 +3185,7 @@ export class AgentManager {
       toProvider: input.toProvider,
       agentTitle: source.persistedTitle,
       cwd: source.cwd,
+      compactionSummary,
     });
     const result: SwitchAgentProviderResult = {
       agent,
@@ -3231,20 +3245,50 @@ export class AgentManager {
     return commitResult.row.seq;
   }
 
+  private async readClaudeCompactionSummaryForHandoff(input: {
+    fromProvider: AgentProvider;
+    persistence?: AgentPersistenceHandle | null;
+    cwd: string;
+    launchEnv?: Record<string, string>;
+  }): Promise<string | null> {
+    if (input.fromProvider !== "claude") return null;
+    const sessionId = input.persistence?.sessionId;
+    if (!sessionId) return null;
+    return readLatestClaudeCompactionSummary({
+      cwd: input.cwd,
+      sessionId,
+      env: input.launchEnv ? { ...process.env, ...input.launchEnv } : process.env,
+    });
+  }
+
   private async buildActiveSwitchHandoff(
     scope: TimelineScope,
     existingLive: ActiveManagedAgent | null,
-    source: { fromProvider: AgentProvider; persistedTitle: string | null; cwd: string },
+    source: {
+      fromProvider: AgentProvider;
+      fromPersistence: AgentPersistenceHandle | null;
+      persistedTitle: string | null;
+      cwd: string;
+      launchEnv?: Record<string, string>;
+    },
     toProvider: AgentProvider,
   ) {
     if (existingLive) {
       await this.settleOpenRewind(existingLive, { judge: false });
     }
-    const tail = await this.timeline.fetch(scope, {
-      direction: "tail",
-      limit: HANDOFF_TAIL_LIMIT,
-      wholeTurns: true,
-    });
+    const [tail, compactionSummary] = await Promise.all([
+      this.timeline.fetch(scope, {
+        direction: "tail",
+        limit: HANDOFF_TAIL_LIMIT,
+        wholeTurns: true,
+      }),
+      this.readClaudeCompactionSummaryForHandoff({
+        fromProvider: source.fromProvider,
+        persistence: source.fromPersistence,
+        cwd: source.cwd,
+        launchEnv: source.launchEnv,
+      }),
+    ]);
     return buildProviderSwitchHandoff({
       rows: tail.rows,
       hasOlder: tail.hasOlder,
@@ -3252,6 +3296,7 @@ export class AgentManager {
       toProvider,
       agentTitle: source.persistedTitle,
       cwd: source.cwd,
+      compactionSummary,
     });
   }
 

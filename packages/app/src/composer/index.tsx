@@ -3063,6 +3063,7 @@ const styles = StyleSheet.create((theme: Theme) => ({
     flexDirection: "row",
     gap: theme.spacing[2],
     flexWrap: "wrap",
+    minWidth: 0,
   },
   tooltipRow: {
     flexDirection: "row",

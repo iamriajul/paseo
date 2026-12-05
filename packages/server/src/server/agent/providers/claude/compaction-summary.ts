@@ -63,9 +63,10 @@ function parseCompactionSummaryLine(
     return null;
   }
 
-  if (beforeTimestampMs != null && typeof parsed.timestamp === "string") {
+  if (beforeTimestampMs != null) {
+    if (typeof parsed.timestamp !== "string") return null;
     const entryMs = Date.parse(parsed.timestamp);
-    if (Number.isFinite(entryMs) && entryMs > beforeTimestampMs) {
+    if (!Number.isFinite(entryMs) || entryMs > beforeTimestampMs) {
       return null;
     }
   }

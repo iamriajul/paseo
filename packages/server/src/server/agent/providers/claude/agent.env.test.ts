@@ -1496,4 +1496,40 @@ describe("ClaudeAgentClient auto_compact_window provider option", () => {
       await session.close();
     }
   });
+
+  test("accepts live applyOptions({ auto_compact_window }) and relaunches with updated env on next turn", async () => {
+    const capturedEnvs: Array<Record<string, string | undefined> | undefined> = [];
+    const queryFactory = createAutoCompactProbeQueryFactory("compact-window-live", (options) => {
+      capturedEnvs.push(options.env);
+    });
+
+    const client = new ClaudeAgentClient({
+      logger: createTestLogger(),
+      queryFactory,
+      resolveBinary: async () => "/test/claude/bin",
+    });
+    const session = await client.createSession({
+      provider: "claude",
+      cwd: process.cwd(),
+      model: "claude-opus-5-5",
+    });
+
+    try {
+      await session.run("turn 1");
+      expect(capturedEnvs).toHaveLength(1);
+      expect(capturedEnvs[0]?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+
+      await session.applyOptions({ auto_compact_window: "500k" });
+      await session.run("turn 2");
+      expect(capturedEnvs).toHaveLength(2);
+      expect(capturedEnvs[1]?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("500000");
+
+      await session.applyOptions({ auto_compact_window: "default" });
+      await session.run("turn 3");
+      expect(capturedEnvs).toHaveLength(3);
+      expect(capturedEnvs[2]?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+    } finally {
+      await session.close();
+    }
+  });
 });

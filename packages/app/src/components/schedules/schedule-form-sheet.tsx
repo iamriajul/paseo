@@ -1087,7 +1087,7 @@ function ScheduleCacheWarmUpCapField({
         label: `Default (${defaultPings} pings · ${formatWarmUpCapDuration(ttl, defaultPings)})`,
       },
     ];
-    for (let pings = 1; pings <= 12; pings++) {
+    for (let pings = 1; pings <= defaultPings; pings++) {
       const noun = pings === 1 ? "ping" : "pings";
       const value = String(pings);
       items.push({
@@ -1112,12 +1112,13 @@ function ScheduleCacheWarmUpCapField({
         model.setPromptCacheMaxPings(null);
         return;
       }
+      const maxPings = ttl === "default" ? 12 : defaultPromptCacheMaxPings(ttl);
       const parsed = Number.parseInt(value, 10);
-      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 12) {
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= maxPings) {
         model.setPromptCacheMaxPings(parsed);
       }
     },
-    [model],
+    [model, ttl],
   );
 
   if (ttl === "default") return null;

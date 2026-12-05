@@ -3889,6 +3889,7 @@ class ClaudeAgentSession implements AgentSession {
           "ultracode",
           CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
           CLAUDE_CACHE_WARM_FEATURE_ID,
+          "auto_compact_window",
         ],
       });
     }

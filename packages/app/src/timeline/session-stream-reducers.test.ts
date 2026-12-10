@@ -5323,4 +5323,29 @@ describe("turn metrics", () => {
       { kind: "assistant_message", turnMetrics: metrics },
     ]);
   });
+
+  it("populates an empty chat when a tail fetch matches the current cursor endSeq", () => {
+    const result = processTimelineResponse({
+      ...baseTimelineInput,
+      currentTail: [],
+      currentHead: [],
+      currentCursor: { epoch: "epoch-1", startSeq: 1, endSeq: 2 },
+      payload: {
+        ...baseTimelineInput.payload,
+        direction: "tail",
+        epoch: "epoch-1",
+        reset: false,
+        window: { minSeq: 1, maxSeq: 2, nextSeq: 3 },
+        startCursor: { seq: 1 },
+        endCursor: { seq: 2 },
+        entries: [
+          makeTimelineEntry(1, "Question", "user_message"),
+          makeTimelineEntry(2, "Owned reply."),
+        ],
+      },
+    });
+
+    expect(result.commit).toBe("apply");
+    expect(result.tail.map((item) => item.kind)).toEqual(["user_message", "assistant_message"]);
+  });
 });

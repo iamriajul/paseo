@@ -460,6 +460,8 @@ function deriveResumeTailPolicy(input: {
   pageStartSeq: number | null;
   currentCursor: TimelineCursor | undefined;
   bootstrapReplace: boolean;
+  hasCurrentItems: boolean;
+  hasPageEntries: boolean;
 }): ResumeTailPolicy {
   if (input.direction !== "tail" || input.reset || input.bootstrapReplace || !input.currentCursor) {
     return { kind: "not_resume" };
@@ -468,6 +470,10 @@ function deriveResumeTailPolicy(input: {
     return { kind: "replace", preserveContinuity: false };
   }
   if (input.windowMaxSeq === input.currentCursor.endSeq) {
+    // Never discard owned history into an empty chat; a reload or tail fetch must populate it.
+    if (!input.hasCurrentItems && input.hasPageEntries) {
+      return { kind: "replace", preserveContinuity: true };
+    }
     return { kind: "discard" };
   }
   if (input.windowMaxSeq < input.currentCursor.endSeq) {
@@ -1518,6 +1524,8 @@ export function processTimelineResponse(
     pageStartSeq: payload.startCursor?.seq ?? null,
     currentCursor,
     bootstrapReplace: replace,
+    hasCurrentItems: currentTail.length > 0 || currentHead.length > 0,
+    hasPageEntries: timelineUnits.length > 0,
   });
   const discard = resumeTailPolicy.kind === "discard";
   let timelineResult: TimelinePathResult;

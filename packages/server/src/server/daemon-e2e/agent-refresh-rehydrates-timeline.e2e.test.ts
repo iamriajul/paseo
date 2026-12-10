@@ -217,6 +217,80 @@ describe("daemon E2E - Reload agent brings in what the on-disk session added", (
     expect(after.epoch).toBe(before.epoch);
     expect(after.entries).toEqual(before.entries);
   }, 30_000);
+
+  test("Reload agent ignores SDK noCommandRan /model records so history does not diverge", async () => {
+    const logger = pino({ level: "silent" });
+    daemon = await createTestPaseoDaemon({
+      agentClients: {
+        claude: new ClaudeAgentClient({
+          logger,
+          resolveBinary: async () => "/test/claude/bin",
+        }),
+      },
+      logger,
+    });
+    client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
+    await client.connect();
+    await client.fetchAgents({ subscribe: {} });
+    const imported = await client.importAgent({ provider: "claude", sessionId, cwd });
+    const before = await client.fetchAgentTimeline(imported.id, {
+      direction: "tail",
+      limit: 0,
+      projection: "canonical",
+    });
+
+    // Claude Code SDK writes a synthetic `noCommandRan: true` /model user record and its stdout
+    // when setModel() is called on the control plane, without a user prompt in Paseo's timeline.
+    const withModelSwitch: ClaudeJsonlEntry[] = [
+      userEntry(sessionId, cwd, "first hello", "user-uuid-1"),
+      assistantEntry(sessionId, cwd, "first reply"),
+      {
+        type: "user",
+        sessionId,
+        cwd,
+        uuid: "model-switch-uuid",
+        timestamp: "2026-12-10T01:47:15.576Z",
+        noCommandRan: true,
+        rowSource: "local",
+        message: {
+          role: "user",
+          content:
+            "<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>claude-opus-5-5[1m]</command-args>",
+        },
+      },
+      {
+        type: "user",
+        sessionId,
+        cwd,
+        uuid: "model-switch-stdout-uuid",
+        timestamp: "2026-12-10T01:47:15.577Z",
+        message: {
+          role: "user",
+          content: "<local-command-stdout>Set model to `claude-opus-5-5`</local-command-stdout>",
+        },
+      },
+      userEntry(sessionId, cwd, "second hello", "user-uuid-2"),
+      assistantEntry(sessionId, cwd, "second reply"),
+    ];
+    writeFileSync(
+      sessionFile,
+      `${withModelSwitch.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+    );
+
+    const refreshed = await client.refreshAgent(imported.id);
+
+    expect(refreshed.historyDiverged).toBeUndefined();
+    const after = await client.fetchAgentTimeline(imported.id, {
+      direction: "tail",
+      limit: 0,
+      projection: "canonical",
+    });
+    expect(after.epoch).toBe(before.epoch);
+    const afterText = timelineText(after.entries);
+    expect(afterText).toContain("first hello");
+    expect(afterText).toContain("second hello");
+    expect(afterText).not.toContain("/model");
+  }, 30_000);
 });
 
 // A provider whose sessions report child agents, and that counts every session it resumes.

@@ -2258,3 +2258,15 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npm test --workspace=@getpaseo/app -- src/agent-profiles/internal/profile-form-model.test.ts --bail=1
 grep -q "agent-profile-feature-row-auto_compact_window" packages/app/src/agent-profiles/settings/agent-profile-form-fields.tsx
 ```
+
+## claude-no-command-ran-and-empty-tail-reload
+
+**ignore Claude SDK `noCommandRan` control records on replay and never discard tail rows into an empty chat**
+
+Claude Code's SDK writes a `type: "user"` transcript record with `noCommandRan: true` (such as `<command-name>/model</command-name>` when `setModel()` runs on the control plane) that is not a user prompt in Paseo's owned timeline. Replaying it as a `user_message` caused `planProviderHistory` to fail with `diverged` ("The provider history has different prompts") on Reload agent. `isSyntheticUserEntry` (`packages/server/src/server/agent/providers/claude/agent.ts`) now skips `noCommandRan: true` entries while keeping real slash commands like `/compact`. On the app side, `deriveResumeTailPolicy` (`packages/app/src/timeline/session-stream-reducers.ts`) no longer discards a non-empty `tail` response whose `windowMaxSeq` matches `currentCursor.endSeq` when the chat currently has no rendered items, and `handleRefreshAgent` (`packages/app/src/screens/workspace/workspace-screen.tsx`) omits the cursor when reloading an empty chat so owned history always populates the view.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/claude/agent.history.test.ts packages/server/src/server/daemon-e2e/agent-refresh-rehydrates-timeline.e2e.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/timeline/session-stream-reducers.test.ts -t "populates an empty chat" --bail=1
+grep -q "candidate.noCommandRan === true" packages/server/src/server/agent/providers/claude/agent.ts
+```

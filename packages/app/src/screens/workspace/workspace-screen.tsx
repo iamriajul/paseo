@@ -2090,7 +2090,10 @@ function WorkspaceScreenContent({
         // returns only the rows it added. When the history was imported again
         // under a new epoch, the cursor reads as stale and the server resets.
         const sessionState = useSessionStore.getState().sessions[normalizedServerId];
-        const currentCursor = sessionState?.agentTimelineCursor.get(agentId);
+        const hasRenderedHistory = (sessionState?.agentStreamTail.get(agentId)?.length ?? 0) > 0;
+        const currentCursor = hasRenderedHistory
+          ? sessionState?.agentTimelineCursor.get(agentId)
+          : undefined;
         await getHostRuntimeStore().fetchAgentTimeline(normalizedServerId, agentId, {
           ...planTimelineTailFetch(),
           ...(currentCursor

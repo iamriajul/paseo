@@ -1878,8 +1878,13 @@ function isSyntheticUserEntry(entry: unknown): boolean {
   if (!candidate) {
     return false;
   }
+  // Claude Code SDK records control-plane local commands (such as setModel -> /model) as
+  // type:"user" entries with `noCommandRan: true`; they are not user prompts.
   return (
-    candidate.isSynthetic === true || candidate.isMeta === true || Boolean(candidate.toolUseResult)
+    candidate.isSynthetic === true ||
+    candidate.isMeta === true ||
+    candidate.noCommandRan === true ||
+    Boolean(candidate.toolUseResult)
   );
 }
 

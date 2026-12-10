@@ -20446,3 +20446,72 @@ test("clearing an absent rate-limit cooldown publishes no state", async () => {
     rmSync(workdir, { recursive: true, force: true });
   }
 });
+
+test("reloadAgentSession preserves promptCache and cache-warm state", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-reload-cache-"));
+  const storage = new AgentStorage(join(workdir, "agents"), logger);
+
+  class ReloadCacheSession extends TestAgentSession {
+    override async startTurn(): Promise<{ turnId: string }> {
+      const turnId = "turn-reload-cache-1";
+      setTimeout(() => {
+        this.pushEvent({ type: "turn_started", provider: this.provider, turnId });
+        this.pushEvent({
+          type: "usage_updated",
+          provider: this.provider,
+          usage: {
+            contextWindowUsedTokens: 1200,
+            requestCache: {
+              readTokens: 900,
+              writeTokens: 200,
+              uncachedTokens: 100,
+              writeTtl: "1h",
+            },
+          },
+        });
+        this.pushEvent({ type: "turn_completed", provider: this.provider, turnId });
+      }, 0);
+      return { turnId };
+    }
+  }
+
+  class ReloadCacheClient extends TestAgentClient {
+    override async createSession(config: AgentSessionConfig) {
+      return new ReloadCacheSession(config);
+    }
+
+    override async resumeSession(_handle: AgentPersistenceHandle, config: AgentSessionConfig) {
+      return new ReloadCacheSession(config);
+    }
+  }
+
+  const manager = new AgentManager({
+    clients: { codex: new ReloadCacheClient() },
+    registry: storage,
+    logger,
+  });
+
+  let snapshotId: string | undefined;
+  try {
+    const snapshot = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+      workspaceId: undefined,
+    });
+    snapshotId = snapshot.id;
+    await manager.runAgent(snapshot.id, "warm cache before reload");
+    const beforeReload = manager.getAgent(snapshot.id)?.promptCache;
+    expect(beforeReload?.lastRequest.readTokens).toBe(900);
+    expect(beforeReload?.observedTtl).toBe("1h");
+
+    const reloaded = await manager.reloadAgentSession(snapshot.id, undefined, {
+      rehydrateFromDisk: true,
+    });
+
+    expect(reloaded.promptCache).toEqual(beforeReload);
+    expect(manager.getAgent(snapshot.id)?.promptCache).toEqual(beforeReload);
+    await manager.flush();
+    expect((await storage.get(snapshot.id))?.promptCache).toEqual(beforeReload);
+  } finally {
+    if (snapshotId) await manager.closeAgent(snapshotId);
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});

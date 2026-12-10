@@ -3649,6 +3649,7 @@ export class AgentManager {
         sessionMetrics: preservedSessionMetrics,
         lastError: preservedLastError,
         attention: preservedAttention,
+        ...pickCacheWarmRegistration(existing),
         restoring: true,
       });
       return settleRewind

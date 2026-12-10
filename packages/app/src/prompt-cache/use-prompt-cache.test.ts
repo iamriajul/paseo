@@ -369,3 +369,53 @@ describe("clearing a miss count from the pill", () => {
     }
   });
 });
+
+describe("busy turn without a fresh request sample", () => {
+  it("shows busy without a countdown instead of busy-expired when only a stale lastResponseAt exists", () => {
+    const view = resolvePromptCacheView(
+      claudeAgent({
+        ttl: "1h",
+        status: "running",
+        lastResponseAt: new Date(NOW - 2 * 60 * MINUTE),
+      }),
+      NOW,
+    );
+    expect(view.status).toEqual({ kind: "busy", remainingMs: null });
+  });
+
+  it("shows busy without a countdown when the cache had already expired before the turn started", () => {
+    const agent = {
+      ...claudeAgent({
+        ttl: "1h",
+        status: "running",
+        promptCache: promptCacheAt(NOW - 2 * 60 * MINUTE),
+      }),
+      turn: {
+        phase: "open" as const,
+        turnId: "turn-2",
+        startedAt: new Date(NOW - 30 * SECOND),
+        cancellationRequestId: null,
+      },
+    };
+    const view = resolvePromptCacheView(agent, NOW);
+    expect(view.status).toEqual({ kind: "busy", remainingMs: null });
+  });
+
+  it("still reports busy-expired when a warm cache expires during a long tool call", () => {
+    const agent = {
+      ...claudeAgent({
+        ttl: "5m",
+        status: "running",
+        promptCache: promptCacheAt(NOW - 6 * MINUTE),
+      }),
+      turn: {
+        phase: "open" as const,
+        turnId: "turn-2",
+        startedAt: new Date(NOW - 5 * MINUTE),
+        cancellationRequestId: null,
+      },
+    };
+    const view = resolvePromptCacheView(agent, NOW);
+    expect(view.status).toEqual({ kind: "busy-expired" });
+  });
+});

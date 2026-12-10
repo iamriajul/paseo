@@ -121,6 +121,8 @@ interface AgentCacheFacts {
   hasPendingQuestion: boolean;
   hasPendingPermission: boolean;
   anchorMs: number | null;
+  hasRequestSample: boolean;
+  turnStartedAtMs: number | null;
   warmupEnabled: boolean;
   pingsUsed: number;
   totalPings: number;
@@ -140,6 +142,8 @@ function readAgentCacheFacts(agent: Agent): AgentCacheFacts {
     observedTtl: agent.promptCache?.observedTtl,
     promptCacheTtl,
   });
+  const turnStartedAt =
+    agent.turn?.phase === "open" && agent.turn.startedAt ? agent.turn.startedAt.getTime() : null;
   return {
     windows: windows ? applyCacheWarmMaxPings(windows, agent.cacheWarmMaxPings) : null,
     windowMaxPings: windows?.maxConsecutivePings ?? null,
@@ -149,6 +153,9 @@ function readAgentCacheFacts(agent: Agent): AgentCacheFacts {
     hasPendingQuestion: pending.some((request) => isQuestionPermission(request)),
     hasPendingPermission,
     anchorMs: resolvePromptCacheAnchorMs(agent),
+    hasRequestSample: Boolean(agent.promptCache?.lastRequest),
+    turnStartedAtMs:
+      turnStartedAt !== null && Number.isFinite(turnStartedAt) ? turnStartedAt : null,
     warmupEnabled: resolveCacheWarmEnabled({
       promptCacheTtl,
       explicitValue: readFeatureValue(agent, "cache_warm"),
@@ -168,7 +175,18 @@ function resolveStatus(facts: AgentCacheFacts, now: number): PromptCacheStatus {
     facts.anchorMs === null ? 0 : facts.anchorMs + facts.windows.cacheWindowMs - now;
   if (facts.isBusy) {
     if (facts.anchorMs === null) return { kind: "busy", remainingMs: null };
-    return remainingMs > 0 ? { kind: "busy", remainingMs } : { kind: "busy-expired" };
+    if (remainingMs > 0) return { kind: "busy", remainingMs };
+    // Without a request sample on record (only legacy lastResponseAt), or when the cache had
+    // already expired before this turn started, the turn is writing a fresh cache rather than
+    // expiring mid-turn.
+    if (
+      !facts.hasRequestSample ||
+      (facts.turnStartedAtMs !== null &&
+        facts.anchorMs + facts.windows.cacheWindowMs <= facts.turnStartedAtMs)
+    ) {
+      return { kind: "busy", remainingMs: null };
+    }
+    return { kind: "busy-expired" };
   }
   if (remainingMs <= 0) {
     return { kind: "expired" };

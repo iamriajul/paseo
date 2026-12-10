@@ -2258,3 +2258,14 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npm test --workspace=@getpaseo/app -- src/agent-profiles/internal/profile-form-model.test.ts --bail=1
 grep -q "agent-profile-feature-row-auto_compact_window" packages/app/src/agent-profiles/settings/agent-profile-form-fields.tsx
 ```
+
+## prompt-cache-survives-reload-and-reconcile
+
+**preserve `promptCache` across `reloadAgentSession` and stale-`updatedAt` directory reconciliation, and do not report `busy-expired` without a warm turn anchor**
+
+`reloadAgentSession` in `packages/server/src/server/agent/agent-manager.ts` now spreads `pickCacheWarmRegistration(existing)` when re-registering the session, so reloading an agent (for example Refresh from persistence) keeps `promptCache` instead of dropping it and falling back to an hours-old `lastResponseAt`. `acceptAgentDirectoryUpdate` in `packages/app/src/utils/agent-directory-update-policy.ts` accepts a fresher `promptCache` from an upsert whose `updatedAt` was not bumped without letting an older `promptCache` regress a newer one. `resolveStatus` in `packages/app/src/prompt-cache/use-prompt-cache.ts` returns `{ kind: "busy", remainingMs: null }` rather than `busy-expired` when a busy turn has no request sample on record or started after the prior cache had already expired.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/agent-manager.test.ts -t "reloadAgentSession preserves promptCache" --bail=1
+npm test --workspace=@getpaseo/app -- src/utils/agent-directory-reconciliation.test.ts src/prompt-cache/use-prompt-cache.test.ts --bail=1
+```

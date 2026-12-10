@@ -263,4 +263,113 @@ describe("agent directory reconciliation", () => {
 
     expect(result[0]?.agent.lastUsage).toEqual({ inputTokens: 10, outputTokens: 5 });
   });
+
+  it("accepts a fresher promptCache from an upsert with an older updatedAt", () => {
+    const olderCache = {
+      lastRequest: {
+        readTokens: 1000,
+        writeTokens: 100,
+        uncachedTokens: 2,
+        at: "2026-07-12T10:00:00.000Z",
+        turnId: "t1",
+        isWarmPing: false,
+      },
+      turnFirstRequest: {
+        readTokens: 1000,
+        writeTokens: 100,
+        uncachedTokens: 2,
+        at: "2026-07-12T10:00:00.000Z",
+        turnId: "t1",
+        isWarmPing: false,
+      },
+    };
+    const newerCache = {
+      ...olderCache,
+      lastRequest: {
+        ...olderCache.lastRequest,
+        at: "2026-07-12T12:05:00.000Z",
+      },
+    };
+    const result = reconcileAgentDirectory({
+      snapshot: [
+        {
+          ...entry("agent", "running"),
+          agent: {
+            ...snapshot("agent", "running"),
+            title: "newer page",
+            updatedAt: "2026-07-12T12:00:00.000Z",
+            promptCache: olderCache,
+          },
+        },
+      ],
+      deltas: [
+        {
+          kind: "upsert",
+          agent: {
+            ...snapshot("agent", "running"),
+            title: "stale live",
+            updatedAt: "2026-07-12T11:00:00.000Z",
+            promptCache: newerCache,
+          },
+          project: entry("agent", "running").project,
+        },
+      ],
+    });
+
+    expect(result[0]?.agent.title).toBe("newer page");
+    expect(result[0]?.agent.promptCache).toEqual(newerCache);
+  });
+
+  it("does not regress promptCache when a stale upsert carries an older request", () => {
+    const olderCache = {
+      lastRequest: {
+        readTokens: 1000,
+        writeTokens: 100,
+        uncachedTokens: 2,
+        at: "2026-07-12T10:00:00.000Z",
+        turnId: "t1",
+        isWarmPing: false,
+      },
+      turnFirstRequest: {
+        readTokens: 1000,
+        writeTokens: 100,
+        uncachedTokens: 2,
+        at: "2026-07-12T10:00:00.000Z",
+        turnId: "t1",
+        isWarmPing: false,
+      },
+    };
+    const newerCache = {
+      ...olderCache,
+      lastRequest: {
+        ...olderCache.lastRequest,
+        at: "2026-07-12T12:05:00.000Z",
+      },
+    };
+    const result = reconcileAgentDirectory({
+      snapshot: [
+        {
+          ...entry("agent", "running"),
+          agent: {
+            ...snapshot("agent", "running"),
+            updatedAt: "2026-07-12T12:00:00.000Z",
+            promptCache: newerCache,
+          },
+        },
+      ],
+      deltas: [
+        {
+          kind: "upsert",
+          agent: {
+            ...snapshot("agent", "running"),
+            updatedAt: "2026-07-12T11:00:00.000Z",
+            promptCache: olderCache,
+          },
+          project: entry("agent", "running").project,
+        },
+      ],
+    });
+
+    expect(result[0]?.agent.promptCache).toEqual(newerCache);
+  });
 });

@@ -109,7 +109,7 @@ hosts. Check before committing:
 grep -c "artifact-keeper\|cluster.local" package-lock.json   # must print 0
 ```
 
-Do not wait for the `Nix Update Hash` workflow to fix it on first push: it runs after the sync lands and commits with `[skip ci]`. Regenerate the hash locally so the sync PR itself is green, and let the workflow cover later lockfile drift. See the `nix-update-hash-github-token` decision in [fork-decisions.md](fork-decisions.md) for why the job uses `GITHUB_TOKEN` instead of upstream's GitHub App credentials.
+CI checks the hash directly. Upstream removed the automatic updater in 530ccef5b.
 
 ## What not to do
 

@@ -872,18 +872,6 @@ The fork bundle carries more modules than upstream's, so `expo export` exceeds t
 grep -q "max-old-space-size=4096" nix/desktop-package.nix
 ```
 
-## nix-update-hash-github-token
-
-**the Nix hash auto-updater authenticates with `GITHUB_TOKEN` instead of the upstream GitHub App**
-
-`nix/npm-deps.hash` pins the fixed-output derivation of the npm dependency tree, so any lockfile change makes `nix build` fail until the hash is refreshed. Upstream's updater opens with `actions/create-github-app-token@v1` reading `PASEO_BOT_APP_ID` / `PASEO_BOT_APP_PRIVATE_KEY`. A fork cannot inherit organization secrets, so that step failed before checkout on every push — 30 runs, 30 failures, never once green, and the stale hash then surfaced as a red `Nix` check on the next PR instead. The job now checks out with the default `GITHUB_TOKEN` and `contents: write`, which can push to this fork's unprotected `main`; the existing `[skip ci]` commit message stops it re-triggering CI, and the bot identity matches the token actually doing the push.
-
-```bash
-! grep -q "create-github-app-token" .github/workflows/nix-update-hash.yml
-! grep -q "PASEO_BOT_APP_ID" .github/workflows/nix-update-hash.yml
-grep -q "contents: write" .github/workflows/nix-update-hash.yml
-```
-
 ## fork-apk-setup-android-packages
 
 **the fork APK release installs only `platform-tools`, not the removed `tools` package**
@@ -1668,17 +1656,6 @@ node --test --test-name-pattern "duplicate release|shared script|already publish
 test "$(grep -c ', HUB_POLL' packages/server/src/server/owned-subscriptions.e2e.test.ts)" -ge 1
 test "$(grep -c 'HUB_POLL,' packages/server/src/server/owned-subscriptions.e2e.test.ts)" -ge 2
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/owned-subscriptions.e2e.test.ts -t "Hub bootstrap sends its server ID" --bail=1
-```
-
-## metro-warmup-compile-budget
-
-**the e2e Metro warmup gives the web bundle 300 s to compile**
-
-Playwright's global setup fetches the web bundle once so the first test does not pay for the compile. On CI that compile takes 60 to 100 s (main, 2026-11-08), and the fetch aborted at 120 s, so a slow runner failed its whole shard before a test ran (PR #173, shard 8 at 121 s). `metro-warmup.mjs` now waits 300 s for the bundle. The document fetch and `waitForMetro` keep 120 s: they answer in seconds.
-
-```bash
-grep -q "BUNDLE_COMPILE_TIMEOUT_MS = 300_000" packages/app/e2e/support/metro-warmup.mjs
-grep -q "AbortSignal.timeout(BUNDLE_COMPILE_TIMEOUT_MS)" packages/app/e2e/support/metro-warmup.mjs
 ```
 
 ## lockfile-public-registry

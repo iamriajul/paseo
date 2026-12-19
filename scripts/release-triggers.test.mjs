@@ -458,8 +458,34 @@ test("a Nightly npm dispatch runs the publish job", () => {
     package: "@getpaseo/highlight",
     dry_run: false,
   };
-  const github = { event_name: "workflow_dispatch", ref: "refs/heads/main", ref_name: "main" };
+  const github = {
+    repository: "getpaseo/paseo",
+    event_name: "workflow_dispatch",
+    ref: "refs/heads/main",
+    ref_name: "main",
+  };
   assert.deepEqual(runningJobs(path, { github, inputs }), ["publish"]);
+});
+
+test("fork releases use the global install workflow and never publish upstream packages", () => {
+  const tag = "v0.22.900";
+  const github = {
+    repository: "iamriajul/paseo",
+    event_name: "push",
+    ref_name: tag,
+    ref: "refs/tags/" + tag,
+  };
+  assert.ok(
+    startedWorkflows({ name: "push", tag }).includes(
+      ".github/workflows/npm-global-install-release.yml",
+    ),
+  );
+  for (const event_name of ["push", "workflow_dispatch"]) {
+    assert.deepEqual(
+      runningJobs(".github/workflows/npm-release.yml", { github: { ...github, event_name } }),
+      [],
+    );
+  }
 });
 
 test("a Stable tag still starts every production release workflow", () => {
@@ -468,7 +494,12 @@ test("a Stable tag still starts every production release workflow", () => {
     startedWorkflows({ name: "push", tag }),
     PRODUCTION_PUBLISHERS.filter((path) => !path.endsWith("deploy-website.yml")),
   );
-  const github = { event_name: "push", ref: `refs/tags/${tag}`, ref_name: tag };
+  const github = {
+    repository: "getpaseo/paseo",
+    event_name: "push",
+    ref: `refs/tags/${tag}`,
+    ref_name: tag,
+  };
   assert.deepEqual(runningJobs(".github/workflows/npm-release.yml", { github }), ["publish"]);
 
   const release = { tag_name: tag, prerelease: false, draft: false };
@@ -490,6 +521,11 @@ test("release-ios-beta.yml is retired and a Beta tag launches no EAS iOS or npm 
     started.filter((path) => path.startsWith("packages/app/.eas/workflows/")),
     [],
   );
-  const github = { event_name: "push", ref: `refs/tags/${tag}`, ref_name: tag };
+  const github = {
+    repository: "getpaseo/paseo",
+    event_name: "push",
+    ref: `refs/tags/${tag}`,
+    ref_name: tag,
+  };
   assert.deepEqual(runningJobs(".github/workflows/npm-release.yml", { github }), []);
 });

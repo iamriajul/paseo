@@ -45,7 +45,8 @@ jobs:
   publish:
     # npm receives Stable and Nightly releases only. Beta tags still exist for
     # iOS TestFlight and must not publish here.
-    if: github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-')
+    # Fork releases ship installable tarballs through npm-global-install-release.yml.
+    if: github.repository == 'getpaseo/paseo' && (github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-'))
     runs-on: ubuntu-latest
     env:
       NIGHTLY_VERSION: ${{ inputs.nightly_version }}

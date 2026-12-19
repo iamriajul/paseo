@@ -4249,12 +4249,13 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.providerOptions =
       validateProviderOptions("codex", CodexProviderOptionsSchema, config.providerOptions) ?? {};
     this.config = config;
+    const metadata = resumeHandle?.metadata;
     this.instructionSnapshot = new CodexInstructionSnapshot(
       composeAgentSystemPrompt(config),
-      resumeHandle?.metadata?.paseoInstructionReceipt,
+      metadata?.paseoInstructionReceipt,
     );
     this.harnessEnvironment = deps.environment ?? buildCodexAppServerEnv();
-    this.asyncQuestions = new CodexAsyncQuestions(readAsyncQuestions(resumeHandle));
+    this.asyncQuestions = new CodexAsyncQuestions(metadata?.asyncQuestions);
     this.codexHome = deps.codexHome ?? resolveCodexHomeDir(process.env);
     this.config.thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
     this.requestedServiceTier = readCodexServiceTier(this.providerOptions);
@@ -10056,8 +10057,4 @@ function resolveSkillDescription(skill: Record<string, unknown>): string {
     return skill.shortDescription;
   }
   return "Skill";
-}
-
-function readAsyncQuestions(handle?: AgentPersistenceHandle | null) {
-  return handle?.metadata?.asyncQuestions;
 }

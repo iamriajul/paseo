@@ -73,7 +73,16 @@ class FakeClaudeSession implements AgentSession {
     for (const callback of this.subscribers) callback(event);
   }
 
-  async *streamHistory(): AsyncGenerator<AgentStreamEvent> {}
+  async *streamHistory(): AsyncGenerator<AgentStreamEvent> {
+    if (this.id.startsWith("fork-")) {
+      yield {
+        type: "timeline",
+        provider: this.provider,
+        turnId: "parent",
+        item: { type: "assistant_message", text: "Parent reply", messageId: "parent-reply" },
+      };
+    }
+  }
   async getRuntimeInfo() {
     return {
       provider: this.provider,
@@ -206,6 +215,7 @@ describe("openSideQuestion", () => {
     expect(workspaceId).toBe("ws-1");
     const side = manager.getAgent(agentId);
     expect(side?.persistence?.sessionId).toBe("fork-1");
+    expect(await manager.getTimeline(agentId)).toEqual([]);
     expect(manager.getAgent(source.id)?.persistence?.sessionId).toBe(sourceSessionId);
   });
 

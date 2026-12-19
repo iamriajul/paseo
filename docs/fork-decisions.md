@@ -71,14 +71,14 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 
 **audio and video files play in the file pane, with seeking, over every connection**
 
-Upstream's file panel catalog has no media panel, so every `.mp4`, `.webm`, `.mov` or `.mp3` showed "Binary preview unavailable". The fork adds `builtin:media` (`file-panels/media/`), a fallback panel like `pdf-file-preview`, for the formats in `media/formats.ts`. It does not read the file whole: `fs.download.open` takes an optional `offset` and `length` for a file (`messages.ts`, `workspace-files-session.ts`), advertised as `server_info.features.downloadRange`, and the panel reads only the ranges the player asks for. Web and Electron play through a service worker scoped to `/media-stream/` (`packages/app/public/media-stream/`), which turns the player's Range requests into those reads. Electron's `paseo://` scheme needs `allowServiceWorkers` in `packages/desktop/src/main.ts` for that; without it registration fails with "The URL protocol of the current origin ('paseo://app') is not supported". iOS and Android stream the file into the app cache and play it with `expo-video`, a new native dependency. How it fits together, and why, is in [File preview](file-preview.md#audio-and-video).
+Upstream's file panel catalog has no media panel, so every `.mp4`, `.webm`, `.mov` or `.mp3` showed "Binary preview unavailable". The fork adds `builtin:media` (`file-panels/media/`), a fallback panel like `pdf-file-preview`, for the formats in `media/formats.ts`. It does not read the file whole: `fs.download.open` takes an optional `offset` and `length` for a file (`messages.ts`, `workspace-files-session.ts`), advertised as `server_info.features.downloadRange`, and the panel reads only the ranges the player asks for. Web and Electron play through a service worker scoped to `/media-stream/` (`packages/app/public/media-stream/`), which turns the player's Range requests into those reads. Electron's `paseo://` scheme needs `allowServiceWorkers` in `packages/desktop/src/app-scheme.ts` for that; without it registration fails with "The URL protocol of the current origin ('paseo://app') is not supported". iOS and Android stream the file into the app cache and play it with `expo-video`, a new native dependency. How it fits together, and why, is in [File preview](file-preview.md#audio-and-video).
 
 ```bash
 npm test --workspace=@getpaseo/app -- src/file-panels/fork-builtin-panels.test.ts src/file-panels/media/range.test.ts src/file-panels/media/range-reader.test.ts --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/files/workspace-files-session.test.ts -t "byte range" --bail=1
 grep -q '"builtin:media": MediaPanel' packages/app/src/file-panels/builtin.tsx
 grep -q "downloadRange: true" packages/server/src/server/websocket-server.ts
-grep -q "allowServiceWorkers: true" packages/desktop/src/main.ts
+grep -q "allowServiceWorkers: true" packages/desktop/src/app-scheme.ts
 grep -q '"expo-video"' packages/app/package.json
 test -f packages/app/public/media-stream/sw.js
 ```
@@ -205,12 +205,11 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 grep -q "sessionAffinityId: gatewayRoutedSessionId(source)" packages/server/src/server/agent/agent-manager.ts
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/mcp-server.test.ts -t "native fork" --bail=1
 npx vitest run packages/app/src/agent-stream/fork-strategy.test.ts packages/protocol/src/messages.native-fork.test.ts --bail=1
-view=packages/app/src/agent-stream/view.tsx
-for prop in turnPresentation pendingMessageSubmissions onOpenUrlInBrowserTab; do
-  sed -n '/^const STREAM_VIEW_SHALLOW_PROPS = /,/^]/p' "$view" | grep -Fq "\"$prop\""
-done
-grep -Fq 'for (const prop of STREAM_VIEW_SHALLOW_PROPS)' "$view"
-grep -Fq 'if (left[prop] !== right[prop])' "$view"
+sed -n '/^const STREAM_VIEW_SHALLOW_PROPS = /,/^]/p' packages/app/src/agent-stream/view.tsx | grep -Fq '"turnPresentation"'
+sed -n '/^const STREAM_VIEW_SHALLOW_PROPS = /,/^]/p' packages/app/src/agent-stream/view.tsx | grep -Fq '"pendingMessageSubmissions"'
+sed -n '/^const STREAM_VIEW_SHALLOW_PROPS = /,/^]/p' packages/app/src/agent-stream/view.tsx | grep -Fq '"onOpenUrlInBrowserTab"'
+grep -Fq 'for (const prop of STREAM_VIEW_SHALLOW_PROPS)' packages/app/src/agent-stream/view.tsx
+grep -Fq 'if (left[prop] !== right[prop])' packages/app/src/agent-stream/view.tsx
 ```
 
 ## codex-native-fork
@@ -766,7 +765,7 @@ npm test --workspace=@getpaseo/app -- src/types/stream.test.ts --bail=1
 `git submodule` is a shell script, so on Windows it starts Git's MSYS `sh` with the staging checkout as its working directory. Windows runners stall MSYS process startup for minutes at a time, which hung installs past their test deadline and left the staging `checkout` busy (EBUSY on cleanup); upstream's own Windows unit job hits the same EBUSY in the legacy Git layout test. A checkout without `.gitmodules` has nothing to initialize, so the step is skipped. Upstream candidate.
 
 ```bash
-npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/plugins/managed-source.posix.test.ts -t "submodule" --bail=1
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/plugins/managed-source.test.ts -t "submodule" --bail=1
 ```
 
 ## plugin-head-turn-phase
@@ -1414,7 +1413,7 @@ npx vitest run packages/protocol/src/agent-cache-warm.test.ts -t "no prompt cach
 npm --prefix packages/app run test -- src/prompt-cache/prompt-cache-history.test.ts -t "requests with no prompt cache"
 grep -q "hasNoPromptCache(sample)" packages/server/src/server/agent/agent-manager.ts
 grep -q "host-page-cache-warm-mode-card" packages/app/src/screens/settings/host-page.tsx
-npx vitest run packages/server/src/server/agent/finish-subscriptions/finish-subscriptions.test.ts -t "held report|holds a finished" --config packages/server/vitest.config.ts --bail=1
+npx vitest run packages/server/src/server/agent/agent-subscriptions/agent-subscriptions.test.ts -t "held report|holds a finished" --config packages/server/vitest.config.ts --bail=1
 grep -q "host-page-claude-cache-section" packages/app/src/screens/settings/host-page.tsx
 npx vitest run packages/server/src/server/agent/idle-runtime-cleanup/idle-runtime-cleanup.test.ts --config packages/server/vitest.config.ts --bail=1
 npx vitest run packages/server/src/server/schedule/service.test.ts -t "prompt cache has expired" --config packages/server/vitest.config.ts --bail=1
@@ -1430,7 +1429,7 @@ npm --prefix packages/app run test -- src/prompt-cache/prompt-cache-cost.test.ts
 npm --prefix packages/app run test -- src/prompt-cache/warm-cache-workspaces.test.ts
 npm --prefix packages/app run test -- src/prompt-cache/use-workspace-cache-warm.test.ts src/stores/sidebar-view-store.test.ts -t "warm-cache filter"
 grep -q "clearWarmCacheOnly()" packages/app/src/components/sidebar/empty-states.tsx
-grep -q "warmCacheWorkspaceKey(workspace.serverId" packages/app/src/components/sidebar/sidebar-model.tsx
+grep -q "warmCacheWorkspaceKey(workspace.serverId" packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
 grep -q '"Warm cache only",' packages/app/e2e/browser/sidebar-mobile-menu-sheets.spec.ts
 grep -q '"Warm cache only",' packages/app/e2e/browser/sidebar-project-filter.spec.ts
 npx vitest run packages/server/src/server/agent/agent-projections.test.ts -t "context usage of an agent whose process stopped" --config packages/server/vitest.config.ts --bail=1

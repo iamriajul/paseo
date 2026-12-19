@@ -16,7 +16,10 @@ export const todoPanelPresentation = {
 } satisfies PanelPresentation;
 
 function TodoPanel() {
-  const { serverId, workspaceId, target } = usePaneContext();
+  const {
+    workspace: { serverId, workspaceId },
+    target,
+  } = usePaneContext();
   invariant(target.kind === "todo", "TodoPanel requires todo target");
   return <WorkspaceTodoPane serverId={serverId} workspaceId={workspaceId} />;
 }

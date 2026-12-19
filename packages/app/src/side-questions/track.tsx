@@ -12,7 +12,7 @@ import { useArchiveAgent } from "@/hooks/use-archive-agent";
 import { formatUsdEstimate, resolveSessionCostUsd } from "@/prompt-cache/prompt-cache-cost";
 import { useSessionStore, type Agent } from "@/stores/session-store";
 import type { Theme } from "@/styles/theme";
-import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
+import { workspaceRef } from "@/workspace/ref";
 import { openWorkspaceTargetBeside } from "@/workspace-tabs/open-beside";
 import { readSideQuestionPoint, selectSideQuestionsOf } from "@/side-questions/model";
 
@@ -59,7 +59,7 @@ export const SideQuestionsTrack = memo(function SideQuestionsTrack({
   const handleOpen = useCallback(
     (sideAgentId: string) => {
       openWorkspaceTargetBeside({
-        workspaceKey: buildWorkspaceTabPersistenceKey({ serverId, workspaceId }),
+        workspaceKey: workspaceRef(serverId, workspaceId).key,
         target: { kind: "agent", agentId: sideAgentId },
       });
     },

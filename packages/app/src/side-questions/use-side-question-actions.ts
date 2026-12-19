@@ -8,7 +8,7 @@ import { useSessionStore } from "@/stores/session-store";
 import { generateMessageId } from "@/types/stream";
 import { toErrorMessage } from "@/utils/error-messages";
 import { storeFetchedAgentDetail } from "@/utils/store-fetched-agent-detail";
-import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
+import { workspaceRef } from "@/workspace/ref";
 import { openWorkspaceTargetBeside } from "@/workspace-tabs/open-beside";
 import { canAskSideQuestions } from "@/side-questions/model";
 import type {
@@ -35,14 +35,14 @@ export function useSideQuestionsAvailable(serverId: string, agentId: string): bo
 export function useBuildSideQuestionActions(input: {
   serverId: string;
   agentId: string;
-  workspaceId: string;
+  workspaceId: string | undefined;
 }): SideQuestionActions | null {
   const { serverId, agentId, workspaceId } = input;
   const { t } = useTranslation();
   const toast = useToast();
   const available = useSideQuestionsAvailable(serverId, agentId);
   return useMemo(() => {
-    if (!available) return null;
+    if (!available || !workspaceId) return null;
     return {
       open: async (request: SideQuestionOpenRequest = {}) => {
         try {
@@ -70,7 +70,7 @@ export function useBuildSideQuestionActions(input: {
             });
           }
           openWorkspaceTargetBeside({
-            workspaceKey: buildWorkspaceTabPersistenceKey({ serverId, workspaceId }),
+            workspaceKey: workspaceRef(serverId, workspaceId).key,
             target: { kind: "agent", agentId: sideAgentId },
           });
         } catch (error) {

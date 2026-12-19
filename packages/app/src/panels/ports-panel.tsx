@@ -17,7 +17,11 @@ export const portsPanelPresentation = {
 
 /** Ports of the workspace's scripts. Before v0.14.0 this was a fixed compact Explorer tab. */
 function PortsPanel() {
-  const { serverId, workspaceId, target, openUrlInBrowserTab } = usePaneContext();
+  const {
+    workspace: { serverId, workspaceId },
+    target,
+    openUrlInBrowserTab,
+  } = usePaneContext();
   invariant(target.kind === "ports", "PortsPanel requires ports target");
   return (
     <ExplorerPortsPane

@@ -29,7 +29,7 @@ export interface SideQuestionWiring {
 export function useSideQuestionWiring(input: {
   serverId: string;
   agentId: string;
-  workspaceId: string;
+  workspaceId: string | undefined;
   scrollTarget: RefObject<{ scrollToItem(itemId: string): void } | null>;
   /** The main chat, when this surface is a side question. */
   mainAgentId: string | null;
@@ -69,7 +69,7 @@ export function useSideQuestionWiring(input: {
 export function useSideQuestionSurface(input: {
   serverId: string;
   agentId: string;
-  workspaceId: string;
+  workspaceId: string | undefined;
   scrollTarget: RefObject<{ scrollToItem(itemId: string): void } | null>;
 }): { mainAgentId: string | null; rows: Agent[]; wiring: SideQuestionWiring } {
   const { serverId, agentId, workspaceId, scrollTarget } = input;

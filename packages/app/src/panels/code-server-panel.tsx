@@ -34,7 +34,10 @@ function useCodeServerPanelDescriptor(target: {
 }
 
 function CodeServerPanel() {
-  const { serverId, workspaceId, target } = usePaneContext();
+  const {
+    workspace: { serverId, workspaceId },
+    target,
+  } = usePaneContext();
   const { focusPane, isInteractive } = usePaneFocus();
   const cwd = useWorkspaceDirectory(serverId, workspaceId);
   invariant(target.kind === "codeServer", "CodeServerPanel requires codeServer target");

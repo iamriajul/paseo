@@ -34,7 +34,10 @@ function useBackgroundTaskPanelDescriptor(
 
 function BackgroundTaskPanel() {
   const { t } = useTranslation();
-  const { serverId, target } = usePaneContext();
+  const {
+    workspace: { serverId },
+    target,
+  } = usePaneContext();
   const { isPaneFocused } = usePaneFocus();
   invariant(
     target.kind === "background_task",

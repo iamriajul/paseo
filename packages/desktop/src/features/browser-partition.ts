@@ -64,6 +64,11 @@ export function parseBrowserPartition(partition: unknown): ParsedBrowserPartitio
   if (partition === PASEO_BROWSER_PROFILE_PARTITION) {
     return { route: "local", profileSlug: DEFAULT_BROWSER_PROFILE_SLUG };
   }
+  const scope = partition.split("~");
+  if (scope.length !== 1) {
+    if (scope.length !== 3 || !scope.slice(1).every((id) => /^[a-z0-9_-]+$/.test(id))) return null;
+    return parseBrowserPartition(scope[0]);
+  }
   const name = partition.slice(PERSIST.length);
   if (name.startsWith(LOCAL_PROFILE_PREFIX)) {
     const slug = name.slice(LOCAL_PROFILE_PREFIX.length);

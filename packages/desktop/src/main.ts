@@ -69,7 +69,7 @@ import {
   decideBrowserWindowOpenRequest,
   getPaseoBrowserIdForWebContents,
   getPaseoBrowserWebContentsForHostWindow,
-  getPaseoBrowserWorkspaceId,
+  getPaseoBrowserScope,
   listRegisteredPaseoBrowserIdsForWorkspace,
   getPaseoBrowserWebviewRegistry,
   listRegisteredPaseoBrowserIds,
@@ -83,11 +83,7 @@ import {
   setWorkspaceActivePaseoBrowserId,
   unregisterPaseoBrowserHost,
 } from "./features/browser-webviews/index.js";
-import {
-  PASEO_BROWSER_PROFILE_PARTITION,
-  isNamedBrowserProfileSlug,
-  parseBrowserPartition,
-} from "./features/browser-partition.js";
+import { isNamedBrowserProfileSlug, parseBrowserPartition } from "./features/browser-partition.js";
 import {
   handleLoopbackTunnelClose,
   handleLoopbackTunnelData,
@@ -207,12 +203,7 @@ function readAttachedBrowserInput(input: unknown): AttachedBrowserInput | null {
   }
   const record = input as Record<string, unknown>;
   const partition = record.partition;
-  const isForkPartition =
-    typeof partition === "string" && partition.startsWith(`${PASEO_BROWSER_PROFILE_PARTITION}-`);
-  if (
-    typeof partition !== "string" ||
-    (parseBrowserPartition(partition) === null && !isForkPartition)
-  ) {
+  if (typeof partition !== "string" || !parseBrowserPartition(partition)) {
     return null;
   }
   if (typeof record.browserId !== "string" || record.browserId.trim().length === 0) {
@@ -620,10 +611,8 @@ ipcMain.handle("paseo:browser:register-attached", (event, rawInput: unknown) => 
     webContentsId: input.webContentsId,
     registeredBrowserIds: listRegisteredPaseoBrowserIds(),
   });
-  if (input.workspaceId.trim().length > 0) {
-    void browserCookieSync.registerWorkspacePartition(
-      getPaseoBrowserWorkspacePartition(input.workspaceId),
-    );
+  if (input.partition === getPaseoBrowserWorkspacePartition(input)) {
+    void browserCookieSync.registerWorkspacePartition(input.partition);
   }
   for (const url of pendingBrowserWindowOpenRequests.take(input.webContentsId)) {
     event.sender.send(BROWSER_NEW_TAB_REQUEST_EVENT, {
@@ -653,7 +642,7 @@ ipcMain.handle("paseo:browser:register-workspace-browser", async (event, rawInpu
 ipcMain.handle("paseo:browser:unregister-workspace-browser", async (event, browserId: unknown) => {
   if (typeof browserId === "string" && browserId.trim().length > 0) {
     const normalizedBrowserId = browserId.trim();
-    const workspaceId = getPaseoBrowserWorkspaceId(normalizedBrowserId);
+    const scope = getPaseoBrowserScope(normalizedBrowserId);
     const hasOtherHost = getPaseoBrowserWebviewRegistry().hasBrowserInOtherHostWindow(
       event.sender.id,
       normalizedBrowserId,
@@ -663,10 +652,8 @@ ipcMain.handle("paseo:browser:unregister-workspace-browser", async (event, brows
       await browserPortForwards.stopAll(normalizedBrowserId);
       forgetObservedLoopbackPorts(normalizedBrowserId);
       await unregisterBrowserLoopbackProxy(normalizedBrowserId);
-      if (workspaceId && listRegisteredPaseoBrowserIdsForWorkspace(workspaceId).length === 0) {
-        browserCookieSync.unregisterWorkspacePartition(
-          getPaseoBrowserWorkspacePartition(workspaceId),
-        );
+      if (scope && listRegisteredPaseoBrowserIdsForWorkspace(scope).length === 0) {
+        browserCookieSync.unregisterWorkspacePartition(getPaseoBrowserWorkspacePartition(scope));
       }
     }
     // COMPAT(browserProfile): added in v0.1.108; remove after 2027-01-15.

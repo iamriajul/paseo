@@ -195,6 +195,7 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
       serverId: string;
       target: HostTransportSpec;
       profileSlug?: string;
+      workspaceId?: string;
       forceReconnect?: boolean;
     }) =>
       ipcRenderer.invoke(

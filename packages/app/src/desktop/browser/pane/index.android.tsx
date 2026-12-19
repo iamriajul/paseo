@@ -25,19 +25,17 @@ import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react
 import { captureRef } from "react-native-view-shot";
 import * as Clipboard from "expo-clipboard";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Camera,
-  ChevronDown,
-  Maximize,
-  Monitor,
-  MousePointer2,
-  RotateCw,
-  Smartphone,
-  Tablet,
-  X,
-} from "lucide-react-native";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import Camera from "lucide-react-native/icons/camera";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import Maximize from "lucide-react-native/icons/maximize";
+import Monitor from "lucide-react-native/icons/monitor";
+import MousePointer2 from "lucide-react-native/icons/mouse-pointer-2";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
+import Smartphone from "lucide-react-native/icons/smartphone";
+import Tablet from "lucide-react-native/icons/tablet";
+import X from "lucide-react-native/icons/x";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { persistAttachmentFromFileUri } from "@/attachments/service";

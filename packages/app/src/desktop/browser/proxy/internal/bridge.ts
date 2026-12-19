@@ -1,3 +1,4 @@
+import { browserProfileBinding } from "@getpaseo/protocol/browser-workspace";
 import { getIsElectron } from "@/constants/platform";
 import { DEFAULT_BROWSER_PROFILE_SLUG } from "@/desktop/browser/profiles";
 import {
@@ -278,6 +279,7 @@ export async function ensureHostBrowserProxy(input: {
   serverId: string;
   target: SupportedTarget;
   profileSlug?: string;
+  workspaceId?: string;
   forceReconnect?: boolean;
 }): Promise<DesktopBrowserProxyStatusSnapshot | null> {
   installBrowserProxyRendererBridge();
@@ -303,7 +305,7 @@ export type PrepareHostBrowserPartitionResult =
 
 export async function prepareHostBrowserPartition(
   serverId: string,
-  options?: { forceReconnect?: boolean },
+  options?: { forceReconnect?: boolean; workspaceId?: string },
 ): Promise<PrepareHostBrowserPartitionResult> {
   const desktop = getDesktopHost();
   const localPartition = desktop?.browser?.profilePartition;
@@ -346,6 +348,7 @@ export async function prepareHostBrowserPartition(
     const status = await ensureHostBrowserProxy({
       serverId,
       target: routing.target,
+      workspaceId: options?.workspaceId,
       forceReconnect: options?.forceReconnect,
     });
     if (!status) {
@@ -355,7 +358,10 @@ export async function prepareHostBrowserPartition(
         message: "Browser proxy bridge is unavailable in this desktop build.",
       };
     }
-    const partition = status.profilePartitions[DEFAULT_BROWSER_PROFILE_SLUG];
+    const partition =
+      status.profilePartitions[
+        browserProfileBinding(DEFAULT_BROWSER_PROFILE_SLUG, options?.workspaceId)
+      ];
     if (status.status !== "ready" || !partition) {
       return {
         ok: false,

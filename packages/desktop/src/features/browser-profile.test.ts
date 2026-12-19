@@ -298,10 +298,14 @@ describe("partition directory discovery", () => {
 
 describe("workspace browser profile sessions", () => {
   test("derives workspace-scoped partition", () => {
-    expect(getPaseoBrowserWorkspacePartition("workspace-123")).toBe(
-      "persist:paseo-browser-workspace-workspace-123",
+    const scope = { serverId: "a", workspaceId: "workspace-123" };
+    const partition = getPaseoBrowserWorkspacePartition(scope);
+    expect(partition).toBe("persist:paseo-browser~a~workspace-123");
+    expect(getPaseoBrowserWorkspacePartition({ ...scope, serverId: "A" })).not.toBe(partition);
+    expect(getPaseoBrowserWorkspacePartition({ serverId: "a~b", workspaceId: "c" })).not.toEqual(
+      getPaseoBrowserWorkspacePartition({ serverId: "a", workspaceId: "b~c" }),
     );
-    expect(getPaseoBrowserWorkspacePartition("")).toBe("persist:paseo-browser");
+    expect(() => getPaseoBrowserWorkspacePartition({ ...scope, serverId: "" })).toThrow();
   });
 
   test("resolves workspace profile session", () => {
@@ -313,12 +317,12 @@ describe("workspace browser profile sessions", () => {
       },
     };
 
-    getPaseoBrowserProfileSession(sessions, { workspaceId: "ws-a" });
+    getPaseoBrowserProfileSession(sessions, { serverId: "a", workspaceId: "ws-a" });
     getPaseoBrowserProfileSession(sessions, { browserId: "browser-b" });
     getPaseoBrowserProfileSession(sessions);
 
     expect(partitions).toEqual([
-      "persist:paseo-browser-workspace-ws-a",
+      "persist:paseo-browser~a~ws-a",
       "persist:paseo-browser-browser-b",
       "persist:paseo-browser",
     ]);
@@ -334,13 +338,13 @@ describe("workspace browser profile sessions", () => {
     };
 
     getPaseoBrowserProfileSessions(sessions, ["paseo-browser-1700000000000-ab12"], {
-      workspacePartitions: ["persist:paseo-browser-workspace-ws-a"],
+      workspacePartitions: ["persist:paseo-browser~a~ws-a"],
     });
 
     expect(partitions).toEqual([
       "persist:paseo-browser",
       "persist:paseo-browser-1700000000000-ab12",
-      "persist:paseo-browser-workspace-ws-a",
+      "persist:paseo-browser~a~ws-a",
     ]);
   });
 });
@@ -355,7 +359,10 @@ describe("readPersistedPaseoBrowserPartitions", () => {
 
     try {
       const partitions = readPersistedPaseoBrowserPartitions(tmpDir);
-      expect(partitions).toContain("persist:paseo-browser-workspace-ws-alpha");
+      expect(partitions).not.toContain("persist:paseo-browser-workspace-ws-alpha");
+      expect(fs.existsSync(path.join(partitionsDir, "paseo-browser-workspace-ws-alpha"))).toBe(
+        true,
+      );
       expect(partitions).toContain("persist:paseo-browser-legacy-123");
       expect(partitions).not.toContain("persist:unrelated-app-data");
     } finally {

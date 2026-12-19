@@ -336,7 +336,7 @@ describe("resident browser webviews", () => {
     expect(webview?.isConnected).toBe(true);
     expect(webview?.getAttribute("data-paseo-browser-id")).toBe("browser-agent");
     expect(webview?.getAttribute("partition")).toBe(
-      "persist:paseo-browser-workspace-workspace-agent",
+      "persist:paseo-browser~server-a~workspace-agent",
     );
     expect((webview as HTMLUnknownElement & { src?: string })?.src).toContain(
       "https://example.com",
@@ -357,14 +357,14 @@ describe("resident browser webviews", () => {
     expect(
       ensureResidentBrowserWebview({
         ...input,
-        partition: "persist:paseo-browser-workspace-workspace",
+        partition: "persist:paseo-browser~server-a~workspace",
       }),
     ).toBe(first);
     const partition = "persist:paseo-profile-work";
     const replaced = ensureResidentBrowserWebview({ ...input, partition });
     expect(replaced).not.toBe(first);
     expect(first?.isConnected).toBe(false);
-    expect(replaced?.getAttribute("partition")).toBe(partition);
+    expect(replaced?.getAttribute("partition")).toBe(partition + "~server-a~workspace");
   });
 
   it("registers each attached guest when its ID becomes readable before DOM readiness", async () => {
@@ -396,24 +396,24 @@ describe("resident browser webviews", () => {
     await vi.waitFor(() => expect(attachedBrowsers).toHaveLength(2));
 
     expect(firstWebview.getAttribute("partition")).toBe(
-      "persist:paseo-browser-workspace-workspace-a",
+      "persist:paseo-browser~server-a~workspace-a",
     );
     expect(secondWebview.getAttribute("partition")).toBe(
-      "persist:paseo-browser-workspace-workspace-b",
+      "persist:paseo-browser~server-a~workspace-b",
     );
     expect(attachedBrowsers).toEqual([
       {
         browserId: "browser-first",
         serverId: "server-a",
         workspaceId: "workspace-a",
-        partition: "persist:paseo-browser-workspace-workspace-a",
+        partition: "persist:paseo-browser~server-a~workspace-a",
         webContentsId: 101,
       },
       {
         browserId: "browser-second",
         serverId: "server-a",
         workspaceId: "workspace-b",
-        partition: "persist:paseo-browser-workspace-workspace-b",
+        partition: "persist:paseo-browser~server-a~workspace-b",
         webContentsId: 202,
       },
     ]);
@@ -449,7 +449,7 @@ describe("resident browser webviews", () => {
         {
           browserId: "browser-slow-page",
           workspaceId: "workspace-slow-page",
-          partition: "persist:paseo-browser-workspace-workspace-slow-page",
+          partition: "persist:paseo-browser~server-a~workspace-slow-page",
           webContentsId: 404,
         },
       ]);
@@ -486,7 +486,7 @@ describe("resident browser webviews", () => {
         {
           browserId: "browser-late-id",
           workspaceId: "workspace-late-id",
-          partition: "persist:paseo-browser-workspace-workspace-late-id",
+          partition: "persist:paseo-browser~server-a~workspace-late-id",
           webContentsId: 303,
         },
       ]);

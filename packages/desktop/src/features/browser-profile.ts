@@ -1,3 +1,4 @@
+import { browserWorkspacePartition } from "@getpaseo/protocol/browser-workspace";
 import fs from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -136,18 +137,22 @@ function isLegacyDirectory(name: string): boolean {
   );
 }
 
-export function getPaseoBrowserWorkspacePartition(workspaceId: string): string {
-  const trimmed = workspaceId.trim();
-  return trimmed.length > 0
-    ? `${PASEO_BROWSER_PROFILE_PARTITION}-workspace-${trimmed}`
-    : PASEO_BROWSER_PROFILE_PARTITION;
+export function getPaseoBrowserWorkspacePartition(scope: {
+  serverId: string;
+  workspaceId: string;
+}): string {
+  return browserWorkspacePartition(
+    PASEO_BROWSER_PROFILE_PARTITION,
+    scope.serverId,
+    scope.workspaceId,
+  );
 }
 
 export function getPaseoBrowserProfileSession<S extends BrowserProfileSession>(
   sessions: {
     fromPartition(partition: string): S;
   },
-  target?: string | { workspaceId?: string | null; browserId?: string | null },
+  target?: string | { serverId?: string; workspaceId?: string | null; browserId?: string | null },
 ): S {
   if (!target) {
     return sessions.fromPartition(PASEO_BROWSER_PROFILE_PARTITION);
@@ -160,7 +165,9 @@ export function getPaseoBrowserProfileSession<S extends BrowserProfileSession>(
   }
   const workspaceId = target.workspaceId?.trim();
   if (workspaceId && workspaceId.length > 0) {
-    return sessions.fromPartition(getPaseoBrowserWorkspacePartition(workspaceId));
+    return sessions.fromPartition(
+      getPaseoBrowserWorkspacePartition({ serverId: target.serverId ?? "", workspaceId }),
+    );
   }
   const browserId = target.browserId?.trim();
   if (browserId && browserId.length > 0) {
@@ -340,7 +347,12 @@ export function readPersistedPaseoBrowserPartitions(userDataDir: string): string
     }
     const entries = fs.readdirSync(partitionsDir, { withFileTypes: true });
     return entries
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith("paseo-browser-"))
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          (entry.name.startsWith("paseo-browser-") || entry.name.startsWith("paseo-browser~")) &&
+          !entry.name.startsWith("paseo-browser-workspace-"),
+      )
       .map((entry) => `persist:${entry.name}`);
   } catch {
     return [];

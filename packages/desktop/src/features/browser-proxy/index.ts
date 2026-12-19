@@ -120,7 +120,10 @@ export function createElectronBrowserProxyController(deps: {
       if (rawInput.profileSlug !== undefined && typeof rawInput.profileSlug !== "string") {
         throw new Error("Invalid browser proxy profile");
       }
+      if (rawInput.workspaceId !== undefined && typeof rawInput.workspaceId !== "string")
+        throw new Error("Invalid browser workspace");
       return await manager.ensureHostProxy({
+        workspaceId: rawInput.workspaceId,
         serverId: rawInput.serverId,
         target,
         ...(rawInput.profileSlug !== undefined ? { profileSlug: rawInput.profileSlug } : {}),

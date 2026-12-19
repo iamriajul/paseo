@@ -1,5 +1,6 @@
+import { browserWorkspacePartition } from "@getpaseo/protocol/browser-workspace";
 import { webContents as allWebContents, type WebContents } from "electron";
-import { getBrowserPartition, PASEO_BROWSER_PROFILE_PARTITION, parseBrowserPartition } from "../browser-partition.js";
+import { getBrowserPartition, parseBrowserPartition } from "../browser-partition.js";
 import {
   BROWSER_NEW_TAB_REQUEST_EVENT,
   buildBrowserPopupWebPreferences,
@@ -7,7 +8,11 @@ import {
   isAllowedBrowserWebviewUrl,
   PendingBrowserWindowOpenRequests,
 } from "./window-open.js";
-import { PaseoBrowserWebviewRegistry, type BrowserWorkspaceScope, type BrowserWorkspaceRegistration } from "./registry.js";
+import {
+  PaseoBrowserWebviewRegistry,
+  type BrowserWorkspaceScope,
+  type BrowserWorkspaceRegistration,
+} from "./registry.js";
 
 export {
   BROWSER_NEW_TAB_REQUEST_EVENT,
@@ -57,9 +62,7 @@ export function isPaseoBrowserWebviewAttach(input: {
     // A host-routed partition attaches only once main bound its session to the host proxy.
     return parsed.route === "local" || (input.isAllowedHostPartition?.(input.partition) ?? false);
   }
-  // Fork Browser tabs use one persistent partition per browserId so the loopback
-  // proxy can route localhost to the correct workspace host.
-  return input.partition?.startsWith(`${PASEO_BROWSER_PROFILE_PARTITION}-`) === true;
+  return false;
 }
 
 export function listRegisteredPaseoBrowserIds(): string[] {
@@ -91,23 +94,12 @@ export function registerAttachedPaseoBrowser(input: RegisterAttachedBrowserInput
     return false;
   }
   const parsed = parseBrowserPartition(input.partition);
-  const isForkPerBrowserPartition =
-    !parsed && input.partition.startsWith(`${PASEO_BROWSER_PROFILE_PARTITION}-`);
-  if (
-    (!parsed && !isForkPerBrowserPartition) ||
-    guest.session !== input.sessionFromPartition(input.partition)
-  ) {
-    return false;
-  }
-  if (parsed?.route === "host") {
-    const expectedPartition = getBrowserPartition({ kind: "host", serverId }, parsed.profileSlug);
-    if (
-      input.partition !== expectedPartition ||
-      !(input.isAllowedHostSession?.(guest.session) ?? false)
-    ) {
-      return false;
-    }
-  }
+  if (!parsed || guest.session !== input.sessionFromPartition(input.partition)) return false;
+  const route =
+    parsed.route === "host" ? { kind: "host" as const, serverId } : { kind: "local" as const };
+  const base = getBrowserPartition(route, parsed.profileSlug);
+  if (input.partition !== browserWorkspacePartition(base, serverId, workspaceId)) return false;
+  if (parsed.route === "host" && !input.isAllowedHostSession?.(guest.session)) return false;
 
   browserRegistry.registerWebContents({
     webContentsId: input.webContentsId,

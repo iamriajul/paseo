@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { Text, type StyleProp, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
-import { MonitorUp } from "lucide-react-native";
+import MonitorUp from "lucide-react-native/icons/monitor-up";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import {
   DropdownMenu,

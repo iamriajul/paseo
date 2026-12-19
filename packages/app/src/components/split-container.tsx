@@ -534,7 +534,8 @@ function SplitNodeView({
                 onCopyAgentId={onCopyAgentId}
                 onCopyTerminalId={onCopyTerminalId}
                 onReloadAgent={onReloadAgent}
-                onRenameTab={onRenameTab} onOpenAgentSettings={onOpenAgentSettings}
+                onRenameTab={onRenameTab}
+                onOpenAgentSettings={onOpenAgentSettings}
                 buildPaneContentModel={buildPaneContentModel}
                 activeDragTabId={activeDragTabId}
                 showDropZones={showDropZones}

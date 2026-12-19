@@ -99,7 +99,8 @@ function scopeKey(scope: CommandCenterSearchScope): string {
   const workspace = scope.agentsOf;
   return JSON.stringify([
     scope.includeBackground,
-    workspace?.key,
+    workspace?.serverId,
+    workspace?.workspaceId,
     scope.acrossWorkspaces,
     scope.project?.serverId,
     scope.project?.projectKey,

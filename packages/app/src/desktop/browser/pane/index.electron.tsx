@@ -1,3 +1,4 @@
+import { browserWorkspacePartition } from "@getpaseo/protocol/browser-workspace";
 import { DEFAULT_BROWSER_PROFILE_SLUG, useBrowserProfileCatalog } from "../profiles";
 import { ProfileSelector } from "./profile-selector.electron";
 import {
@@ -904,7 +905,11 @@ export function BrowserPane({
     routingMode: browser?.routingMode,
     profileSlug,
   });
-  const activePartition = proxyState.kind === "ready" ? proxyState.partition : null;
+  const activePartition = panePartition(
+    proxyState.kind === "ready" ? proxyState.partition : null,
+    serverId,
+    workspaceId,
+  );
   const browserViewport = browser?.viewport ?? RESPONSIVE_BROWSER_VIEWPORT;
   const browserViewportRef = useRef(browserViewport);
   browserViewportRef.current = browserViewport;
@@ -2434,3 +2439,8 @@ const styles = StyleSheet.create((theme) => ({
     maxWidth: 420,
   },
 }));
+
+function panePartition(partition: string | null, serverId: string, workspaceId: string) {
+  if (!partition || partition.startsWith("persist:paseo-browser-host-")) return partition;
+  return browserWorkspacePartition(partition, serverId, workspaceId);
+}

@@ -824,7 +824,10 @@ async function assemblePaseoDaemon({
     logger.error({ err: error }, "Failed to maintain orchestration skills at startup");
   });
   const browserToolsPolicy = new DaemonConfigBrowserToolsPolicy(daemonConfigStore);
+  const serverId = getOrCreateServerId(config.paseoHome, { logger });
   const { browserToolsBroker, stopServerBrowser } = createServerBrowser({
+    serverId,
+    resolveWorkspaceRoot: async (id) => (await workspaceRegistry?.get(id))?.cwd ?? null,
     paseoHome: config.paseoHome,
     logger,
     daemonConfigStore,
@@ -867,7 +870,6 @@ async function assemblePaseoDaemon({
     },
   });
 
-  const serverId = getOrCreateServerId(config.paseoHome, { logger });
   const daemonKeyPair = await loadOrCreateDaemonKeyPair(config.paseoHome, logger);
   const managedProcesses = createBootstrapManagedProcessRegistry(config, logger);
   // Reconcile the helper-process ledger in the background so it never blocks the

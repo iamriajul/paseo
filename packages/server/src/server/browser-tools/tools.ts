@@ -618,6 +618,7 @@ async function executeWorkspaceBrowserTool(
   input: {
     browserId?: string;
     browserHostId?: string;
+    target?: BrowserToolsExecuteInput["target"];
     timeoutMs?: number;
     command: BrowserToolsExecuteInput["command"];
   },
@@ -632,6 +633,7 @@ async function executeWorkspaceBrowserTool(
     cwd: context.cwd,
     workspaceId: context.workspaceId,
     ...(input.browserHostId ? { browserHostId: input.browserHostId } : {}),
+    ...(input.target ? { target: input.target } : {}),
     ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}),
     command: input.command,
   });

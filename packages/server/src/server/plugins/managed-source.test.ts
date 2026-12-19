@@ -544,7 +544,6 @@ describe("Git plugin submodules", () => {
     "initializes a plugin's submodules",
     async () => {
       const library = await createTempDir("paseo-plugin-git-library-");
-      roots.push(library);
       await runGitCommand(["init", "-b", "main"], { cwd: library });
       await writeFile(path.join(library, "shared.ts"), "export const shared = 1;\n");
       await runGitCommand(["add", "-A"], { cwd: library });
@@ -574,7 +573,6 @@ describe("Git plugin submodules", () => {
       );
       await commitAll(repository, "add submodule");
       const home = await createTempDir("paseo-plugin-git-home-");
-      roots.push(home);
       // Git refuses file:// submodules by default since 2.38.1.
       await withEnv(
         {
@@ -605,9 +603,7 @@ describe("Git plugin submodules", () => {
     async () => {
       const repository = await createRepository();
       const home = await createTempDir("paseo-plugin-git-home-");
-      roots.push(home);
       const execPath = await createTempDir("paseo-git-exec-path-");
-      roots.push(execPath);
       const { stdout } = await runGitCommand(["--exec-path"], { cwd: home });
       const realExecPath = stdout.trim();
       for (const entry of await readdir(realExecPath)) {

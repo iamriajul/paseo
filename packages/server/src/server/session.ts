@@ -155,7 +155,10 @@ import {
   resolveManagedWorkspaceScope,
   resolveManagedWorkspaceScopeAsync,
 } from "../utils/managed-workspace.js";
-import { getParentAgentIdFromLabels, getSideQuestionSourceId } from "@getpaseo/protocol/agent-labels";
+import {
+  getParentAgentIdFromLabels,
+  getSideQuestionSourceId,
+} from "@getpaseo/protocol/agent-labels";
 import { applyRecordPatch } from "./record-patch.js";
 import type {
   WorkspaceGitRuntimeSnapshot,
@@ -4853,6 +4856,8 @@ export class Session {
     switch (msg.type) {
       case "workspace.recovery.inspect.request":
         return this.handleWorkspaceRecoveryInspectRequest(msg);
+      case "workspace.archive.inspect.request":
+        return this.handleWorkspaceArchiveInspectRequest(msg);
       case "workspace.archive.list.request":
         return this.handleWorkspaceArchiveListRequest(msg);
       case "workspace.recovery.restore.request":
@@ -7552,8 +7557,16 @@ export class Session {
     msg: Extract<SessionInboundMessage, { type: "list_commands_request" }>,
   ): Promise<{ commands: AgentSlashCommand[]; error: string | null }> {
     const { agentId, draftConfig } = msg;
-    const source = await loadAgentCommands(agentId, {agentManager: this.agentManager, agentStorage: this.agentStorage, logger: this.sessionLogger});
-    if (source?.kind === "draft") return { commands: dedupeSlashCommands(await this.agentManager.listDraftCommands(source.config)), error: null };
+    const source = await loadAgentCommands(agentId, {
+      agentManager: this.agentManager,
+      agentStorage: this.agentStorage,
+      logger: this.sessionLogger,
+    });
+    if (source?.kind === "draft")
+      return {
+        commands: dedupeSlashCommands(await this.agentManager.listDraftCommands(source.config)),
+        error: null,
+      };
     const agent = source?.agent ?? null;
 
     if (agent?.session?.listCommands) {

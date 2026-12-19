@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve as resolvePath } from "node:path";
 import { Script } from "node:vm";
 
@@ -1593,7 +1593,7 @@ async function executeUpload(
     if (typeof backendNodeId !== "number" || backendNodeId <= 0) {
       return staleRefFailure(requestId, input.ref);
     }
-    const filePaths = resolveWorkspaceFilePaths(input.filePaths, uploadRoot, cwd);
+    const filePaths = await resolveWorkspaceFilePaths(input.filePaths, uploadRoot, cwd);
     if (!filePaths) {
       return fail(
         requestId,
@@ -1619,15 +1619,15 @@ async function executeUpload(
   });
 }
 
-function resolveWorkspaceFilePaths(
+async function resolveWorkspaceFilePaths(
   filePaths: string[],
   uploadRoot: string,
   cwd: string | undefined,
-): string[] | null {
+): Promise<string[] | null> {
   let canonicalRoot: string;
   try {
-    canonicalRoot = realpathSync(uploadRoot);
-    if (!statSync(canonicalRoot).isDirectory()) {
+    canonicalRoot = await realpath(uploadRoot);
+    if (!(await stat(canonicalRoot)).isDirectory()) {
       return null;
     }
   } catch {
@@ -1638,7 +1638,7 @@ function resolveWorkspaceFilePaths(
   const trimmedCwd = cwd?.trim();
   if (trimmedCwd) {
     try {
-      const canonicalCwd = realpathSync(trimmedCwd);
+      const canonicalCwd = await realpath(trimmedCwd);
       if (!isPathInsideDirectory(canonicalCwd, canonicalRoot)) {
         return null;
       }
@@ -1652,10 +1652,10 @@ function resolveWorkspaceFilePaths(
   for (const filePath of filePaths) {
     const candidate = isAbsolute(filePath) ? resolvePath(filePath) : resolvePath(baseDir, filePath);
     try {
-      const canonicalPath = realpathSync(candidate);
+      const canonicalPath = await realpath(candidate);
       if (
         !isPathInsideDirectory(canonicalPath, canonicalRoot) ||
-        !statSync(canonicalPath).isFile()
+        !(await stat(canonicalPath)).isFile()
       ) {
         return null;
       }

@@ -81,7 +81,7 @@ export interface WorkspaceFilesSessionOptions {
   logger: pino.Logger;
   fileObserver: FileObserver;
   /** Directories of the daemon's active workspaces. Entry changes must land inside one. */
-  workspaceRoots: () => Promise<readonly string[]>;
+  workspaceRoots: () => Promise<readonly { cwd: string; worktreeRoot?: string | null }[]>;
   thumbnails: ExplorerThumbnailService;
 }
 
@@ -119,7 +119,7 @@ export class WorkspaceFilesSession {
   private readonly fileUploads: FileUploadStore;
   private readonly fileObserver: FileObserver;
   private readonly daemonState: DaemonStateGuard;
-  private readonly workspaceRoots: () => Promise<readonly string[]>;
+  private readonly workspaceRoots: WorkspaceFilesSessionOptions["workspaceRoots"];
   private readonly thumbnails: ExplorerThumbnailService;
   private readonly downloads = new SessionDownloads();
 
@@ -147,12 +147,24 @@ export class WorkspaceFilesSession {
   }
 
   /** Null when `root` lies inside an active workspace, otherwise the refusal to send back. */
-  private async refuseOutsideWorkspace(root: string): Promise<string | null> {
+  private async refuseOutsideWorkspace(
+    root: string,
+    mode: "workspace" | "duplicate" = "workspace",
+  ): Promise<string | null> {
     const candidate = await canonicalPath(root.trim());
     if (!candidate) return OUTSIDE_WORKSPACE_READ_ONLY_MESSAGE;
-    for (const workspaceRoot of await this.workspaceRoots()) {
-      const canonicalRoot = await canonicalPath(workspaceRoot);
-      if (canonicalRoot && isPathInside(canonicalRoot, candidate)) return null;
+    for (const { cwd, worktreeRoot } of await this.workspaceRoots()) {
+      const canonicalRoot = await canonicalPath(cwd);
+      if (!canonicalRoot) continue;
+      if (isPathInside(canonicalRoot, candidate)) return null;
+      // Changes sends repository-relative paths even when the project is a subdirectory.
+      if (
+        mode === "duplicate" &&
+        worktreeRoot &&
+        isPathInside(candidate, canonicalRoot) &&
+        candidate === (await canonicalPath(worktreeRoot))
+      )
+        return null;
     }
     return OUTSIDE_WORKSPACE_READ_ONLY_MESSAGE;
   }
@@ -340,7 +352,7 @@ export class WorkspaceFilesSession {
   async handleFileEntryDuplicateRequest(request: FileEntryDuplicateRequest): Promise<void> {
     const refusal = this.reachesDaemonState(request.cwd, request.path)
       ? DAEMON_STATE_ACCESS_MESSAGE
-      : await this.refuseOutsideWorkspace(request.cwd);
+      : await this.refuseOutsideWorkspace(request.cwd, "duplicate");
     const result = refusal
       ? ({ status: "error", error: refusal } as const)
       : await duplicateExplorerEntry({

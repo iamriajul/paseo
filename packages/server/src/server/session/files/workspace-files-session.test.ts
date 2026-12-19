@@ -61,6 +61,7 @@ function makeSubsystem(
     canAccessDaemonState?: () => boolean;
     /** Active workspace directories; defaults to every temp dir the test made. */
     workspaceRoots?: readonly string[];
+    worktreeRoot?: string;
   } = {},
 ) {
   const emitted: SessionOutboundMessage[] = [];
@@ -89,7 +90,11 @@ function makeSubsystem(
     }),
     fileObserver,
     logger: pino({ level: "silent" }),
-    workspaceRoots: async () => options.workspaceRoots ?? [...tempDirs],
+    workspaceRoots: async () =>
+      (options.workspaceRoots ?? tempDirs).map((cwd) => ({
+        cwd,
+        worktreeRoot: options.worktreeRoot,
+      })),
     thumbnails: new ExplorerThumbnailService({
       paseoHome,
       renderer: {
@@ -327,6 +332,35 @@ describe("WorkspaceFilesSession", () => {
         },
       },
     ]);
+  });
+
+  test("Changes can duplicate at the registered checkout root of a nested project only", async () => {
+    const parent = makeDir("workspace-nested-");
+    const checkout = join(parent, "repo");
+    const cwd = join(checkout, "src");
+    mkdirSync(cwd, { recursive: true });
+    const { subsystem, emitted } = makeSubsystem({ workspaceRoots: [cwd], worktreeRoot: checkout });
+    for (const root of [parent, checkout]) {
+      writeFileSync(join(root, "notes.txt"), "content");
+      await subsystem.handleFileEntryDuplicateRequest({
+        type: "fs.entry.duplicate.request",
+        cwd: root,
+        path: "notes.txt",
+        requestId: root,
+      });
+    }
+    expect(existsSync(join(parent, "notes copy.txt"))).toBe(false);
+    expect(readFileSync(join(checkout, "notes copy.txt"), "utf8")).toBe("content");
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd: checkout,
+      path: "notes.txt",
+      requestId: "delete",
+    });
+    expect(emitted.at(-1)).toMatchObject({
+      payload: { success: false, error: OUTSIDE_WORKSPACE_READ_ONLY_MESSAGE },
+    });
+    expect(existsSync(join(checkout, "notes.txt"))).toBe(true);
   });
 
   test("duplicates an entry and emits the resulting path", async () => {

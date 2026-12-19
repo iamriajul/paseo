@@ -25,12 +25,13 @@ export function useOpenOutsideWorkspaceFolder(
 
   return useCallback(
     (folderPath: string) => {
+      const showOutsideWorkspace = () =>
+        toast.show(t("common.errors.folderOutsideWorkspace", { path: folderPath }));
       if (filesAvailable) {
+        showOutsideWorkspace();
         openInFiles(folderPath);
         return;
       }
-      const showOutsideWorkspace = () =>
-        toast.show(t("common.errors.folderOutsideWorkspace", { path: folderPath }));
       if (!fileManagerTarget) {
         showOutsideWorkspace();
         return;

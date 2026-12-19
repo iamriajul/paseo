@@ -149,5 +149,5 @@ function wrappingForFile(filename: string) {
 
 /** The app's mono font can be a family the WebView does not have, so it falls back to monospace. */
 function webViewTheme(theme: EditorVisualTheme) {
-  return editorTheme({ ...theme, monoFont: `${theme.monoFont}, monospace` });
+  return editorTheme({ ...theme, monoFont: `${theme.monoFont}, monospace` }, null);
 }

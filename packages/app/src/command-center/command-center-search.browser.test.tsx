@@ -1234,7 +1234,9 @@ async function answerLatestLists(requests: PendingRequest[]) {
 
 function archivedAgentEntry(id: string, title: string) {
   const at = "2026-12-02T11:00:00.000Z";
-  return { agent: { id, title, provider: "mock", archivedAt: at, updatedAt: at } };
+  return {
+    agent: { id, workspaceId: "active-1", title, provider: "mock", archivedAt: at, updatedAt: at },
+  };
 }
 
 async function connectHost(

@@ -1361,6 +1361,8 @@ async function assemblePaseoDaemon({
     if (previousCwd) {
       runningAgentCwdById.delete(event.agent.id);
       workspaceGitService.markUnwatchedStateStale(previousCwd);
+    }
+  });
   const rateLimitAutoResumeManager = new AgentRateLimitAutoResumeManager({
     paseoHome: config.paseoHome,
     agentManager,
@@ -2000,7 +2002,11 @@ async function assemblePaseoDaemon({
   });
 
   const agentSubscriptions = createAgentSubscriptions({
-    untilDeliverable: createChildReportHold({policy: childReportPolicy, agentManager, agentStorage}).untilDeliverable,
+    untilDeliverable: createChildReportHold({
+      policy: childReportPolicy,
+      agentManager,
+      agentStorage,
+    }).untilDeliverable,
     store: createSqliteAgentSubscriptionStore(database),
     serverId,
     paseoHome: config.paseoHome,

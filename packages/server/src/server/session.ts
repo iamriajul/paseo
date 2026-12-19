@@ -12864,6 +12864,8 @@ export class Session {
             result.started,
             this.delivery.requestSignal,
           );
+          // A restart immediately after acknowledgement must see the running snapshot.
+          await this.agentStorage.waitForPendingWrite?.(agentId);
         }
       };
       if (msg.sourceAgentId || requested === "queue") {

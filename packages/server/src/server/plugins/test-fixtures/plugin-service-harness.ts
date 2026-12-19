@@ -20,6 +20,8 @@ export function createPluginTestStore(
     providers: {},
     metadataGeneration: { providers: [] },
     autoArchiveAfterMerge: false,
+    autoResumeOnRateLimit: true,
+    cacheWarmSubagents: true,
     enableTerminalAgentHooks: false,
     appendSystemPrompt: "",
     pluginsEnabled: true,

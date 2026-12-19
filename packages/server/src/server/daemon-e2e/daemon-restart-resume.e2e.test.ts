@@ -178,16 +178,16 @@ async function readPrompts(root: string): Promise<string[]> {
 // Each test below restarts the daemon into up to three processes, forked and loaded before it
 // starts. Loading the daemon from source takes 20-30 s on a busy machine; paid at each restart
 // inside a test, it used up the test's time before the restarted daemon had resumed anything.
-let root: string;
+let fixtureRoot: string;
 let fixtures: [Fixture, Fixture, Fixture];
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), "daemon-restart-process-"));
-  fixtures = [forkFixture(root), forkFixture(root), forkFixture(root)];
+  fixtureRoot = await mkdtemp(path.join(tmpdir(), "daemon-restart-process-"));
+  fixtures = [forkFixture(fixtureRoot), forkFixture(fixtureRoot), forkFixture(fixtureRoot)];
   await Promise.all(fixtures.map((fixture) => fixture.loaded));
 });
 afterEach(async () => {
   for (const fixture of fixtures.toReversed()) await stopFixture(fixture.child, true);
-  await rm(root, { recursive: true, force: true });
+  await rm(fixtureRoot, { recursive: true, force: true });
 });
 
 test.each([false, true])(
@@ -246,11 +246,11 @@ test.each([false, true])(
       await stopFixture(first.child, abrupt);
       const second = await fixtures[1].start({ resumeOnStartup: true });
       await second.prompt((prompt) => prompt.includes('kind="agent-notification"'));
-      const prompts = await readPrompts(root);
+      const prompts = await readPrompts(fixtureRoot);
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).toContain(`Agent ${childId}`);
       expect(prompts[0]).not.toContain("was closed");
-      const recoveredPrompts = (await readFile(path.join(root, "all-prompts.jsonl"), "utf8"))
+      const recoveredPrompts = (await readFile(path.join(fixtureRoot, "all-prompts.jsonl"), "utf8"))
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line));
@@ -283,11 +283,11 @@ test.each([false, true])(
       await stopFixture(second.child, false);
       const third = await fixtures[2].start({ resumeOnStartup: true });
       // Third restart must not replay the already-notified turn.
-      expect(await readPrompts(root)).toHaveLength(1);
+      expect(await readPrompts(fixtureRoot)).toHaveLength(1);
       expect(await readSavedSubscriptions(third.paseoHome)).toHaveLength(1);
     } catch (error) {
       console.error(
-        await readFile(path.join(root, "fixture.log"), "utf8").catch(() => "No fixture log"),
+        await readFile(path.join(fixtureRoot, "fixture.log"), "utf8").catch(() => "No fixture log"),
       );
       throw error;
     } finally {
@@ -353,7 +353,7 @@ test.each([undefined, false, true])(
         .toBe(false);
       const storage = new AgentStorage(path.join(second.paseoHome, "agents"), createTestLogger());
       const resumePrompts = async () =>
-        (await readFile(path.join(root, "all-prompts.jsonl"), "utf8"))
+        (await readFile(path.join(fixtureRoot, "all-prompts.jsonl"), "utf8"))
           .trim()
           .split("\n")
           .map((line) => JSON.parse(line))
@@ -402,7 +402,7 @@ test("a provider that is slow to reopen does not hold daemon startup", async () 
     second.child.send("release-resume");
     await second.prompt((prompt) => prompt === "Resume working.");
     expect(
-      (await readFile(path.join(root, "all-prompts.jsonl"), "utf8"))
+      (await readFile(path.join(fixtureRoot, "all-prompts.jsonl"), "utf8"))
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line).prompt)
@@ -744,7 +744,7 @@ test.each([
     let client: DaemonClient | undefined;
     const settings = { resumeOnStartup: true, resumePrompt: "Continue exactly." };
     const readStartedPrompts = async () =>
-      (await readFile(path.join(root, "all-prompts.jsonl"), "utf8"))
+      (await readFile(path.join(fixtureRoot, "all-prompts.jsonl"), "utf8"))
         .trim()
         .split("\n")
         .map((line) => String(JSON.parse(line).prompt));
@@ -801,7 +801,7 @@ test.each([
       ]);
     } catch (error) {
       console.error(
-        await readFile(path.join(root, "fixture.log"), "utf8").catch(() => "No fixture log"),
+        await readFile(path.join(fixtureRoot, "fixture.log"), "utf8").catch(() => "No fixture log"),
       );
       throw error;
     } finally {

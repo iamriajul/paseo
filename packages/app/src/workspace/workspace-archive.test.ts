@@ -359,7 +359,6 @@ describe("archiveWorkspaceOptimistically", () => {
     });
   });
 
-
   it("keeps the workspace hidden when the archive request times out", async () => {
     // The daemon archives the record within seconds but can take minutes to finish
     // removing the worktree, so a timed-out request has usually already succeeded.

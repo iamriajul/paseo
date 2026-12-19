@@ -6,6 +6,7 @@ const { openExternalUrlMock } = vi.hoisted(() => ({
 
 vi.mock("@/desktop/host", () => ({
   getDesktopHost: () => null,
+  getDesktopWindowChromeMode: () => null,
   isElectronRuntime: () => false,
 }));
 vi.mock("@/hooks/use-settings", () => ({

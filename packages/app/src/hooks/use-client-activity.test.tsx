@@ -84,7 +84,12 @@ describe("useClientActivity on native", () => {
     const second = createConnectedClient();
     const { rerender } = renderHook(
       ({ client }) =>
-        useClientActivity({ client, focusedAgentId: "agent-1", focusedTerminalId: null }),
+        useClientActivity({
+          serverId: "server",
+          client,
+          focusedAgentId: "agent-1",
+          focusedTerminalId: null,
+        }),
       { initialProps: { client: first.client } },
     );
     const firstCountBeforeSwap = first.heartbeats.length;

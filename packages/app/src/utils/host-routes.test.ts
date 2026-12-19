@@ -246,6 +246,7 @@ describe("global routes", () => {
     expect(buildNewWorkspaceRoute({ serverId: "local", noProject: false })).toBe(
       "/new?serverId=local",
     );
+  });
   it("buildBacklogRoute returns the all-host Backlog route", () => {
     expect(buildBacklogRoute()).toBe("/backlog");
   });

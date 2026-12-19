@@ -65,6 +65,8 @@ const TEST_LAUNCHER: NewTabLauncher = {
   showChanges: false,
   showPullRequest: false,
   showBrowser: false,
+  showServerBrowser: false,
+  showCodeServer: false,
   terminalDisabled: true,
   launch: NOOP,
 };

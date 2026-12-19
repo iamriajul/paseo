@@ -48,6 +48,7 @@ const NOOP_SCRIPTS: UseWorkspaceScriptsMenuPagesInput = {
     stop: NOOP,
     restart: NOOP,
     copyUrl: NOOP,
+    openService: NOOP,
     resolveLocalLink: NOOP_NULL,
     isStartPending: false,
     isStopPending: false,
@@ -537,6 +538,9 @@ describe("useWorkspaceArchive running-agent confirmations", () => {
                 workspace={TARGET_WORKSPACE_REF}
                 scripts={NOOP_SCRIPTS}
                 showCreateBrowserTab={false}
+                chatDisplayAgentId={null}
+                showCreateServerBrowserTab={false}
+                onCreateServerBrowser={NOOP}
                 createTerminalDisabled={false}
                 canReopenClosedTab={false}
                 onReopenClosedTab={NOOP}

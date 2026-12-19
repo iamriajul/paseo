@@ -155,6 +155,7 @@ describe("Paseo tool-call detail presentation", () => {
       "mcp__paseo__send_agent_prompt",
       { agentId: "agt_1", prompt: "Ship it" },
       null,
+      { server: "paseo", tool: "send_agent_prompt" },
       "Postiz hosted app",
     );
     expect(sections?.[1]).toEqual({

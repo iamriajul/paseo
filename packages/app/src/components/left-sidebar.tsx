@@ -399,11 +399,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       }
       return (
         <>
-          {!isCompactLayout ? (
-            <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} />
-          ) : (
-            <SidebarBacklogRow onBeforeNavigate={closeSidebar} />
-          )}
+          {!isCompactLayout ? <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} /> : null}
 
           <SidebarListTopScrimProvider height={desktopTopScrimHeight}>
             <SidebarWorkspaceBody

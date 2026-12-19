@@ -1,4 +1,7 @@
-import { useWarmCacheWorkspaces, warmCacheWorkspaceKey } from "@/prompt-cache/warm-cache-workspaces";
+import {
+  useWarmCacheWorkspaces,
+  warmCacheWorkspaceKey,
+} from "@/prompt-cache/warm-cache-workspaces";
 import { useAppSettings } from "@/hooks/use-settings";
 import React, {
   createContext,
@@ -439,7 +442,7 @@ function useSidebarFilteredData(options: {
 }) {
   const list = useSidebarWorkspacesList({ enabled: true, demandEnabled: options.demandEnabled });
   const showBackground = useSidebarViewStore((state) => state.showBackground);
-  const warmCacheOnly = useSidebarViewStore(state => state.warmCacheOnly);
+  const warmCacheOnly = useSidebarViewStore((state) => state.warmCacheOnly);
   const warmCache = useWarmCacheWorkspaces(warmCacheOnly);
   const groupMode = useSidebarViewStore((state) => state.groupMode);
   const workspaceSort = useSidebarViewStore((state) => state.workspaceSort);
@@ -501,12 +504,18 @@ function useSidebarFilteredData(options: {
       projectFilters: resolvedProjectFilters,
     });
     const filtered = filterWorkspacesByLabels({
-      workspaces: byProject.filter((workspace) => (showBackground || !workspace.background) && (!warmCacheOnly || warmCache.keys.has(warmCacheWorkspaceKey(workspace.serverId,workspace.workspaceId)))),
+      workspaces: byProject.filter(
+        (workspace) =>
+          (showBackground || !workspace.background) &&
+          (!warmCacheOnly ||
+            warmCache.keys.has(warmCacheWorkspaceKey(workspace.serverId, workspace.workspaceId))),
+      ),
       ...labelFilter,
     });
     return new Map(filtered.map((workspace) => [workspace.workspaceKey, workspace]));
   }, [
-    warmCacheOnly, warmCache,
+    warmCacheOnly,
+    warmCache,
     hasActiveLabelFilter,
     hasActiveProjectFilter,
     labelFilter,
@@ -668,8 +677,13 @@ function SidebarVisualProducerWithQuery({
   projectIconTargets: ReturnType<typeof resolveSidebarProjectIconTargets>;
 }) {
   const rowItems = useSidebarRowItems();
-  const { settings: { sidebarIdentityIcon } } = useAppSettings();
-  const badges = useHostBadges({ showIcon: sidebarIdentityIcon, enabled: rowItems.host && shouldShowHostLabels });
+  const {
+    settings: { sidebarIdentityIcon },
+  } = useAppSettings();
+  const badges = useHostBadges({
+    showIcon: sidebarIdentityIcon,
+    enabled: rowItems.host && shouldShowHostLabels,
+  });
   const icons = useProjectIcons({ projects: projectIconTargets, queryClient });
   return <SidebarVisualProducerCore stores={stores} data={data} badges={badges} icons={icons} />;
 }

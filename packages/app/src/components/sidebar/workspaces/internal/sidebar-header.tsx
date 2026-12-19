@@ -56,7 +56,11 @@ import { useRemoveProject } from "@/projects/use-remove-project";
 import { densityIconBox, densityIconProps } from "@/styles/density";
 import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
 import type { Theme } from "@/styles/theme";
-import { buildBacklogRoute, buildNewWorkspaceRoute, buildProjectSettingsRoute } from "@/utils/host-routes";
+import {
+  buildBacklogRoute,
+  buildNewWorkspaceRoute,
+  buildProjectSettingsRoute,
+} from "@/utils/host-routes";
 import { resolveProjectCreateHost } from "@/utils/sidebar-project-row-model";
 import { getStatusDotColor } from "@/utils/status-dot-color";
 import { OpenInFileManagerMenuItem } from "@/workspace/open-in-file-manager/menu-item";
@@ -66,8 +70,6 @@ import type { CreateTarget, Fold, Header, Mark, ProjectHeaderMenu } from "./type
 
 const ThemedListTodo = withUnistyles(ListTodo);
 const ThemedPlus = withUnistyles(Plus);
-const listTodoLeadingIcon = <ThemedListTodo size={14} uniProps={foregroundMutedColorMapping} />;
-const plusLeadingIcon = <ThemedPlus size={14} uniProps={foregroundMutedColorMapping} />;
 const ThemedExternalLink = withUnistyles(ExternalLink);
 const ThemedTrash2 = withUnistyles(Trash2);
 const ThemedSettings = withUnistyles(Settings);
@@ -101,6 +103,8 @@ const waitingGroupIconProps = densityIconProps("sm", (theme) => ({
   color: getStatusDotColor({ theme, bucket: "waiting" }) ?? undefined,
 }));
 
+const listTodoLeadingIcon = <ThemedListTodo size={14} uniProps={foregroundMutedColorMapping} />;
+const plusLeadingIcon = <ThemedPlus size={14} uniProps={foregroundMutedColorMapping} />;
 const trash2LeadingIcon = <ThemedTrash2 size={14} uniProps={foregroundMutedColorMapping} />;
 const settingsLeadingIcon = <ThemedSettings size={14} uniProps={foregroundMutedColorMapping} />;
 const openInNewWindowLeadingIcon = (
@@ -200,24 +204,31 @@ function SectionLevelHeader({
   onToggleFold: (fold: Fold) => void;
 }) {
   const isCompact = useIsCompactFormFactor();
-  const {onLayout,isBelow} = useContainerWidthBelow(300,{initialIsBelow:true});
+  const { onLayout, isBelow } = useContainerWidthBelow(300, { initialIsBelow: true });
   const handleToggle = useCallback(() => {
     onToggleFold(header.fold);
   }, [header.fold, onToggleFold]);
 
   return (
     <View onLayout={onLayout}>
-    <SidebarSectionHeader
-      title={header.title}
-      collapsed={header.collapsed}
-      onToggle={handleToggle}
-      ruled={header.ruled ?? true}
-      showRule={header.showRule ?? true}
-      peek={peek}
-      chevron={header.chevron === "trailing" ? "trailing" : "afterTitle"}
-      actions={header.displayMenu && !isCompact ? <><SidebarGroupModeControl visible={!isBelow} />{displayMenuAction}</> : undefined}
-      testID={header.testID}
-    />
+      <SidebarSectionHeader
+        title={header.title}
+        collapsed={header.collapsed}
+        onToggle={handleToggle}
+        ruled={header.ruled ?? true}
+        showRule={header.showRule ?? true}
+        peek={peek}
+        chevron={header.chevron === "trailing" ? "trailing" : "afterTitle"}
+        actions={
+          header.displayMenu && !isCompact ? (
+            <>
+              <SidebarGroupModeControl visible={!isBelow} />
+              {displayMenuAction}
+            </>
+          ) : undefined
+        }
+        testID={header.testID}
+      />
     </View>
   );
 }
@@ -674,14 +685,23 @@ function ProjectMenuItems({
   }, [projectPath, t, toast]);
 
   const displayName = menu.projectName;
-  const flags = useHostFeatureMap(menu.hosts.map(host => host.serverId), "taskBacklog");
-  const backlogTarget = menu.hosts.find(host => flags.get(host.serverId));
-  const openCreateBacklogTask = useCreateBacklogTaskStore(state => state.openCreateBacklogTask);
-  const handleOpenBacklog = () => {
+  const flags = useHostFeatureMap(
+    menu.hosts.map((host) => host.serverId),
+    "taskBacklog",
+  );
+  const backlogTarget = menu.hosts.find((host) => flags.get(host.serverId));
+  const openCreateBacklogTask = useCreateBacklogTaskStore((state) => state.openCreateBacklogTask);
+  const handleOpenBacklog = useCallback(() => {
     if (!backlogTarget) return;
     onBeforeCreateNavigate?.();
-    router.navigate(buildBacklogRoute({serverId: backlogTarget.serverId, projectId: backlogTarget.projectId, displayName}) as Href);
-  };
+    router.navigate(
+      buildBacklogRoute({
+        serverId: backlogTarget.serverId,
+        projectId: backlogTarget.projectId,
+        displayName,
+      }) as Href,
+    );
+  }, [backlogTarget, displayName, onBeforeCreateNavigate]);
   const handleCreateBacklogTask = useCallback(() => {
     if (!backlogTarget) return;
     openCreateBacklogTask({
@@ -698,7 +718,7 @@ function ProjectMenuItems({
           <ContextMenuItem
             testID={`sidebar-project-menu-open-backlog-${projectViewKey}`}
             leading={listTodoLeadingIcon}
-            onSelect={onOpenBacklog}
+            onSelect={handleOpenBacklog}
           >
             {t("sidebar.project.actions.openBacklog")}
           </ContextMenuItem>

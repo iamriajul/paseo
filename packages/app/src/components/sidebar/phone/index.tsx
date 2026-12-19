@@ -1,3 +1,4 @@
+import { SidebarBacklogRow } from "@/components/sidebar/sidebar-backlog-row";
 import Server from "lucide-react-native/icons/server";
 import X from "lucide-react-native/icons/x";
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
@@ -202,6 +203,7 @@ export const PhoneListTopView = memo(function PhoneListTopView({
             ) : null}
           </FloatingCapsule>
         </View>
+        <SidebarBacklogRow onBeforeNavigate={actions.closeSidebar} />
       </View>
       {showUsage ? (
         <View style={styles.usageStrip}>

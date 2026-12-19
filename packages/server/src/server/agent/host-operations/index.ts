@@ -325,7 +325,11 @@ async function fetchAllCompatAgents(
   return collected;
 }
 
-async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedListWorkspacesArgs, serverId:string) {
+async function fetchRemoteWorkspacesDirect(
+  client: DaemonClient,
+  parsed: ParsedListWorkspacesArgs,
+  serverId: string,
+) {
   const filter: Record<string, unknown> = {};
   if (parsed.query) filter.query = parsed.query;
   if (parsed.projectId) filter.projectId = parsed.projectId;
@@ -338,7 +342,7 @@ async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedL
     page: { limit: parsed.limit },
   });
   return {
-    workspaces: response.entries.map(entry=>toWorkspaceMcpListItem(entry,serverId)),
+    workspaces: response.entries.map((entry) => toWorkspaceMcpListItem(entry, serverId)),
     totalCount: response.pageInfo.totalCount ?? response.entries.length,
     hasMore: response.pageInfo.hasMore,
   };
@@ -522,12 +526,12 @@ export function createHostResolver(input: {
             const parsed = parseListWorkspacesArgs(args);
 
             if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
-              return result(await fetchRemoteWorkspacesDirect(client, parsed,destination));
+              return result(await fetchRemoteWorkspacesDirect(client, parsed, destination));
             }
 
             // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
             const collected = await fetchAllCompatWorkspaces(client, parsed);
-            return result(selectCompatWorkspaceMcpList(collected, parsed,destination));
+            return result(selectCompatWorkspaceMcpList(collected, parsed, destination));
           },
           async inspectWorkspace(args) {
             const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";

@@ -4499,16 +4499,13 @@ test("listProviderAvailability probes once for callers that accept a recent answ
   const manager = new AgentManager({ clients: { zai: client }, logger });
 
   // Two status reads at once, then one a moment later: one probe between them.
-  await Promise.all([
-    manager.listProviderAvailability(),
-    manager.listProviderAvailability(),
-  ]);
+  await Promise.all([manager.listProviderAvailability(), manager.listProviderAvailability()]);
   await manager.listProviderAvailability();
   expect(probes).toBe(1);
 
   // A caller that wants it fresh (the provider list) probes again, and its answer is reused.
   available = false;
-  await expect(manager.listProviderAvailability({forceRefresh:true})).resolves.toEqual([
+  await expect(manager.listProviderAvailability({ forceRefresh: true })).resolves.toEqual([
     { provider: "zai", available: false, error: null },
   ]);
   expect(probes).toBe(2);

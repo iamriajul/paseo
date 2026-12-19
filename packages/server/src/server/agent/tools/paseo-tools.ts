@@ -2017,7 +2017,9 @@ function createToolCatalog(
       return {
         content: [],
         structuredContent: ensureValidJson({
-          workspaces: result.workspaces.map(entry=>toWorkspaceMcpListItem(entry,options.serverId)),
+          workspaces: result.workspaces.map((entry) =>
+            toWorkspaceMcpListItem(entry, options.serverId),
+          ),
           totalCount: result.totalCount,
           hasMore: result.hasMore,
         }),

@@ -528,9 +528,7 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
     describePersistence: () => mapPersistenceHandle(provider, inner.describePersistence()),
     interrupt: () => inner.interrupt(),
     forceInterrupt: inner.forceInterrupt?.bind(inner),
-    stopBackgroundWork: inner.stopBackgroundWork?.bind(inner),
-    stopBackgroundTask: inner.stopBackgroundTask?.bind(inner),
-    readBackgroundTaskOutput: inner.readBackgroundTaskOutput?.bind(inner),
+    ...forwardBackgroundWork(inner),
     resolveNativeForkUpToMessageId: inner.resolveNativeForkUpToMessageId?.bind(inner),
     resolveNativeForkTranscriptPath: inner.resolveNativeForkTranscriptPath?.bind(inner),
     forkNativeSession: inner.forkNativeSession?.bind(inner),
@@ -911,42 +909,6 @@ function buildResolvedBuiltinProviders(
   for (const definition of definitions) {
     const override = providerOverrides[definition.id];
     const factory = getProviderClientFactory(definition.id);
-    resolvedProviders.set(
-      definition.id,
-      resolveRegisteredProvider({
-        definition,
-        override,
-        runtimeSettings: runtimeSettings?.[definition.id],
-        createClient: (logger, settings) =>
-          factory(logger, settings, {
-            workspaceGitService: options.workspaceGitService,
-            managedProcesses: options.managedProcesses,
-            ompRuntime: options.ompRuntime,
-            openCodeBridge: options.openCodeBridge,
-          }),
-        contract: PROVIDER_CONTRACTS[definition.id] ?? NO_LAUNCH_WRAP_CONTRACT,
-      }),
-    );
-    resolvedProviders.set(
-      definition.id,
-      resolveRegisteredProvider({
-        definition,
-        override,
-        runtimeSettings: runtimeSettings?.[definition.id],
-        createClient: (logger, settings) =>
-          factory(logger, settings, {
-            workspaceGitService: options.workspaceGitService,
-            managedProcesses: options.managedProcesses,
-            ompRuntime: options.ompRuntime,
-            openCodeBridge: options.openCodeBridge,
-            providerParams: override?.params,
-            profileModels: [...(override?.models ?? []), ...(override?.additionalModels ?? [])],
-            additionalModels: [...(override?.models ?? []), ...(override?.additionalModels ?? [])],
-            persistClaudeAdditionalModelLimits: options.persistClaudeAdditionalModelLimits,
-          }),
-        contract: PROVIDER_CONTRACTS[definition.id] ?? UNSUPPORTED_PROVIDER_CONTRACT,
-      }),
-    );
     // First-party Gateway routing applies only to base providers without
     // their own routing. Derived providers inherit the gateway-free settings.
     const gatewayForProvider = resolveBaseProviderGateway(definition.id, override, options.gateway);
@@ -976,7 +938,7 @@ function buildResolvedBuiltinProviders(
             additionalModels: [...(override?.models ?? []), ...(override?.additionalModels ?? [])],
             persistClaudeAdditionalModelLimits: options.persistClaudeAdditionalModelLimits,
           }),
-        contract: PROVIDER_CONTRACTS[definition.id] ?? UNSUPPORTED_PROVIDER_CONTRACT,
+        contract: PROVIDER_CONTRACTS[definition.id] ?? NO_LAUNCH_WRAP_CONTRACT,
       }),
     );
   }
@@ -1208,4 +1170,12 @@ function configuredProviderOptions(
   // COMPAT(providerParams): added in v0.10.0, remove after 2027-03-30 once configs use options.
   // options wins as a whole record when both spellings are supplied.
   return override?.options ?? override?.params;
+}
+
+function forwardBackgroundWork(inner: AgentSession) {
+  return {
+    stopBackgroundWork: inner.stopBackgroundWork?.bind(inner),
+    stopBackgroundTask: inner.stopBackgroundTask?.bind(inner),
+    readBackgroundTaskOutput: inner.readBackgroundTaskOutput?.bind(inner),
+  };
 }

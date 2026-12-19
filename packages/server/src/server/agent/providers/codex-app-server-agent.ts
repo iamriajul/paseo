@@ -4180,7 +4180,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       resumeHandle?.metadata?.paseoInstructionReceipt,
     );
     this.harnessEnvironment = deps.environment ?? buildCodexAppServerEnv();
-    this.asyncQuestions = new CodexAsyncQuestions(resumeHandle?.metadata?.asyncQuestions);
+    this.asyncQuestions = new CodexAsyncQuestions(readAsyncQuestions(resumeHandle));
     this.codexHome = deps.codexHome ?? resolveCodexHomeDir(process.env);
     this.config.thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
     this.requestedServiceTier = readCodexServiceTier(this.providerOptions);
@@ -4235,6 +4235,23 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
   }
 
+  private readServerCapabilities(initialized: unknown) {
+    const userAgent = toObjectRecord(initialized)?.userAgent;
+    this.threadRollbackAvailable = codexServerHasThreadRollback(userAgent);
+    this.supportsUnadvertisedFlex =
+      typeof userAgent === "string" &&
+      codexVersionAtLeast(userAgent, CODEX_UNADVERTISED_FLEX_MIN_VERSION);
+    this.supportsInstructionSnapshots =
+      typeof userAgent === "string" && codexVersionAtLeast(userAgent, [0, 121, 0]);
+    if (
+      !this.currentThreadId &&
+      this.config.pluginAppendSystemPrompt?.length &&
+      !this.supportsInstructionSnapshots
+    ) {
+      throw new Error("Update Codex to 0.121.0 or newer to apply agent instruction updates.");
+    }
+  }
+
   private async establishConnection(): Promise<void> {
     if (this.initialResumePurpose === "history") {
       this.stagedHistory = await this.readArchivedHistory();
@@ -4282,21 +4299,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.registerRequestHandlers();
 
     try {
-      const userAgent = toObjectRecord(initialized)?.userAgent;
-      this.threadRollbackAvailable = codexServerHasThreadRollback(userAgent);
-      this.supportsUnadvertisedFlex =
-        typeof userAgent === "string" &&
-        codexVersionAtLeast(userAgent, CODEX_UNADVERTISED_FLEX_MIN_VERSION);
-      this.supportsInstructionSnapshots =
-        typeof userAgent === "string" && codexVersionAtLeast(userAgent, [0, 121, 0]);
-      if (
-        !this.currentThreadId &&
-        this.config.pluginAppendSystemPrompt?.length &&
-        !this.supportsInstructionSnapshots
-      ) {
-        throw new Error("Update Codex to 0.121.0 or newer to apply agent instruction updates.");
-      }
-
+      this.readServerCapabilities(initialized);
       this.speedModels =
         CodexModelListResponseSchema.parse(
           await readCodexModelPages((params) => client.request("model/list", params)),
@@ -9969,4 +9972,8 @@ function resolveSkillDescription(skill: Record<string, unknown>): string {
     return skill.shortDescription;
   }
   return "Skill";
+}
+
+function readAsyncQuestions(handle?: AgentPersistenceHandle | null) {
+  return handle?.metadata?.asyncQuestions;
 }

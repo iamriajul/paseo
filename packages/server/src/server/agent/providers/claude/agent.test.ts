@@ -12,7 +12,6 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { ClaudeQueryFactory } from "./query.js";
 import type { PaseoToolCatalog } from "../../tools/types.js";
 import type { Logger } from "pino";
 

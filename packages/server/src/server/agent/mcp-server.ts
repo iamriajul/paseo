@@ -60,7 +60,10 @@ export function createPaseoMcpServer(
   info: { name: string; version: string },
 ): McpServer {
   // Declaring the capability up front keeps tools/list answering with an empty list.
-  const server = new McpServer(info, { instructions: AGENT_MCP_INSTRUCTIONS, capabilities: { tools: {} } });
+  const server = new McpServer(info, {
+    instructions: AGENT_MCP_INSTRUCTIONS,
+    capabilities: { tools: {} },
+  });
 
   for (const tool of catalog.tools.values()) {
     server.registerTool(

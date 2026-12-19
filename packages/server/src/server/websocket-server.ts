@@ -3110,10 +3110,6 @@ export class VoiceAssistantWebSocketServer {
     }
   }
 
-  private broadcastCapabilitiesUpdate(): void {
-    this.broadcastServerInfoUpdate();
-  }
-
   private async handleSessionSetDaemonPassword(
     connection: SessionConnection,
     input: { password: string | null; currentPassword?: string },

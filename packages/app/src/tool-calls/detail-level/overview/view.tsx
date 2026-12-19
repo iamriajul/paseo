@@ -142,6 +142,7 @@ function useToolCallRunPresentation(input: {
   return {
     loneDescriptor,
     lonePresentation,
+    targetAgentTitle,
     aggregateSummary,
   };
 }
@@ -175,12 +176,13 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
     standalone: true,
   });
 
-  const { loneDescriptor, lonePresentation, aggregateSummary } = useToolCallRunPresentation({
-    item,
-    group,
-    cwd,
-    serverId,
-  });
+  const { loneDescriptor, lonePresentation, targetAgentTitle, aggregateSummary } =
+    useToolCallRunPresentation({
+      item,
+      group,
+      cwd,
+      serverId,
+    });
 
   const isGrouped = group !== undefined;
   const isThoughtForceInline = !isGrouped && item.kind === "thought" && autoExpandReasoning;
@@ -218,6 +220,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
       openToolCall({
         toolName: loneDescriptor.toolName,
         mcp: loneDescriptor.mcp,
+        targetAgentTitle,
         displayName: lonePresentation.displayName,
         summary: lonePresentation.summary,
         detail: lonePresentation.detail,
@@ -236,6 +239,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
     isGrouped,
     loneDescriptor.mcp,
     loneDescriptor.toolName,
+    targetAgentTitle,
     lonePresentation.detail,
     lonePresentation.displayName,
     lonePresentation.errorText,
@@ -274,6 +278,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
         borderless
         toolName={loneDescriptor.toolName}
         mcp={loneDescriptor.mcp}
+        targetAgentTitle={targetAgentTitle}
         detail={lonePresentation.detail}
         errorText={lonePresentation.errorText}
         maxHeight={TOOL_CALL_RUN_DETAIL_MAX_HEIGHT}
@@ -287,6 +292,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
     latestCallId,
     loneDescriptor.mcp,
     loneDescriptor.toolName,
+    targetAgentTitle,
     lonePresentation.detail,
     lonePresentation.errorText,
     lonePresentation.isLoadingDetails,

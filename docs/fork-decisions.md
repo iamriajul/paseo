@@ -1824,6 +1824,7 @@ npx vitest run packages/protocol/src/paseo-tool-presentation/index.test.ts --bai
 npm test --workspace=@getpaseo/app -- src/tool-calls/presentation.test.ts --bail=1
 grep -q "context: sentMessage()," packages/protocol/src/paseo-tool-presentation/catalog.ts
 grep -q "targetAgentTitle={targetAgentTitle}" packages/app/src/components/tool-call-sheet.tsx
+grep -q 'targetAgentTitle={targetAgentTitle}' packages/app/src/tool-calls/detail-level/overview/view.tsx && grep -A5 'openToolCall({' packages/app/src/tool-calls/detail-level/overview/view.tsx | grep -q targetAgentTitle
 grep -q "parseSendAgentPromptCall(prompt)" packages/server/src/server/agent/providers/mock-load-test-agent.ts
 ```
 

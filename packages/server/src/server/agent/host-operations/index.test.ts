@@ -727,6 +727,8 @@ test("capable remote host routes listWorkspaces, inspectWorkspace, and listAgent
     workspaces: [
       {
         workspaceId: "wks_remote_1",
+        link: "[feat/remote](paseo://h/srv_modern/workspace/wks_remote_1)",
+        url: "paseo://h/srv_modern/workspace/wks_remote_1",
         projectId: "project_older",
         project: "Older",
         name: "feat/remote",
@@ -912,7 +914,13 @@ test("older remote daemon fallback pages past 200 items and applies local filter
   expect(wsResult.structuredContent).toMatchObject({
     totalCount: 1,
     hasMore: false,
-    workspaces: [expect.objectContaining({ workspaceId: "wks_215" })],
+    workspaces: [
+      expect.objectContaining({
+        workspaceId: "wks_215",
+        link: "[target-needle](paseo://h/srv_older/workspace/wks_215)",
+        url: "paseo://h/srv_older/workspace/wks_215",
+      }),
+    ],
   });
 
   const inspected = await resolverFor(client, null).use("srv_older", (host) =>

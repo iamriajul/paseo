@@ -758,6 +758,19 @@ export function createAgentSubscriptions(deps: AgentSubscriptionsDependencies): 
       return false;
     }
 
+    async function canDeliverSettledIdle(input: Parameters<typeof shouldSuppressSettledIdle>[0]) {
+      if (await deps.untilDeliverable?.(watch.record.subscriberAgentId, signal)) {
+        signal.throwIfAborted();
+        if (!(await deps.callerIsActive(watch.record.subscriberAgentId))) {
+          await removeSubscriptionAndStop(watch);
+          return false;
+        }
+        if (await shouldSuppressSettledIdle(input)) return false;
+      }
+      signal.throwIfAborted();
+      return true;
+    }
+
     async function handleSettledIdle(input: {
       snapshot: AgentSnapshotPayload | null;
       lastMessage: string | null;
@@ -795,15 +808,7 @@ export function createAgentSubscriptions(deps: AgentSubscriptionsDependencies): 
       const title =
         input.snapshot?.title ?? watch.latestSnapshot?.title ?? watch.record.targetAgentId;
       const lastMessage = input.lastMessage ?? watch.latestMessage;
-      if (await deps.untilDeliverable?.(watch.record.subscriberAgentId, signal)) {
-        signal.throwIfAborted();
-        if (!(await deps.callerIsActive(watch.record.subscriberAgentId))) {
-          await removeSubscriptionAndStop(watch);
-          return;
-        }
-        if (await shouldSuppressSettledIdle({ ...input, token })) return;
-      }
-      signal.throwIfAborted();
+      if (!(await canDeliverSettledIdle({ ...input, token }))) return;
       const deliveryToken = token ?? `settled:${Date.now()}`;
       await deliverNotification({
         watch,

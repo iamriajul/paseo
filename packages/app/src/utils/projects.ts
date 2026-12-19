@@ -25,6 +25,7 @@ export interface WorkspaceSummary {
 export interface ProjectHostEntry {
   serverId: string;
   projectId: string;
+  projectKey?: string | null;
   projectName: string;
   projectCustomName: string | null;
   serverName: string;
@@ -100,6 +101,7 @@ export function getProjectHostEntry(
 interface HostGroup {
   serverId: string;
   projectId: string;
+  projectKey?: string | null;
   projectName: string;
   projectCustomName: string | null;
   serverName: string;
@@ -188,6 +190,7 @@ function toHostEntry(group: HostGroup): ProjectHostEntry {
   return {
     serverId: group.serverId,
     projectId: group.projectId,
+    projectKey: group.projectKey,
     projectName: group.projectName,
     projectCustomName: group.projectCustomName,
     serverName: group.serverName,
@@ -257,6 +260,7 @@ function addHostProjects(
       group.hostsByServerId.set(host.serverId, {
         serverId: host.serverId,
         projectId,
+        projectKey: hostProject.projectKey,
         projectName: customName?.displayName ?? hostProject.projectName,
         projectCustomName: customName?.customName ?? null,
         serverName: host.serverName,

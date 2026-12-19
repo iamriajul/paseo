@@ -13,7 +13,7 @@ const gateway: ResolvedGatewayConfig = {
 };
 
 function makeHome(): string {
-  return createTempDirSync("paseo-routing-test-", { cleanup: "manual" });
+  return createTempDirSync("paseo-routing-test-");
 }
 
 /** The env a terminal would actually spawn with, minus the daemon's own env. */

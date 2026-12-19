@@ -473,7 +473,6 @@ const UserMessageQuotes = memo(function UserMessageQuotes({
   );
 });
 
-
 export const UserMessage = memo(function UserMessage({
   itemId,
   sender,

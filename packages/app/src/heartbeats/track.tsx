@@ -10,7 +10,7 @@ import { useProviderIcon } from "@/components/provider-icons";
 import { ComposerTrackPill, ComposerTrackRow } from "@/composer/tracks";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { isNative } from "@/constants/platform";
+import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import type { Theme } from "@/styles/theme";
 import { formatNextRun } from "@/utils/schedule-format";
 import type { HeartbeatRow } from "./select";
@@ -148,7 +148,8 @@ function HeartbeatsTrackRow({
   const handleDeletePress = useCallback(() => {
     onDelete(row);
   }, [onDelete, row]);
-  const actionsAlwaysVisible = isNative || isCompact;
+  const revealsWithoutHover = useRevealsWithoutHover();
+  const actionsAlwaysVisible = revealsWithoutHover || isCompact;
 
   const renderRow = useCallback(
     ({ active }: { active: boolean }) => (

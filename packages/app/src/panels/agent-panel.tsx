@@ -121,7 +121,7 @@ import { type DraftConversation, useDraftTimeline } from "@/composer/draft/timel
 import { AgentTracks } from "@/panels/agent-tracks";
 import { OverlayDismissalScope } from "@/components/ui/overlay-dismissal";
 import { ParentAgentCallout, useParentAgentId } from "@/subagents/parent";
-import { ForkAgentTracks, useForkAgentTrackPresence } from "@/panels/fork-agent-tracks";
+import { ForkAgentTracks } from "@/panels/fork-agent-tracks";
 import { useCreateFlowStore } from "@/stores/create-flow-store";
 import { buildDraftStoreKey, generateDraftId } from "@/stores/draft-keys";
 import {
@@ -1282,11 +1282,12 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
 }) {
   const { t } = useTranslation();
   // A side question keeps its composer in the sheet: it is asked from there.
-  const {
-    mainAgentId: sideQuestionMainId,
-    rows: sideQuestionRows,
-    wiring,
-  } = useSideQuestionSurface({ serverId, agentId, workspaceId, scrollTarget: streamViewRef });
+  const { mainAgentId: sideQuestionMainId, wiring } = useSideQuestionSurface({
+    serverId,
+    agentId,
+    workspaceId,
+    scrollTarget: streamViewRef,
+  });
   const showsComposer =
     draft !== null || surfaceShowsComposer(surface) || sideQuestionMainId !== null;
   // The dock lays out fullscreen for the same session the composer edits in.
@@ -1322,7 +1323,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   const parentAgentId = useParentAgentId(serverId, agentId);
   // With a composer the parent is a pill above it; without one, the box takes the composer's place.
   const parentPillAgentId = showsComposer ? parentAgentId : null;
-  const hasForkTracks = useForkAgentTrackPresence({ serverId, agentId });
   const rawAgentInputDraft = useAgentInputDraft({
     draftKey: buildDraftStoreKey({
       serverId,
@@ -1463,7 +1463,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           workspaceId={workspaceId}
           agentId={agentId}
           parentAgentId={parentPillAgentId}
-          hasExtraPills={hasForkTracks || sideQuestionRows.length > 0}
         >
           <ForkAgentTracks serverId={serverId} agentId={agentId} />
           <SideQuestionsTrack serverId={serverId} agentId={agentId} workspaceId={workspaceId} />

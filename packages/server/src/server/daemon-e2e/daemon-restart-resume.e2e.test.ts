@@ -88,6 +88,7 @@ import { DaemonClient } from "../test-utils/daemon-client.js";
 import type { FinishSubscriptionDaemonStart } from "../test-utils/finish-subscription-daemon.js";
 
 interface FixtureDaemon {
+  ownerEndpoint: string | undefined;
   port: number;
   paseoHome: string;
   cwd: string;
@@ -154,6 +155,16 @@ function forkFixture(root: string) {
     },
   };
 }
+async function restartFixture(root: string) {
+  const fixture = forkFixture(root);
+  try {
+    return await fixture.start();
+  } catch (error) {
+    await stopFixture(fixture.child, true);
+    throw error;
+  }
+}
+
 type Fixture = ReturnType<typeof forkFixture>;
 async function stopFixture(child: ChildProcess, abrupt: boolean) {
   if (child.exitCode !== null || child.signalCode !== null) return;

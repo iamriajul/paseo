@@ -33,7 +33,7 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 
 **fork tracks as composer pills**
 
-ComposerTrackBar is shown when fork extra pills exist; AgentTracks renders heartbeats/background tasks as children. Schedules query key is host identity only.
+The composer track bar renders fork pills alongside upstream controls. The official heartbeat pill keeps run, pause and resume, with editing and deletion on the same row. ForkAgentTracks adds provider heartbeats, background tasks and prompt cache. Schedules query key is host identity only.
 
 v0.7.2 pulls host-connection (and `__DEV__`) into `use-schedules`. Root `npx vitest` does not apply the app config, so run the app files through the app workspace.
 
@@ -480,7 +480,7 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 History URLs follow the official redirect. Command Center’s Archived tab searches across workspaces and can restrict results to one project on one host. An empty query without a filter keeps the official workspace view.
 
 ```bash
-npx vitest run packages/app/src/archived-agents/internal/source.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/archived-agents/internal/source.test.ts --bail=1
 ```
 
 ## schedules-search
@@ -548,7 +548,7 @@ rg -q 'claude-fable-5-1\[1m\]' packages/cli/tests/15-provider.test.ts
 
 **sidebar and agent list honor interaction lock**
 
-workspace menu and agent-list refuse send/archive while locked so monitor mode cannot fat-finger a prompt
+Locking the screen blocks composer actions and navigation to agents and workspaces. Command Center uses the same navigation guards as the sidebar.
 
 ```bash
 npx vitest run packages/app/src/interaction-lock/policy.test.ts --bail=1
@@ -629,7 +629,8 @@ dispatch uses official steerActiveTurn only; fork session.steer / steerAgent / c
 
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/provider-registry-wrap.test.ts --bail=1
-npx vitest run packages/protocol/src/messages.steer.test.ts packages/protocol/src/messages.active-turn-behavior.test.ts packages/app/src/composer/actions.test.ts --bail=1
+npx vitest run packages/protocol/src/messages.steer.test.ts packages/protocol/src/messages.active-turn-behavior.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/composer/actions.test.ts --bail=1
 npm run test:unit --workspace=@getpaseo/server -- src/server/agent/providers/omp/agent.test.ts --bail=1
 ```
 
@@ -798,7 +799,7 @@ npx vitest run packages/app/src/components/sidebar/workspace-meta-row/meta-items
 
 **restart recovery resumes running agents after any daemon stop, as upstream does**
 
-Restart recovery is upstream's. Every daemon stop records the agents that are running, and the next start resumes them when `agents.resumeOnStartup` is on (off by default). On top of that, `PASEO_RESUME_ON_STARTUP` and `PASEO_RESUME_PROMPT` override the host config. An agent resumes only with a provider session, outside a cache warm-up ping, and in an unarchived workspace. An expired prompt cache does not stop the resume: the stop interrupted a turn the user asked for, and nothing else stops a running turn for cache expiry. From v0.15.900 to v0.15.920 restart recovery also required an unexpired cache, a rule the fork added when it took upstream's recovery, to keep a restart from writing a whole context again at full price. It skipped the agents a person most wants back: on a 5m window, a turn waiting more than five minutes on one tool call, a permission or a compaction reads expired, and so does any agent when the restart itself takes five minutes. CI runs the restart suite in the server's `test:integration`; until this change no CI job ran it, so nothing caught the skip. A pending rate-limit retry survives a stop and fires after the restart. A crash captures nothing, so a warm-up ping in flight at a crash resumes like any running agent. An earlier fork policy kept agents that a manual daemon stop had interrupted down until a prompt was accepted for them. It was dropped to match upstream: manual stops are rare, and the divergence was not worth keeping.
+Before acknowledging a new turn, wait for that agent’s pending snapshot write so an immediate restart sees the running state. Every daemon stop records the agents that are running, and the next start resumes them when `agents.resumeOnStartup` is on (off by default). On top of that, `PASEO_RESUME_ON_STARTUP` and `PASEO_RESUME_PROMPT` override the host config. An agent resumes only with a provider session, outside a cache warm-up ping, and in an unarchived workspace. An expired prompt cache does not stop the resume: the stop interrupted a turn the user asked for, and nothing else stops a running turn for cache expiry. From v0.15.900 to v0.15.920 restart recovery also required an unexpired cache, a rule the fork added when it took upstream's recovery, to keep a restart from writing a whole context again at full price. It skipped the agents a person most wants back: on a 5m window, a turn waiting more than five minutes on one tool call, a permission or a compaction reads expired, and so does any agent when the restart itself takes five minutes. CI runs the restart suite in the server's `test:integration`; until this change no CI job ran it, so nothing caught the skip. A pending rate-limit retry survives a stop and fires after the restart. A crash captures nothing, so a warm-up ping in flight at a crash resumes like any running agent. An earlier fork policy kept agents that a manual daemon stop had interrupted down until a prompt was accepted for them. It was dropped to match upstream: manual stops are rare, and the divergence was not worth keeping.
 
 ```bash
 npx vitest run packages/server/src/server/daemon-e2e/daemon-restart-resume.e2e.test.ts --config packages/server/vitest.config.ts --bail=1
@@ -1773,7 +1774,8 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npm test --workspace=@getpaseo/app -- src/workspace-links/resolve.test.ts src/components/markdown/renderer.test.ts --bail=1
 grep -q "if (openWorkspaceLink(event.url)) return;" packages/app/src/components/markdown/renderer.tsx
 grep -q "useWorkspacePreviewRequests({" packages/app/src/screens/workspace/workspace-screen.tsx
-grep -q "workspaceSummary(entry, destination)" packages/server/src/server/agent/host-operations/index.ts
+grep -q "fetchRemoteWorkspacesDirect(client, parsed, destination)" packages/server/src/server/agent/host-operations/index.ts
+grep -q "selectCompatWorkspaceMcpList(collected, parsed, destination)" packages/server/src/server/agent/host-operations/index.ts
 grep -q "previewLink" skills/paseo/SKILL.md
 ```
 
@@ -1882,7 +1884,7 @@ grep -q 'waitForDelayedCreatedStatus({ timeoutMs: 30_000 })' packages/app/e2e/br
 Create was enabled from the moment the screen opened. Until the providers snapshot and the form preferences resolve the draft's model, `composerState.selectedProvider` is null, so a press in that window threw "Select a model" and sent nothing, while the picker showed a model a moment later. Enter did the same. That is the cause of the live-pin flake: unthrottled on this box it failed 4 of 5 runs, with "Select a model" under the composer and no create request. The screen now passes `isSubmitBlocked` to `Composer` while `isModelLoading` is true and no provider is known yet. The new `Composer` prop disables the button and Enter without locking the input, which `isSubmitLoading` would do under `preserve-and-lock`. A host whose providers resolve to none still enables Create and shows "Select a model" on press. `new-workspace-create-waits-for-model.spec.ts` holds the providers snapshot and fails without the change (Create enabled).
 
 ```bash
-grep -q 'isSubmitBlocked={isResolvingModel}' packages/app/src/screens/new-workspace-screen.tsx
+grep -q 'isSubmitBlocked={isSubmissionInFlight || isResolvingModel}' packages/app/src/screens/new-workspace-screen.tsx
 grep -q 'isSubmitBlocked ||' packages/app/src/composer/index.tsx
 test -f packages/app/e2e/browser/new-workspace-create-waits-for-model.spec.ts
 ```

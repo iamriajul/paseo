@@ -52,6 +52,13 @@ async function openArchivedAgents(host: ArchiveDaemon, workspace: string) {
   cleanups.push(head.subscribe(() => {}));
   await vi.waitFor(() => expect(head.getSnapshot().status).toBe("ready"));
   return {
+    searchProject(query: string, serverId: string, projectKey: string) {
+      session.ask(query, {
+        agentsOf: null,
+        acrossWorkspaces: true,
+        project: { serverId, projectKey },
+      });
+    },
     type(query: string) {
       session.ask(query, scope);
     },
@@ -127,3 +134,18 @@ test("a background workspace pages past its cut head to its older archived agent
   expect(agents.shows()).toHaveLength(101);
   expect(agents.historyRequests()).toMatchObject([{ filter: { includeBackground: true } }]);
 }, 60_000);
+
+test("Archived project search uses the selected host and project key across workspaces", async () => {
+  const host = await startHost();
+  await host.archive("billing", { agents: ["Review"] });
+  const agents = await openArchivedAgents(host, "billing");
+  agents.searchProject("review", "other", "remote:acme/billing");
+  await settle();
+  expect(agents.historyRequests()).toHaveLength(0);
+  agents.searchProject("review", SERVER_ID, "remote:acme/billing");
+  await vi.waitFor(() =>
+    expect(agents.historyRequests()).toMatchObject([
+      { search: "review", filter: { archivedOnly: true, projectKeys: ["remote:acme/billing"] } },
+    ]),
+  );
+});

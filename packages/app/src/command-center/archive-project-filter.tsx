@@ -1,10 +1,14 @@
-import { useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { useProjects } from "@/hooks/use-projects";
 
-export type ArchiveProject = { serverId: string; projectId: string; label: string };
+export interface ArchiveProject {
+  serverId: string;
+  projectKey: string;
+  label: string;
+}
 
 export function ArchiveProjectFilter({
   value,
@@ -16,34 +20,44 @@ export function ArchiveProjectFilter({
   const anchorRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const { projects } = useProjects({ enabled: true });
-  const choices = projects.flatMap((project) =>
-    project.hosts
-      .filter((host) => host.isOnline)
-      .map((host) => ({
-        id: JSON.stringify([host.serverId, host.projectId]),
-        serverId: host.serverId,
-        projectId: host.projectId,
-        label: [project.projectCustomName || project.projectName, host.serverName].join(" · "),
-      })),
+  const choices = useMemo(
+    () =>
+      projects.flatMap((project) =>
+        project.hosts.flatMap((host) =>
+          host.isOnline && host.projectKey
+            ? [
+                {
+                  id: JSON.stringify([host.serverId, host.projectKey]),
+                  serverId: host.serverId,
+                  projectKey: host.projectKey,
+                  label: [project.projectCustomName || project.projectName, host.serverName].join(
+                    " · ",
+                  ),
+                },
+              ]
+            : [],
+        ),
+      ),
+    [projects],
+  );
+  const show = useCallback(() => setOpen(true), []);
+  const select = useCallback(
+    (id: string) => {
+      onChange(choices.find((choice) => choice.id === id) ?? null);
+      setOpen(false);
+    },
+    [choices, onChange],
   );
   const label = value?.label ?? "All projects";
   return (
     <View ref={anchorRef} collapsable={false}>
-      <Button
-        size="sm"
-        variant="ghost"
-        onPress={() => setOpen(true)}
-        testID="sessions-project-filter"
-      >
+      <Button size="sm" variant="ghost" onPress={show} testID="sessions-project-filter">
         {label}
       </Button>
       <Combobox
         options={[{ id: "all", label: "All projects" }, ...choices]}
-        value={value ? JSON.stringify([value.serverId, value.projectId]) : "all"}
-        onSelect={(id) => {
-          onChange(choices.find((choice) => choice.id === id) ?? null);
-          setOpen(false);
-        }}
+        value={value ? JSON.stringify([value.serverId, value.projectKey]) : "all"}
+        onSelect={select}
         searchable
         searchPlaceholder="Search projects…"
         emptyText="No projects found"

@@ -25,7 +25,7 @@ export interface ArchivedAgentScope {
   /** The workspace whose archived agents are wanted. Null asks for none. */
   agentsOf: WorkspaceRef | null;
   acrossWorkspaces?: boolean;
-  project?: { serverId: string; projectId: string } | null;
+  project?: { serverId: string; projectKey: string } | null;
 }
 
 /** A host that holds archived agents, and the synced head of each of its workspaces. */
@@ -148,7 +148,7 @@ export function createArchivedAgentSource(
                 archivedOnly: true,
                 excludeSubagents: true,
                 includeBackground: true,
-                ...(scope.project ? { projectKeys: [scope.project.projectId] } : {}),
+                ...(scope.project ? { projectKeys: [scope.project.projectKey] } : {}),
               },
               ...(query.trim() ? { search: query.trim() } : {}),
               sort: [{ key: "archived_at", direction: "desc" }],

@@ -443,8 +443,16 @@ function archivedAgentResult(
   agent: ArchivedAgent,
   fallbackTitle: string,
 ): CommandCenterArchivedAgentResult {
- const closed = readWarmUpClosings(useSessionStore.getState().sessions[agent.serverId]?.agents.get(agent.id)?.promptCache);
- const title = [agent.title || fallbackTitle, closed.questionClosedAt && i18n.t("agentList.badges.questionClosed"), closed.permissionClosedAt && i18n.t("agentList.badges.permissionClosed")].filter(Boolean).join(" · ");
+  const closed = readWarmUpClosings(
+    useSessionStore.getState().sessions[agent.serverId]?.agents.get(agent.id)?.promptCache,
+  );
+  const title = [
+    agent.title || fallbackTitle,
+    closed.questionClosedAt && i18n.t("agentList.badges.questionClosed"),
+    closed.permissionClosedAt && i18n.t("agentList.badges.permissionClosed"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return {
     kind: "archived-agent",
     id: `archived-agent:${agent.serverId}:${agent.id}`,

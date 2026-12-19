@@ -63,8 +63,8 @@ describe("Command Center model choices", () => {
       { id: "host:claude:model", selected: false },
       { id: "host:codex:model", selected: true },
     ]);
-    choices[0].run();
-    choices[1].run();
+    choices[0].run?.();
+    choices[1].run?.();
     expect(selections).toEqual(["claude:model"]);
   });
 

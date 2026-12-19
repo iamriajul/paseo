@@ -20,6 +20,7 @@ vi.mock("react-native-keyboard-controller", () => ({
   KeyboardAwareScrollView: ({ children }: { children?: React.ReactNode }) => children,
 }));
 vi.mock("react-native-reanimated", () => ({
+  ReduceMotion: { System: "system" },
   default: {
     View: "div",
     createAnimatedComponent: (component: unknown) => component,

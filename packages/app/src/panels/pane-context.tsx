@@ -76,6 +76,11 @@ export function usePaneContext(): PaneContextValue {
   return value;
 }
 
+/** Embedded plugin chats have no surrounding tab. */
+export function useOptionalCloseCurrentTab() {
+  return useContext(PaneContext)?.closeCurrentTab;
+}
+
 /** The host of the pane around this component, or null on a screen with no panes. */
 export function usePaneHost(): PaneHost | null {
   return useContext(PaneContext)?.host ?? null;

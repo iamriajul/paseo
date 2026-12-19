@@ -2184,6 +2184,7 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/agent-manager.side-question.test.ts packages/server/src/server/agent/side-question.test.ts packages/server/src/server/agent/providers/claude/side-question-policy.test.ts packages/server/src/server/agent/agent-messages/side-question-notice.test.ts --bail=1
 npx vitest run packages/protocol/src/messages.side-question.test.ts --bail=1
 npm test --workspace=@getpaseo/app -- src/side-questions src/panels/fork-file-sheet-open-as-tab.test.ts src/subagents/workspace-root-policy.test.ts --bail=1
+grep -q 'useOptionalCloseCurrentTab()' packages/app/src/side-questions/use-side-question-wiring.ts && grep -q 'useContext(PaneContext)?.closeCurrentTab' packages/app/src/panels/pane-context.tsx
 grep -q "sideQuestionPreToolUseHook" packages/server/src/server/agent/providers/claude/agent.ts
 grep -q "agent?.provider === \"claude\"" packages/app/src/side-questions/model.ts
 grep -q "idleAfterMs: SIDE_QUESTION_IDLE_STOP_MS" packages/server/src/server/agent/agent-manager.ts

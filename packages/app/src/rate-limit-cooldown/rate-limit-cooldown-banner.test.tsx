@@ -45,6 +45,8 @@ const { theme, runtimeState, mockCooldown, mockCooldownWithAttempt } = vi.hoiste
   },
 }));
 
+vi.mock("@/constants/layout", () => ({ useIsCompactFormFactor: () => false }));
+
 vi.mock("react-native-unistyles", () => ({
   StyleSheet: {
     create: (factory: unknown) => (typeof factory === "function" ? factory(theme) : factory),

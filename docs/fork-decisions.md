@@ -205,8 +205,12 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 grep -q "sessionAffinityId: gatewayRoutedSessionId(source)" packages/server/src/server/agent/agent-manager.ts
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/mcp-server.test.ts -t "native fork" --bail=1
 npx vitest run packages/app/src/agent-stream/fork-strategy.test.ts packages/protocol/src/messages.native-fork.test.ts --bail=1
-grep -q "left.turnPresentation !== right.turnPresentation" packages/app/src/agent-stream/view.tsx
-grep -q "left.pendingMessageSubmissions !== right.pendingMessageSubmissions" packages/app/src/agent-stream/view.tsx
+view=packages/app/src/agent-stream/view.tsx
+for prop in turnPresentation pendingMessageSubmissions onOpenUrlInBrowserTab; do
+  sed -n '/^const STREAM_VIEW_SHALLOW_PROPS = /,/^]/p' "$view" | grep -Fq "\"$prop\""
+done
+grep -Fq 'for (const prop of STREAM_VIEW_SHALLOW_PROPS)' "$view"
+grep -Fq 'if (left[prop] !== right[prop])' "$view"
 ```
 
 ## codex-native-fork
@@ -1577,16 +1581,6 @@ A first version replied as soon as the record was archived. That was dropped: ca
 
 ```bash
 cd packages/client && npx vitest run src/daemon-client.test.ts --bail=1 -t "waits ten minutes for an archive reply"
-```
-
-## workspace-archive-main-repo-refresh-detached
-
-**Archiving does not wait for the main repo git refresh**
-
-Upstream awaited a forced refresh of the main repo before removing the worktree. The main repo is usually mid-refresh from polling, so the forced request joined that in-flight job and its queued follow-up ran in the poll's normal git priority, behind every queued poll (p50 queue wait 6.8 s per git command on 2026-11-07). The archive never reads the result. The refresh is now requested after the directory is removed, so it sees the worktree gone, and is not awaited.
-
-```bash
-cd packages/server && npx vitest run src/server/workspace-archive-service.test.ts --bail=1 -t "finishes without waiting for the main repo refresh"
 ```
 
 ## degraded-poll-idle-ceiling

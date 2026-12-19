@@ -93,7 +93,8 @@ export function createSubscriptionObservation(input: {
         });
         let inWarmPingTurn = false;
         const handleStreamEvent = (streamEvent: AgentStreamEvent) => {
-          if (streamEvent.type === "turn_started") inWarmPingTurn = agentManager.getAgent(agentId)?.activeTurnIsWarmPing === true;
+          if (streamEvent.type === "turn_started")
+            inWarmPingTurn = agentManager.getAgent(agentId)?.activeTurnIsWarmPing === true;
           if (inWarmPingTurn) {
             if (isTerminalTurnStreamEvent(streamEvent)) inWarmPingTurn = false;
             return;
@@ -299,14 +300,18 @@ export function createSubscriptionObservation(input: {
       const unsubManager = agentManager.subscribe(
         (event) => {
           if (event.type === "agent_stream") {
-            if (event.event.type === "turn_started" && agentManager.getAgent(event.agentId)?.activeTurnIsWarmPing) warming.add(event.agentId);
+            if (
+              event.event.type === "turn_started" &&
+              agentManager.getAgent(event.agentId)?.activeTurnIsWarmPing
+            )
+              warming.add(event.agentId);
             if (warming.has(event.agentId)) {
               if (isTerminalTurnStreamEvent(event.event)) warming.delete(event.agentId);
               return;
             }
           }
           if (event.type === "agent_state") {
-              if (event.isWarmPing || event.agent.activeTurnIsWarmPing) return;
+            if (event.isWarmPing || event.agent.activeTurnIsWarmPing) return;
             listener(event.agent.id);
           } else if (event.type === "background_work" || event.type === "waiting_on") {
             listener(event.agentId, "settled");

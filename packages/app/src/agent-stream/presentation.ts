@@ -287,7 +287,11 @@ export function createStreamPresentation() {
     }
     let live = input.head;
     if (!streaming) live = finalizeActiveThoughts(live);
-    for (const item of projectPluginTimelineItems(live, input.transform, input.isTurnActive ? "streaming" : "complete")) {
+    for (const item of projectPluginTimelineItems(
+      live,
+      input.transform,
+      input.isTurnActive ? "streaming" : "complete",
+    )) {
       const blocks = presentRows(item);
       head.push(...blocks);
     }

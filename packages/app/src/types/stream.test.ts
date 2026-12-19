@@ -3129,6 +3129,7 @@ it("live canonical user_message ack keeps prompt in place past late same-turn ou
     source: "live",
   });
   expect(twoPendingFromEmpty.tail.map((item) => item.id)).toEqual(["client-u2", "client-u3"]);
+});
 describe("resume markers on user messages", () => {
   it("keeps the marker's reason on the resumed prompt only", () => {
     const timestamp = new Date("2026-08-01T02:15:00.000Z");

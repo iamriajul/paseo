@@ -2118,6 +2118,8 @@ function getEventItemKind(event: AgentStreamEventPayload): StreamItem["kind"] | 
     return null;
   }
   switch (event.item.type) {
+    case "resume":
+      return null;
     case "reasoning":
       return "thought";
     case "todo":

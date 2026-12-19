@@ -60,8 +60,8 @@ vi.mock("react-native", () => ({
     React.createElement("div", { "data-testid": testID, ...props }, children),
 }));
 
-vi.mock("@/components/ui/text-input", () => ({
-  EditingTextInput: React.forwardRef(function MockTextInput(
+vi.mock("@/components/ui/form-field", () => ({
+  FormTextInput: React.forwardRef(function MockTextInput(
     { initialValue = "", onChangeText, onSubmitEditing, testID, ...props }: Record<string, unknown>,
     ref: React.Ref<EditingTextInputHandle>,
   ) {

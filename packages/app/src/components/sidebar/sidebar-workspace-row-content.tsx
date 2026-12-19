@@ -238,7 +238,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   isSelectionMode = false,
   isBulkSelected = false,
   shortcutNumber = null,
-  showShortcutBadge = false,
+  showShortcutBadge,
   reserveIdleStatusIndicatorSpace = true,
   titleEditor = null,
   children,
@@ -359,7 +359,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
             <WorkspaceMetaRow
               currentBranch={workspace.currentBranch}
               projectName={leadingProjectName}
-              hostBadge={hostBadge}
+              hostBadge={hostBadge ?? null}
               projectSubtitle={projectSubtitle}
               prHint={workspace.prHint}
               serviceSummary={serviceSummary}
@@ -375,7 +375,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
           </View>
         </View>
       </View>
-      {!isSelectionMode && showShortcutBadge && shortcutNumber !== null ? (
+      {showShortcutBadge && !isSelectionMode && shortcutNumber !== null ? (
         <View style={styles.shortcutBadgeOverlay} pointerEvents="none">
           <SidebarWorkspaceShortcutBadge number={shortcutNumber} />
         </View>

@@ -1,7 +1,7 @@
 import { SettingsRow } from "@/components/settings";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { View, Text, type PressableStateCallbackType } from "react-native";
+import { Text, type PressableStateCallbackType } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
 import { SettingsCard, SettingsSection } from "@/components/settings";

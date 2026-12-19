@@ -2367,12 +2367,6 @@ export class AgentManager {
         this.getProviderAvailability(provider, options),
       ),
     );
-    const probe = { at: Date.now(), result };
-    this.availabilityProbe = probe;
-    result.catch(() => {
-      if (this.availabilityProbe === probe) this.availabilityProbe = null;
-    });
-    return result;
   }
 
   async getProviderAvailability(
@@ -3125,6 +3119,7 @@ export class AgentManager {
     workspaceId?: string;
     launchEnv?: Record<string, string>;
     purpose: AgentResumePurpose;
+    requestedPurpose?: AgentResumePurpose;
     session: AgentSession;
     handle: AgentPersistenceHandle;
   }) {
@@ -3140,6 +3135,7 @@ export class AgentManager {
           attention: extractAttention(record),
           // Shown until the reopened session reports its own.
           sessionMetrics: record.sessionMetrics,
+          storedRuntimeInfo: record.runtimeInfo,
           promptCache: record.promptCache,
           gatewayAccounts: record.gatewayAccounts,
           cacheWarmPause: record.cacheWarmPause,
@@ -3159,7 +3155,8 @@ export class AgentManager {
       launchEnv,
       persistence,
       restoring: true,
-      importMissingHistory: options?.importMissingHistory ?? true,
+      importMissingHistory: true,
+      publishWhenReady: input.requestedPurpose === "history",
     };
   }
 
@@ -3232,39 +3229,22 @@ export class AgentManager {
     );
     if (purpose === "history") this.historySessions.add(session);
     await this.requireExternalMcpSupport(session, providerLaunchConfig, launchContext);
-    const registered = await this.registerSession(session, storedConfig, resolvedAgentId, {
-      launchedOptions,
-      ...options,
-      // The caller read its metadata and attention before this turn in the lane; a setMetadata
-      // or attention clear queued ahead of it has saved a newer record, the one the open hooks saw.
-      ...(record
-        ? {
-            metadata: record.metadata,
-            attention: extractAttention(record),
-            // Shown until the reopened session reports its own.
-            sessionMetrics: record.sessionMetrics,
-            storedRuntimeInfo: record.runtimeInfo,
-          }
-        : {}),
-      workspaceId,
-      launchEnv,
-      persistence:
-        purpose === "interactive" && session.persistenceUpdatedOnResume
-          ? (session.describePersistence() ?? handle)
-          : handle,
-      restoring: true,
-      importMissingHistory: true,
-      // A history read can need an interactive runtime when the working directory still exists.
-      // Its status must still reflect the read, which does not start a turn.
-      publishWhenReady: requestedPurpose === "history",
-      promptCache: record?.promptCache,
-      gatewayAccounts: record?.gatewayAccounts,
-      cacheWarmPause: record?.cacheWarmPause,
-      consecutiveWarmPings: record?.consecutiveWarmPings,
-      totalWarmPings: record?.totalWarmPings,
-      warmUpCostUsd: record?.warmUpCostUsd,
-      lastUsage: record?.lastUsage,
-    });
+    const registered = await this.registerSession(
+      session,
+      storedConfig,
+      resolvedAgentId,
+      this.buildResumeRegisterOptions({
+        requestedPurpose,
+        launchedOptions,
+        options,
+        record,
+        workspaceId,
+        launchEnv,
+        purpose,
+        session,
+        handle,
+      }),
+    );
     this.syncAgentMcpTokenAfterLaunch(resolvedAgentId, providerLaunchConfig);
     return await this.settleStoredRewind(registered);
   }
@@ -6090,26 +6070,29 @@ export class AgentManager {
     options?: AgentPromptSubmissionOptions;
   }): Promise<void> {
     const { agent, agentId, pendingRun, effectivePrompt, options } = params;
-    if (pendingRun.settled) return;
-    if (options?.clientMessageId) {
-      await this.recordSubmittedPrompt(
-        agent,
-        effectivePrompt,
-        options.clientMessageId,
-        "rejected",
-        {
-          messageId: options.clientMessageId,
-          uploadedImages: options.uploadedImages,
-        },
-      );
+    if (!pendingRun.settled) {
+      if (options?.clientMessageId) {
+        await this.recordSubmittedPrompt(
+          agent,
+          effectivePrompt,
+          options.clientMessageId,
+          "rejected",
+          {
+            messageId: options.clientMessageId,
+            uploadedImages: options.uploadedImages,
+            uploadedImagesByMessageId: options.uploadedImagesByMessageId,
+          },
+        );
+      }
+      await this.handleStreamEvent(agent, {
+        type: "turn_canceled",
+        provider: agent.provider,
+        reason: "interrupted",
+      });
+      const wakeFollowUp = this.finalizeForegroundTurn(agent);
+      this.runs.settleForegroundRun(agentId, pendingRun.token);
+      if (wakeFollowUp) this.queuedFollowUpHook?.onForegroundTurnFinalized(agent.id);
     }
-    await this.handleStreamEvent(agent, {
-      type: "turn_canceled",
-      provider: agent.provider,
-      reason: "interrupted",
-    });
-    this.finalizeForegroundTurn(agent);
-    this.runs.settleForegroundRun(agentId, pendingRun.token);
   }
 
   private async startPendingForegroundTurn(params: {
@@ -6147,29 +6130,13 @@ export class AgentManager {
       agent.activeTurnIsWarmPing = false;
       this.clearPendingSubmittedPrompt(options);
       if (error instanceof AgentTurnStartCanceledError) {
-        if (!pendingRun.settled) {
-          if (options?.clientMessageId) {
-            await this.recordSubmittedPrompt(
-              agent,
-              effectivePrompt,
-              options.clientMessageId,
-              "rejected",
-              {
-                messageId: options.clientMessageId,
-                uploadedImages: options.uploadedImages,
-                uploadedImagesByMessageId: options.uploadedImagesByMessageId,
-              },
-            );
-          }
-          await this.handleStreamEvent(agent, {
-            type: "turn_canceled",
-            provider: agent.provider,
-            reason: "interrupted",
-          });
-          const wakeFollowUp = this.finalizeForegroundTurn(agent);
-          this.runs.settleForegroundRun(agentId, pendingRun.token);
-          if (wakeFollowUp) this.queuedFollowUpHook?.onForegroundTurnFinalized(agent.id);
-        }
+        await this.handleCanceledForegroundTurnStart({
+          agent,
+          agentId,
+          pendingRun,
+          effectivePrompt,
+          options,
+        });
         return null;
       }
       if (pendingRun.settled) {
@@ -8641,6 +8608,7 @@ export class AgentManager {
   }): ActiveManagedAgent {
     const { resolvedAgentId, session, config, effectiveOptions, now, options = {} } = params;
     const rateLimitCooldown = this.resolveManagedAgentCooldown(resolvedAgentId);
+    const { storedRuntimeInfo, lastUsage, lastError } = options ?? {};
     const lastResponseAt =
       options?.lastResponseAt ?? this.resolveLatestTimelineResponseTimestamp(resolvedAgentId);
     return {
@@ -8653,7 +8621,7 @@ export class AgentManager {
       config,
       // What the session opened with. Provider defaults edited later reach it when it next opens.
       effectiveOptions,
-      runtimeInfo: this.historySessions.has(session) ? options.storedRuntimeInfo : undefined,
+      runtimeInfo: this.historySessions.has(session) ? storedRuntimeInfo : undefined,
       lifecycle: "initializing",
       availableModes: [],
       currentModeId: null,
@@ -8673,9 +8641,9 @@ export class AgentManager {
         config,
       ),
       lastUserMessageAt: options.lastUserMessageAt ?? null,
-      lastUsage: options.lastUsage,
+      lastUsage,
       sessionMetrics: options.sessionMetrics,
-      lastError: options.lastError,
+      lastError,
       lastSettledTurnId: options.lastSettledTurnId ?? null,
       attention: resolveInitialAttention(options.attention),
       rateLimitCooldown,
@@ -9169,24 +9137,6 @@ export class AgentManager {
     );
   }
 
-  private settleLiveTerminalEvent(
-    agent: ActiveManagedAgent,
-    eventTurnId: string | undefined,
-    isForegroundEvent: boolean,
-    terminalDisposition: ActiveTurnTerminalDisposition,
-  ): void {
-    this.runs.settleTerminalRun(agent.id, eventTurnId);
-    if (isForegroundEvent) {
-      this.finalizeForegroundTurn(agent, eventTurnId);
-    } else if (terminalDisposition !== "stale" && !agent.activeForegroundTurnId) {
-      // Publish autonomous readiness only after the tracked run has settled.
-      this.emitState(agent);
-      this.cacheWarmManager?.schedule(agent.id);
-    }
-    // A compaction that gave up with its turn sends no completed marker.
-    if (terminalDisposition !== "stale") this.promptDispatchGate.compactionEnded(agent.id);
-  }
-
   private async handleStreamEvent(
     agent: ActiveManagedAgent,
     event: AgentStreamEvent,
@@ -9243,7 +9193,6 @@ export class AgentManager {
 
     let wakeQueuedFollowUp = false;
     if (isTurnTerminalEvent(event)) {
-      if (!options?.fromHistory && terminalDisposition !== "stale") this.promptDispatchGate.compactionEnded(agent.id);
       wakeQueuedFollowUp = this.finalizeStreamTurn({
         agent,
         event,
@@ -9296,6 +9245,7 @@ export class AgentManager {
     }
 
     if (options?.fromHistory) return false;
+    if (terminalDisposition !== "stale") this.promptDispatchGate.compactionEnded(agent.id);
     const settledTurnId =
       terminalDisposition !== "stale" ? (eventTurnId ?? randomUUID()) : undefined;
     if (settledTurnId) {
@@ -10399,7 +10349,11 @@ export class AgentManager {
     }
   }
 
-  private checkAndSetAttention(agent: ManagedAgent, finishedTurnId?: string, isWarmPing = false): void {
+  private checkAndSetAttention(
+    agent: ManagedAgent,
+    finishedTurnId?: string,
+    isWarmPing = false,
+  ): void {
     const previousStatus = this.previousStatuses.get(agent.id);
     const currentStatus = agent.lifecycle;
 

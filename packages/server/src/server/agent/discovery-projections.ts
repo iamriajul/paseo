@@ -1,4 +1,4 @@
-import { buildWorkspaceLinkFields,findMainPreviewScript } from "@getpaseo/protocol/workspace-link";
+import { buildWorkspaceLinkFields, findMainPreviewScript } from "@getpaseo/protocol/workspace-link";
 import { posix, win32 } from "node:path";
 import { isOpenAgentTabLabel } from "@getpaseo/protocol/agent-labels";
 import {
@@ -79,12 +79,20 @@ export type WorkspaceInspectPayload = z.infer<typeof WorkspaceInspectPayloadSche
 export type AgentDiscoveryItem = z.infer<typeof AgentDiscoveryItemSchema>;
 
 export function toWorkspaceMcpListItem(
-  workspace: WorkspaceDescriptorPayload, serverId?:string,
+  workspace: WorkspaceDescriptorPayload,
+  serverId?: string,
 ): WorkspaceDiscoveryItem {
   const branch = workspace.gitRuntime?.currentBranch ?? workspace.branch ?? undefined;
   const hasMetadata = Boolean(workspace.metadata && Object.keys(workspace.metadata).length > 0);
   return {
-    ...(serverId ? buildWorkspaceLinkFields({serverId, workspaceId:workspace.id,label:workspace.name,hasPreview:findMainPreviewScript(workspace.scripts)!==null}):{}),
+    ...(serverId
+      ? buildWorkspaceLinkFields({
+          serverId,
+          workspaceId: workspace.id,
+          label: workspace.name,
+          hasPreview: findMainPreviewScript(workspace.scripts) !== null,
+        })
+      : {}),
     workspaceId: workspace.id,
     projectId: workspace.projectId,
     project: workspace.projectDisplayName,
@@ -196,7 +204,8 @@ export function selectCompatWorkspaceMcpList(
     cwd?: string;
     includeBackground?: boolean;
     limit: number;
-  },serverId?:string,
+  },
+  serverId?: string,
 ): {
   workspaces: WorkspaceDiscoveryItem[];
   totalCount: number;
@@ -263,7 +272,7 @@ export function selectCompatWorkspaceMcpList(
   const totalCount = matched.length;
   const sliced = matched.slice(0, input.limit);
   return {
-    workspaces: sliced.map((item) => toWorkspaceMcpListItem(item.workspace,serverId)),
+    workspaces: sliced.map((item) => toWorkspaceMcpListItem(item.workspace, serverId)),
     totalCount,
     hasMore: sliced.length < totalCount,
   };

@@ -3179,7 +3179,7 @@ export class Session {
             },
           });
           return;
-                }
+        }
 
         const serializedEvent = serializeAgentStreamEvent(event.event);
         if (!serializedEvent) {
@@ -4384,6 +4384,12 @@ export class Session {
         return this.handleSessionEventsSetSubscription(msg, source);
       case "agent.timeline.set_subscription.request":
         return this.handleAgentTimelineSubscription(msg, source);
+      default:
+        return this.dispatchForkMessage(msg);
+    }
+  }
+  private dispatchForkMessage(msg: SessionInboundMessage): Promise<void> | undefined {
+    switch (msg.type) {
       case "agent.fork_context.request":
         return this.handleAgentForkContextRequest(msg);
       case "agent.native_fork.request":
@@ -4847,6 +4853,8 @@ export class Session {
     switch (msg.type) {
       case "workspace.recovery.inspect.request":
         return this.handleWorkspaceRecoveryInspectRequest(msg);
+      case "workspace.archive.list.request":
+        return this.handleWorkspaceArchiveListRequest(msg);
       case "workspace.recovery.restore.request":
         return this.handleWorkspaceRecoveryRestoreRequest(msg);
       case "workspace.archive.undo.request":
@@ -4899,24 +4907,6 @@ export class Session {
         return this.uiStateSession.handleClear(msg);
       case "ui_state.list.request":
         return this.uiStateSession.handleList(msg);
-      default:
-        return undefined;
-    }
-  }    switch (msg.type) {
-      case "workspace.recovery.inspect.request":
-        return this.handleWorkspaceRecoveryInspectRequest(msg);
-      case "workspace.archive.inspect.request":
-        return this.handleWorkspaceArchiveInspectRequest(msg);
-      case "workspace.archive.list.request":
-        return this.handleWorkspaceArchiveListRequest(msg);
-      case "workspace.recovery.restore.request":
-        return this.handleWorkspaceRecoveryRestoreRequest(msg);
-      case "workspace.archive.undo.request":
-        return this.handleWorkspaceArchiveUndoRequest(msg);
-      case "workspace.clear_attention.request":
-        return this.handleWorkspaceClearAttentionRequest(msg);
-      case "workspace.mark_unread.request":
-        return this.handleWorkspaceMarkUnreadRequest(msg);
       default:
         return undefined;
     }
@@ -5162,7 +5152,7 @@ export class Session {
     beginAgentDeleteIfSupported(this.agentStorage, agentId);
     // Drop the recipient's queued messages before closeAgent() cancels an active turn,
     // otherwise the turn ending during close can dispatch a queued message to a deleted agent.
-    await this.agentMessages.clearRecipient?.(agentId);
+    await this.agentMessages.clearRecipient?.(agentId, "deleted");
 
     try {
       try {

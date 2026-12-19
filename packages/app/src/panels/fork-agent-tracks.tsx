@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { memo, useCallback, useEffect, useState, type ReactElement } from "react";
 import { usePaneContext } from "@/panels/pane-context";
 import { useSessionStore } from "@/stores/session-store";
 import { BackgroundTasksTrack } from "@/background-tasks/track";
@@ -6,74 +6,12 @@ import { useBackgroundTasksForParent } from "@/background-tasks/select";
 import { refreshBackgroundTasks } from "@/background-tasks/store";
 import { useStopBackgroundTask } from "@/background-tasks/use-stop-background-task";
 import { HeartbeatsTrack } from "@/heartbeats/track";
-import {
-  mergeHeartbeatRows,
-  selectPaseoHeartbeatRows,
-  useProviderHeartbeatRows,
-  type HeartbeatRow,
-} from "@/heartbeats/select";
+import { useProviderHeartbeatRows, type HeartbeatRow } from "@/heartbeats/select";
 import { refreshProviderHeartbeats } from "@/heartbeats/provider-store";
 import { useHeartbeatActions } from "@/heartbeats/use-heartbeat-actions";
 import { ProviderHeartbeatDetailSheet } from "@/heartbeats/provider-detail-sheet";
 import { PromptCachePill } from "@/prompt-cache/prompt-cache-pill";
 import { isPromptCacheTracked } from "@/prompt-cache/use-prompt-cache";
-import { ScheduleFormSheet } from "@/components/schedules/schedule-form-sheet";
-import { useSchedules } from "@/hooks/use-schedules";
-import type { AggregatedSchedule } from "@/schedules/aggregated-schedules";
-import type { ScheduleSummary } from "@getpaseo/protocol/schedule/types";
-
-const EMPTY_AGGREGATED_SCHEDULES: AggregatedSchedule[] = [];
-
-export function useForkAgentTrackPresence({
-  serverId,
-  agentId,
-}: {
-  serverId: string;
-  agentId: string;
-}): boolean {
-  const backgroundTaskRows = useBackgroundTasksForParent({
-    serverId,
-    parentAgentId: agentId,
-  });
-  const { loadState: schedulesLoadState } = useSchedules();
-  const schedulesForServer = useMemo(() => {
-    if (schedulesLoadState.status !== "loaded") return EMPTY_AGGREGATED_SCHEDULES;
-    return schedulesLoadState.data.filter((schedule) => schedule.serverId === serverId);
-  }, [schedulesLoadState, serverId]);
-  const paseoHeartbeatRows = useMemo(
-    () =>
-      selectPaseoHeartbeatRows({
-        agentId,
-        serverId,
-        schedules: schedulesForServer,
-      }),
-    [agentId, schedulesForServer, serverId],
-  );
-  const providerHeartbeatRows = useProviderHeartbeatRows({
-    serverId,
-    parentAgentId: agentId,
-  });
-  const supportsBackgroundTasks = useSessionStore(
-    (state) => state.sessions[serverId]?.serverInfo?.features?.backgroundTasks === true,
-  );
-  const showsCachePill = useSessionStore((state) => {
-    const session = state.sessions[serverId];
-    return isPromptCacheTracked(
-      session?.agents?.get(agentId) ?? session?.agentDetails?.get(agentId),
-    );
-  });
-  return (
-    showsCachePill ||
-    paseoHeartbeatRows.length > 0 ||
-    providerHeartbeatRows.length > 0 ||
-    (supportsBackgroundTasks && backgroundTaskRows.length > 0)
-  );
-}
-
-type HeartbeatScheduleFormState =
-  | { mode: "closed" }
-  | { mode: "create"; serverId: string; agentId: string }
-  | { mode: "edit"; serverId: string; schedule: ScheduleSummary };
 
 export const ForkAgentTracks = memo(function ForkAgentTracks({
   serverId,
@@ -87,37 +25,16 @@ export const ForkAgentTracks = memo(function ForkAgentTracks({
     serverId,
     parentAgentId: agentId,
   });
-  const { loadState: schedulesLoadState } = useSchedules();
-  const schedulesForServer = useMemo(() => {
-    if (schedulesLoadState.status !== "loaded") return EMPTY_AGGREGATED_SCHEDULES;
-    return schedulesLoadState.data.filter((schedule) => schedule.serverId === serverId);
-  }, [schedulesLoadState, serverId]);
-  const paseoHeartbeatRows = useMemo(
-    () =>
-      selectPaseoHeartbeatRows({
-        agentId,
-        serverId,
-        schedules: schedulesForServer,
-      }),
-    [agentId, schedulesForServer, serverId],
-  );
   const providerHeartbeatRows = useProviderHeartbeatRows({
     serverId,
     parentAgentId: agentId,
   });
-  const heartbeatRows = useMemo(
-    () => mergeHeartbeatRows(paseoHeartbeatRows, providerHeartbeatRows),
-    [paseoHeartbeatRows, providerHeartbeatRows],
-  );
   const {
     pauseHeartbeat,
     resumeHeartbeat,
     deleteHeartbeat,
     pendingIds: heartbeatPendingIds,
   } = useHeartbeatActions({ serverId, parentAgentId: agentId });
-  const [heartbeatScheduleForm, setHeartbeatScheduleForm] = useState<HeartbeatScheduleFormState>({
-    mode: "closed",
-  });
   const [providerHeartbeatDetail, setProviderHeartbeatDetail] = useState<Extract<
     HeartbeatRow,
     { kind: "provider" }
@@ -140,35 +57,12 @@ export const ForkAgentTracks = memo(function ForkAgentTracks({
     },
     [agentId, openTab],
   );
-  const handleOpenHeartbeat = useCallback(
-    (row: HeartbeatRow) => {
-      if (row.kind === "paseo") {
-        const schedule = schedulesForServer.find((entry) => entry.id === row.id);
-        if (!schedule) return;
-        setHeartbeatScheduleForm({
-          mode: "edit",
-          serverId: row.serverId,
-          schedule,
-        });
-        return;
-      }
-      setProviderHeartbeatDetail(row);
-    },
-    [schedulesForServer],
-  );
-  const closeHeartbeatScheduleForm = useCallback(() => {
-    setHeartbeatScheduleForm({ mode: "closed" });
+  const handleOpenHeartbeat = useCallback((row: HeartbeatRow) => {
+    if (row.kind === "provider") setProviderHeartbeatDetail(row);
   }, []);
   const closeProviderHeartbeatDetail = useCallback(() => {
     setProviderHeartbeatDetail(null);
   }, []);
-  const createHeartbeatAgentTarget = useMemo(() => {
-    if (heartbeatScheduleForm.mode !== "create") {
-      return undefined;
-    }
-    return { agentId: heartbeatScheduleForm.agentId };
-  }, [heartbeatScheduleForm]);
-
   useEffect(() => {
     if (!sessionClient || !supportsBackgroundTasks) return;
     void refreshBackgroundTasks(sessionClient, serverId, agentId).catch(() => undefined);
@@ -185,7 +79,7 @@ export const ForkAgentTracks = memo(function ForkAgentTracks({
     );
   });
 
-  if (!showsCachePill && heartbeatRows.length === 0 && backgroundTaskRows.length === 0) {
+  if (!showsCachePill && providerHeartbeatRows.length === 0 && backgroundTaskRows.length === 0) {
     return null;
   }
 
@@ -193,7 +87,7 @@ export const ForkAgentTracks = memo(function ForkAgentTracks({
     <>
       {showsCachePill ? <PromptCachePill serverId={serverId} agentId={agentId} /> : null}
       <HeartbeatsTrack
-        rows={heartbeatRows}
+        rows={providerHeartbeatRows}
         onOpenRow={handleOpenHeartbeat}
         onPause={pauseHeartbeat}
         onResume={resumeHeartbeat}
@@ -208,18 +102,6 @@ export const ForkAgentTracks = memo(function ForkAgentTracks({
           stoppingTaskIds={stoppingTaskIds}
         />
       ) : null}
-      <ScheduleFormSheet
-        serverId={
-          heartbeatScheduleForm.mode === "closed" ? undefined : heartbeatScheduleForm.serverId
-        }
-        visible={heartbeatScheduleForm.mode !== "closed"}
-        onClose={closeHeartbeatScheduleForm}
-        mode={heartbeatScheduleForm.mode === "edit" ? "edit" : "create"}
-        schedule={
-          heartbeatScheduleForm.mode === "edit" ? heartbeatScheduleForm.schedule : undefined
-        }
-        agentTarget={createHeartbeatAgentTarget}
-      />
       <ProviderHeartbeatDetailSheet
         visible={providerHeartbeatDetail != null}
         row={providerHeartbeatDetail}

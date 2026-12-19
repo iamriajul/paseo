@@ -13,7 +13,6 @@ import { useSettings } from "@/hooks/use-settings";
 import { PluginComposerPillItems, PluginComposerPills } from "@/plugins";
 import { AgentHeartbeatsTrack } from "@/schedules/agent-heartbeats-track";
 import { selectAgentTurnPresentation, useSessionStore } from "@/stores/session-store";
-import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
 import {
   useArchiveFinishedSubagents,
   useArchiveProviderSubagent,
@@ -45,12 +44,10 @@ import { useIsRateLimitCooldownActive } from "@/rate-limit-cooldown/use-rate-lim
 export const AgentTracks = memo(function AgentTracks({
   agentId,
   parentAgentId,
-  hasExtraPills = false,
   children,
 }: {
   agentId: string;
   parentAgentId: string | null;
-  hasExtraPills?: boolean;
   children?: ReactNode;
 }): ReactElement {
   const { workspace, tabId } = usePaneContext();
@@ -83,9 +80,6 @@ export const AgentTracks = memo(function AgentTracks({
     () => createHostBackgroundWorkModel(serverId, agentId),
     [serverId, agentId],
   );
-  const workspaceDirectory = useWorkspaceDirectory(serverId, workspaceId);
-  void workspaceDirectory;
-  void hasExtraPills;
   const isCompact = useIsCompactFormFactor();
   const openInSidePane = useSettings((settings) => settings.openInSidePane);
   const rateLimitCooldown = useSessionStore((state) => {

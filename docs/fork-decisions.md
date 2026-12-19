@@ -503,6 +503,7 @@ npx vitest run packages/app/src/utils/schedule-list-search.test.ts --bail=1
 a fork-owned Backlog row with add-task sits alongside the preference-driven nav rows in left-sidebar; buildBacklogRoute stays the /backlog deep link. It lives outside the sidebar-nav model on purpose: the model's exact-list tests and the nav-settings e2e pin the four upstream builtins
 
 ```bash
+grep -q 'if (!hasNavRows) return <SidebarBacklogRow' packages/app/src/components/left-sidebar.tsx
 npx vitest run packages/app/src/utils/host-routes.test.ts --bail=1 -t buildBacklogRoute
 ```
 

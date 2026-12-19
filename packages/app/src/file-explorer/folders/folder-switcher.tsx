@@ -2,18 +2,16 @@ import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import {
-  Bot,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Folder,
-  FolderSearch,
-  Lock,
-  Pin,
-  SquareTerminal,
-  X,
-} from "lucide-react-native";
+import Bot from "lucide-react-native/icons/bot";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Folder from "lucide-react-native/icons/folder";
+import FolderSearch from "lucide-react-native/icons/folder-search";
+import Lock from "lucide-react-native/icons/lock";
+import Pin from "lucide-react-native/icons/pin";
+import SquareTerminal from "lucide-react-native/icons/square-terminal";
+import X from "lucide-react-native/icons/x";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import equal from "fast-deep-equal";
 import {

@@ -1,3 +1,4 @@
+import { FormTextInput } from "@/components/ui/form-field";
 import {
   memo,
   useCallback,
@@ -21,33 +22,27 @@ import type {
 import { FlatList, Image, Pressable, Text, View, type ListRenderItem } from "react-native";
 import { router, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Bold,
-  Check,
-  ChevronDown,
-  Download,
-  FileText,
-  Folder,
-  FolderPlus,
-  ImageIcon,
-  Italic,
-  LayoutGrid,
-  List,
-  ListOrdered,
-  Paperclip,
-  Plus,
-  RotateCcw,
-  Search,
-  Trash2,
-  Video,
-} from "lucide-react-native";
+import Bold from "lucide-react-native/icons/bold";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import Download from "lucide-react-native/icons/download";
+import FileText from "lucide-react-native/icons/file-text";
+import Folder from "lucide-react-native/icons/folder";
+import FolderPlus from "lucide-react-native/icons/folder-plus";
+import ImageIcon from "lucide-react-native/icons/image";
+import Italic from "lucide-react-native/icons/italic";
+import LayoutGrid from "lucide-react-native/icons/layout-grid";
+import List from "lucide-react-native/icons/list";
+import ListOrdered from "lucide-react-native/icons/list-ordered";
+import Paperclip from "lucide-react-native/icons/paperclip";
+import Plus from "lucide-react-native/icons/plus";
+import RotateCcw from "lucide-react-native/icons/rotate-ccw";
+import Search from "lucide-react-native/icons/search";
+import Trash2 from "lucide-react-native/icons/trash";
+import Video from "lucide-react-native/icons/video";
 import { StyleSheet } from "react-native-unistyles";
 import type { TaskAttachment, TaskCard } from "@getpaseo/protocol/tasks/types";
-import {
-  AdaptiveModalSheet,
-  AdaptiveTextInput,
-  type SheetHeader,
-} from "@/components/adaptive-modal-sheet";
+import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
 import { SidebarMenuToggle } from "@/components/headers/sidebar-menu-toggle";
 import { ScreenHeader } from "@/components/headers/screen-header";
 import { ScreenTitle } from "@/components/headers/screen-title";
@@ -1393,7 +1388,7 @@ function BacklogSearchField({
   return (
     <View style={styles.searchField}>
       <Search size={16} color={styles.searchIcon.color} />
-      <AdaptiveTextInput
+      <FormTextInput
         onChangeText={onChangeText}
         placeholder="Search tasks..."
         style={styles.searchInput}
@@ -1989,7 +1984,7 @@ export function TaskFormSheet({
       ) : null}
       <View style={styles.field}>
         <Text style={styles.label}>Title</Text>
-        <AdaptiveTextInput
+        <FormTextInput
           initialValue={title}
           resetKey={`task-title-${task?.id ?? "new"}-${resetKey}`}
           onChangeText={setTitle}
@@ -2008,7 +2003,7 @@ export function TaskFormSheet({
             <Button size="sm" variant="ghost" leftIcon={ListOrdered} onPress={insertOrderedList} />
           </View>
         </View>
-        <AdaptiveTextInput
+        <FormTextInput
           initialValue={description}
           resetKey={`task-description-${task?.id ?? "new"}-${resetKey}`}
           onChangeText={setDescription}
@@ -2201,6 +2196,7 @@ function TaskAttachmentPreviewSheet({
       header={header}
       desktopMaxWidth={760}
       scrollable={false}
+      desktopHeight="85%"
       testID="task-attachment-preview"
     >
       {preview.kind === "image" ? (

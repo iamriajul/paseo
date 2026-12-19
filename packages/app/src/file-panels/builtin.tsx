@@ -36,12 +36,12 @@ function HtmlPanel(props: BuiltinFilePanelProps) {
 }
 
 /** Table: the text file panel with CSV and TSV rows as a table for its Preview. */
-function TablePanel(props: PluginFilePanelProps) {
+function TablePanel(props: BuiltinFilePanelProps) {
   return <TextFilePanel {...props} preview={TablePreview} />;
 }
 
 /** JSON: the text file panel with a foldable tree for its Preview. */
-function JsonPanel(props: PluginFilePanelProps) {
+function JsonPanel(props: BuiltinFilePanelProps) {
   return <TextFilePanel {...props} preview={JsonPreview} />;
 }
 
@@ -101,14 +101,14 @@ function ImagePanel({ file }: BuiltinFilePanelProps) {
   return <ZoomableImage uri={url.url} testID="image-file-preview" />;
 }
 
-function PdfPanel({ file, params }: PluginFilePanelProps) {
+function PdfPanel({ file, params }: BuiltinFilePanelProps) {
   const url = useFileUrl(file);
   if (url.status === "loading") return <FilePanelLoading />;
   if (url.status === "error") return <FilePanelError message={url.error.message} />;
   return <PdfPreview uri={url.url} label={fileLabel(params.path)} />;
 }
 
-function OfficePanel({ file, params }: PluginFilePanelProps) {
+function OfficePanel({ file, params }: BuiltinFilePanelProps) {
   const url = useFileUrl(file);
   const kind = officePreviewKind({ path: params.path });
   if (url.status === "loading") return <FilePanelLoading />;

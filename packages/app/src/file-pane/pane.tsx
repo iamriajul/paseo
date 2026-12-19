@@ -105,6 +105,52 @@ function useFilePaneState(input: {
     target: !isHostUnavailable ? target : null,
     active: isActive,
   });
+  return {
+    isHostUnavailable,
+    root,
+    path,
+    target,
+    targetKey,
+    handle,
+    snapshot,
+    gallery,
+    panel,
+    choice,
+    actions,
+  };
+}
+
+/**
+ * The file tab: stats the file, picks its panel and mounts it. The panel reads, saves and shows
+ * its own loading; the tab only knows the file exists, its kind, and whether the panel has
+ * unsaved changes.
+ */
+export function FilePane({
+  serverId,
+  workspaceId,
+  workspaceRoot,
+  location,
+  navigationRevision,
+}: {
+  serverId: string;
+  workspaceId?: string | null;
+  workspaceRoot: string;
+  location: WorkspaceFileLocation;
+  navigationRevision: number;
+}) {
+  const {
+    isHostUnavailable,
+    root,
+    path,
+    target,
+    targetKey,
+    handle,
+    snapshot,
+    gallery,
+    panel,
+    choice,
+    actions,
+  } = useFilePaneState({ serverId, workspaceId, workspaceRoot, location, navigationRevision });
   const panelLocation = useMemo(
     () => ({
       lineStart: location.lineStart,
@@ -176,14 +222,14 @@ function useFilePaneState(input: {
         <FilePanelPicker choice={choice} />
         <FileTabActionsProvider value={actions}>
           <TabToolbar snapshot={snapshot} panel={panel} />
-        <FilePanelView
-          key={panelMountKey}
-          panel={panel}
-          file={handle.file}
-          params={panelLocation}
-          revision={navigationRevision}
-          suspendPendingSave={handle.holdWrites}
-        />
+          <FilePanelView
+            key={panelMountKey}
+            panel={panel}
+            file={handle.file}
+            params={panelLocation}
+            revision={navigationRevision}
+            suspendPendingSave={handle.holdWrites}
+          />
         </FileTabActionsProvider>
       </View>
     );
@@ -285,3 +331,7 @@ const styles = StyleSheet.create((theme) => ({
     textAlign: "center",
   },
 }));
+
+function fileVersion(version: { revision?: string; size: number; modifiedAt: string }): string {
+  return version.revision ?? `${version.size}:${version.modifiedAt}`;
+}

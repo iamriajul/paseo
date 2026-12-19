@@ -1324,7 +1324,6 @@ function getWebTextAreaImpl(current: ComposerTextInputHandle | null): TextAreaHa
   return null;
 }
 
-
 function getComposerInputSnapshot(
   current: ComposerTextInputHandle | null,
   fallbackText: string,

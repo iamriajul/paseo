@@ -1,5 +1,6 @@
+import { SettingsRow, SettingsHint } from "@/components/settings";
 import { useCallback, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
 import { Field, FormTextInput } from "@/components/ui/form-field";
@@ -40,24 +41,27 @@ export function CliproxyapiSettingsCard({ serverId }: { serverId: string }) {
   return (
     <SettingsSection title="CLIProxyAPI" testID="host-page-cliproxyapi-card">
       <View style={settingsStyles.card}>
-        <View style={settingsStyles.row}>
-          <View style={settingsStyles.rowContent}>
-            <Text style={settingsStyles.rowTitle}>Route AI agents through CLIProxyAPI</Text>
-            <Text style={settingsStyles.rowHint}>
-              Restart the daemon after saving. Env vars PASEO_CLIPROXYAPI_BASE_URL and
-              PASEO_CLIPROXYAPI_API_KEY override this card.
-            </Text>
-            {/* The switch covers agents and terminals, and they do not behave the
+        <SettingsRow
+          label="Route AI agents through CLIProxyAPI"
+          hint={
+            <>
+              <SettingsHint>
+                Restart the daemon after saving. Env vars PASEO_CLIPROXYAPI_BASE_URL and
+                PASEO_CLIPROXYAPI_API_KEY override this card.
+              </SettingsHint>
+              {/* The switch covers agents and terminals, and they do not behave the
                 same. Saying so here is cheaper than a user discovering it: a
                 terminal gets the endpoint and key but no per-model metadata, so
                 a Claude terminal keeps its 200k window regardless of what the
                 gateway advertises. OMP is env-only and gets no terminal shim. */}
-            <Text style={settingsStyles.rowHint}>
-              Agents: Claude, Codex, OpenCode, OMP. Terminal tabs: Claude, Codex and OpenCode only.
-              A Claude terminal gets the endpoint and key, but not the real context window of the
-              model you pick there — that stays at 200k.
-            </Text>
-          </View>
+              <SettingsHint>
+                Agents: Claude, Codex, OpenCode, OMP. Terminal tabs: Claude, Codex and OpenCode
+                only. A Claude terminal gets the endpoint and key, but not the real context window
+                of the model you pick there — that stays at 200k.
+              </SettingsHint>
+            </>
+          }
+        >
           <Switch
             value={enabled}
             onValueChange={setEnabled}
@@ -65,7 +69,7 @@ export function CliproxyapiSettingsCard({ serverId }: { serverId: string }) {
             accessibilityLabel="Enable CLIProxyAPI"
             testID="host-page-cliproxyapi-switch"
           />
-        </View>
+        </SettingsRow>
         {enabled ? (
           <View style={styles.fields}>
             <Field label="Base URL">

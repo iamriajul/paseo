@@ -1924,8 +1924,6 @@ export const ru: TranslationResources = {
         select: "Выбрать",
         archive: "Архивировать",
         archiveWorkspace: "Архивировать рабочее пространство",
-        markAsRead: "Отметить как прочитанное",
-        markAsUnread: "Отметить как непрочитанное",
         hideFromSidebar: "Скрыть на боковой панели",
         archiving: "Архивирование...",
         hiding: "Скрытие...",
@@ -3572,6 +3570,7 @@ export const ru: TranslationResources = {
         resetSuccess: "Разрешения для ссылок на внешние приложения сброшены",
         loadFailed: "Не удалось загрузить разрешённые ссылки на внешние приложения",
         resetFailed: "Не удалось сбросить разрешённые ссылки на внешние приложения",
+      },
       display: "Экран",
       keepAwake: {
         label: "Не выключать экран",

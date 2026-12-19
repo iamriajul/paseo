@@ -1,13 +1,11 @@
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FoldVertical,
-  ListCollapse,
-  Settings2,
-  TextAlignJustify,
-} from "lucide-react-native";
+import ChevronsDownUp from "lucide-react-native/icons/chevrons-down-up";
+import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
+import FoldVertical from "lucide-react-native/icons/fold-vertical";
+import ListCollapse from "lucide-react-native/icons/list-collapse";
+import Settings2 from "lucide-react-native/icons/settings-2";
+import TextAlignJustify from "lucide-react-native/icons/text-align-justify";
 import { withUnistyles } from "react-native-unistyles";
 import {
   DropdownMenuItem,

@@ -11,13 +11,13 @@ import { SidebarWorkspaceRowFrame } from "./sidebar-workspace-row-content";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const container = document.createElement("div");
-document.body.appendChild(container);
-const root = createRoot(container);
+const rowContainer = document.createElement("div");
+document.body.appendChild(rowContainer);
+const rowRoot = createRoot(rowContainer);
 
 afterEach(() => {
   act(() => {
-    root.render(null);
+    rowRoot.render(null);
   });
 });
 
@@ -58,7 +58,7 @@ describe("SidebarWorkspaceRowFrame", () => {
     const states: boolean[] = [];
 
     await act(async () => {
-      root.render(
+      rowRoot.render(
         <I18nextProvider i18n={i18n}>
           <SafeAreaProvider>
             <CompactViewportContext.Provider value={true}>

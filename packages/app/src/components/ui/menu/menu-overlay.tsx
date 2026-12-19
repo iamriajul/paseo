@@ -387,7 +387,7 @@ export function AnchoredSurface({
   // on placement: a remount would mount the content twice per open, running its effects and
   // requests again and dropping its first state.
   const placed = position !== null;
-  const surfaceKey = isWeb || placed ? "placed" : "measuring";
+  const surfaceKey = getSurfaceKey(placed);
 
   useWebContentEntering({ placed, surfaceNativeID });
   useFocusFirstMenuItemOnPlace({ open, placed, surfaceNativeID });
@@ -599,3 +599,7 @@ const styles = StyleSheet.create((theme) => ({
     minHeight: 0,
   },
 }));
+
+function getSurfaceKey(placed: boolean) {
+  return isWeb || placed ? "placed" : "measuring";
+}

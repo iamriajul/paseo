@@ -1933,8 +1933,6 @@ export const es: TranslationResources = {
         select: "Seleccionar",
         archive: "Archivo",
         archiveWorkspace: "Archivar espacio de trabajo",
-        markAsRead: "Marcar como leído",
-        markAsUnread: "Marcar como no leído",
         hideFromSidebar: "Ocultar de la barra lateral",
         archiving: "Archivando...",
         hiding: "Ocultación...",
@@ -3538,6 +3536,7 @@ export const es: TranslationResources = {
         resetSuccess: "Aprobaciones de enlaces a aplicaciones externas restablecidas",
         loadFailed: "No se pudieron cargar los enlaces a aplicaciones externas aprobados",
         resetFailed: "No se pudieron restablecer los enlaces a aplicaciones externas aprobados",
+      },
       display: "Pantalla",
       keepAwake: {
         label: "Mantener la pantalla encendida",

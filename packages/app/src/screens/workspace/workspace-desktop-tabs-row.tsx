@@ -1182,7 +1182,8 @@ function buildWorkspaceTabLayoutMetrics(input: {
       DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
         (input.focusModeEnabled ? EXIT_FOCUS_MODE_RESERVED_WIDTH : 0) +
         (input.showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
-        (input.showChatDisplayAction ? PANE_CHAT_DISPLAY_ACTION_RESERVED_WIDTH : 0) + (input.showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
+        (input.showChatDisplayAction ? PANE_CHAT_DISPLAY_ACTION_RESERVED_WIDTH : 0) +
+        (input.showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
     ),
     rowPaddingHorizontal: TAB_ROW_PADDING_HORIZONTAL,
     tabGap: TAB_CHIP_GAP,
@@ -1346,7 +1347,8 @@ function ResolvedWorkspaceDesktopTabsRow({
   const layoutMetrics = useMemo(
     () =>
       buildWorkspaceTabLayoutMetrics({
-        focusModeEnabled, showChatDisplayAction: chatDisplayAgentId !== null,
+        focusModeEnabled,
+        showChatDisplayAction: chatDisplayAgentId !== null,
         showPaneSplitActions,
         showPaneMaximizeAction,
       }),

@@ -1069,8 +1069,6 @@ function SheetAgentControlsContent(props: SheetAgentControlsContentProps) {
         canSwitchProvider={canSwitchProvider}
         controls={sheetControls}
         pluginItems={pluginItems}
-        openControlId={openSelector}
-        onOpenControlIdChange={handleSheetOpenChange}
       />
     </>
   ) : null;

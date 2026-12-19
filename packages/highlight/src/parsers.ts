@@ -351,9 +351,11 @@ const byExtension: Record<string, LazyLanguage> = {
   mdx: mdx,
 };
 
-function registryName(filename:string):string {
- const basename=filename.slice(Math.max(filename.lastIndexOf("/"),filename.lastIndexOf("\\"))+1);
- return /^(?:dockerfile|containerfile)(?:\.|$)/i.test(basename)?"dockerfile":filename;
+function registryName(filename: string): string {
+  const basename = filename.slice(
+    Math.max(filename.lastIndexOf("/"), filename.lastIndexOf("\\")) + 1,
+  );
+  return /^(?:dockerfile|containerfile)(?:\.|$)/i.test(basename) ? "dockerfile" : filename;
 }
 
 const registry = createLanguageRegistry({

@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo } from "react";
+import { useContext, useMemo } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { DensityIcon } from "@/components/ui/density-icon";

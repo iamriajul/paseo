@@ -1,5 +1,5 @@
 import React from "react";
-import { Network } from "lucide-react-native";
+import Network from "lucide-react-native/icons/network";
 import { withUnistyles } from "react-native-unistyles";
 import invariant from "tiny-invariant";
 import { ExplorerPortsPane } from "@/components/explorer-ports-pane";

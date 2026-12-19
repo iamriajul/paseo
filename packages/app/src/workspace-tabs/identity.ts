@@ -288,18 +288,6 @@ export function buildDeterministicWorkspaceTabId(target: WorkspaceTabTarget): st
   if (target.kind === "commit_diff") {
     return `commit_diff_${target.sha}`;
   }
-  if (target.kind === "working_diff") {
-    return "working_diff";
-  }
-  if (
-    target.kind === "changes_tree" ||
-    target.kind === "todo" ||
-    target.kind === "ports" ||
-    target.kind === "files" ||
-    target.kind === "pull_request"
-  ) {
-    return target.kind;
-  }
   if (target.kind === "plugin") {
     const identity = `${target.pluginId.length}_${target.pluginId}_${target.panelId.length}_${target.panelId}`;
     if (target.identityKey !== undefined) {
@@ -309,7 +297,7 @@ export function buildDeterministicWorkspaceTabId(target: WorkspaceTabTarget): st
       ? `plugin_workspace_${identity}`
       : `plugin_agent_${identity}_${target.agentId.length}_${target.agentId}`;
   }
-  return `file_${target.path}`;
+  return target.kind === "file" ? `file_${target.path}` : target.kind;
 }
 
 function normalizePluginTargetParams(

@@ -1,7 +1,9 @@
 import { memo, useCallback, useState, type ReactElement } from "react";
 import { View, Text } from "react-native";
 import { useTranslation } from "react-i18next";
-import { CalendarClock, Play, XCircle } from "lucide-react-native";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import Play from "lucide-react-native/icons/play";
+import XCircle from "lucide-react-native/icons/circle-x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { AgentRateLimitCooldownPayload } from "@getpaseo/protocol/messages";
 import { ComposerTrackPill } from "@/composer/tracks";

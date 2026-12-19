@@ -1,6 +1,6 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageCircleQuestionMark } from "lucide-react-native";
+import MessageCircleQuestionMark from "lucide-react-native/icons/message-circle-question-mark";
 import { withUnistyles } from "react-native-unistyles";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";

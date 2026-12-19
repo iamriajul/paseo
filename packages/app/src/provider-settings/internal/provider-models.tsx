@@ -1,5 +1,17 @@
+import type { TFunction } from "i18next";
+import AlertTriangle from "lucide-react-native/icons/triangle-alert";
+import Brain from "lucide-react-native/icons/brain";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import FileText from "lucide-react-native/icons/file-text";
+import ImageIcon from "lucide-react-native/icons/image";
+import Mic from "lucide-react-native/icons/mic";
+import Minus from "lucide-react-native/icons/minus";
+import Pencil from "lucide-react-native/icons/pencil";
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash";
+import Type from "lucide-react-native/icons/type";
+import Video from "lucide-react-native/icons/video";
+import Wrench from "lucide-react-native/icons/wrench";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type PressableStateCallbackType, ScrollView, Text, View } from "react-native";
@@ -8,18 +20,36 @@ import type { AgentModelDefinition, AgentProvider } from "@getpaseo/protocol/age
 import type { ProviderProfileModel } from "@getpaseo/protocol/provider-config";
 import { compareMatchScores, scoreTextFields } from "@getpaseo/protocol/search/text-match";
 import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
+import {
+  AUTO_COMPACT_THRESHOLD_PERCENT_DEFAULT,
+  AUTO_COMPACT_THRESHOLD_PERCENT_MAX,
+  AUTO_COMPACT_THRESHOLD_PERCENT_MIN,
+  applyCandidateToFields,
+  buildSavedCustomModel,
+  candidateSourceId,
+  computeAutoCompactWindowTokens,
+  CUSTOM_MODEL_METADATA_SOURCE_ID,
+  describeCandidateOption,
+  formatTokenCount,
+  normalizeAutoCompactThresholdPercent,
+  parsePositiveTokenInput,
+  resolveCustomModelFormFields,
+  resolveCustomModelLookup,
+  type CustomModelFormMode,
+  type ModelsDevCandidateLike,
+} from "@/components/provider-custom-model-form";
 import { SettingsRow, SettingsSection } from "@/components/settings";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Combobox } from "@/components/ui/combobox";
 import { bySizing, TOUCH_TARGET } from "@/components/ui/control-geometry";
-import { Field, FormTextInput } from "@/components/ui/form-field";
 import { IndependentScrollBoundary } from "@/components/ui/independent-scroll-boundary";
 import { ToolbarButton, paneContentToolbarIconSize } from "@/components/ui/pane-content-toolbar";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { FormTextInput } from "@/components/ui/form-field";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { useHostFeature } from "@/runtime/host-features";
@@ -52,6 +82,8 @@ const ThemedWrench = withUnistyles(Wrench);
 const ThemedBrain = withUnistyles(Brain);
 
 const destructiveColorMapping = (theme: Theme) => ({ color: theme.colors.destructive });
+const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+const capacityWarningMapping = (theme: Theme) => ({ color: theme.colors.palette.amber[500] });
 
 const ADD_CUSTOM_MODEL_MODE = { kind: "add" } as const;
 
@@ -1164,20 +1196,146 @@ function CustomModelFormSheet({
       testID={isEdit ? "edit-custom-model-sheet" : "add-custom-model-sheet"}
     >
       <View style={styles.formGroup}>
-        <Field label={t("settings.providers.models.modelId")} error={error}>
-          <FormTextInput
-            initialValue={input}
-            resetKey={`add-custom-${visible}`}
-            onChangeText={setInput}
-            onSubmitEditing={handleAdd}
-            placeholder={t("settings.providers.models.modelIdPlaceholder")}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            invalid={error !== null}
-            testID="add-custom-model-input"
-          />
-        </Field>
+        <Text style={styles.formLabel}>{t("settings.providers.models.modelId")}</Text>
+        <FormTextInput
+          initialValue={modelId}
+          resetKey={`custom-model-id-${visible}-${originalId ?? "add"}`}
+          onChangeText={setModelId}
+          onFocus={cancelPendingBlurLookup}
+          onBlur={handleModelIdBlur}
+          onSubmitEditing={handleModelIdLookup}
+          placeholder={t("settings.providers.models.modelIdPlaceholder")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="next"
+          style={styles.formInput}
+        />
+
+        <Text style={styles.formLabel}>{t("settings.providers.models.label")}</Text>
+        <FormTextInput
+          initialValue={label}
+          resetKey={`custom-model-label-${visible}-${originalId ?? "add"}-${autofillEpoch}`}
+          onChangeText={setLabel}
+          placeholder={t("settings.providers.models.labelPlaceholder")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={styles.formInput}
+        />
+
+        {lookingUp || lookupHint ? (
+          <Text style={styles.descriptionInline}>{lookupHint}</Text>
+        ) : null}
+
+        {showSourcePicker ? (
+          <>
+            <Text style={styles.formLabel}>{t("settings.providers.models.metadataSource")}</Text>
+            <Text style={styles.descriptionInline}>
+              {t("settings.providers.models.metadataSourceHint")}
+            </Text>
+            <View ref={sourceAnchorRef} collapsable={false}>
+              <PressHighlight
+                onPress={openSourcePicker}
+                style={styles.sourceTrigger}
+                highlightStyle={styles.pressedHighlight}
+                testID="custom-model-metadata-source"
+              >
+                <View style={styles.sourceTriggerText}>
+                  <Text style={styles.sourceTriggerLabel} numberOfLines={1}>
+                    {selectedSourceOption.label}
+                  </Text>
+                  {selectedSourceOption.description ? (
+                    <Text style={styles.descriptionInline} numberOfLines={1}>
+                      {selectedSourceOption.description}
+                    </Text>
+                  ) : null}
+                </View>
+                <ThemedChevronDown size={16} uniProps={mutedColorMapping} />
+              </PressHighlight>
+            </View>
+            <Combobox
+              options={sourceOptions}
+              value={sourceId}
+              onSelect={handleSourceSelect}
+              searchable
+              searchPlaceholder={t("settings.providers.models.metadataSourceSearch")}
+              emptyText={t("settings.providers.models.metadataSourceEmpty")}
+              title={t("settings.providers.models.metadataSource")}
+              open={sourceOpen}
+              onOpenChange={setSourceOpen}
+              anchorRef={sourceAnchorRef}
+              desktopPlacement="bottom-start"
+              desktopMinWidth={360}
+            />
+          </>
+        ) : null}
+
+        <ModelMetadataSummary summary={summary} />
+
+        <Text style={styles.formLabel}>{t("settings.providers.models.contextWindow")}</Text>
+        <Text style={styles.descriptionInline}>
+          {t("settings.providers.models.contextWindowHint")}
+        </Text>
+        <FormTextInput
+          initialValue={contextWindow}
+          resetKey={`custom-model-window-${visible}-${originalId ?? "add"}-${autofillEpoch}`}
+          onChangeText={setContextWindow}
+          placeholder={t("settings.providers.models.contextWindowPlaceholder")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="number-pad"
+          style={styles.formInput}
+        />
+        {parsedContext === "invalid" ? (
+          <Text style={styles.errorText}>
+            {t("settings.providers.models.contextWindowInvalid")}
+          </Text>
+        ) : null}
+
+        {supportsAutoCompact ? (
+          <>
+            <Text style={styles.formLabel}>
+              {t("settings.providers.models.autoCompactThreshold")}
+            </Text>
+            <Text style={styles.descriptionInline}>
+              {t("settings.providers.models.autoCompactThresholdHint")}
+            </Text>
+            <AutoCompactThresholdSlider
+              value={autoCompactThresholdPercent}
+              onChange={setAutoCompactThresholdPercent}
+              disabled={parsedContext === "invalid"}
+            />
+            <Text style={styles.descriptionInline}>
+              {autoCompactWindowLabel
+                ? t("settings.providers.models.autoCompactThresholdValue", {
+                    percent: autoCompactThresholdPercent,
+                    tokens: autoCompactWindowLabel,
+                  })
+                : t("settings.providers.models.autoCompactThresholdNeedsContext", {
+                    percent: autoCompactThresholdPercent,
+                  })}
+            </Text>
+          </>
+        ) : null}
+
+        <Text style={styles.formLabel}>{t("settings.providers.models.maxOutput")}</Text>
+        <Text style={styles.descriptionInline}>{t("settings.providers.models.maxOutputHint")}</Text>
+        <FormTextInput
+          initialValue={maxOutput}
+          resetKey={`custom-model-max-output-${visible}-${originalId ?? "add"}-${autofillEpoch}`}
+          onChangeText={setMaxOutput}
+          onSubmitEditing={handleSave}
+          placeholder={t("settings.providers.models.maxOutputPlaceholder")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="number-pad"
+          returnKeyType="done"
+          style={styles.formInput}
+        />
+        {parsedMaxOutput === "invalid" ? (
+          <Text style={styles.errorText}>{t("settings.providers.models.maxOutputInvalid")}</Text>
+        ) : null}
+
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
         <View style={styles.formActions}>
           <Button variant="secondary" onPress={onClose} disabled={saving}>
             {t("common.actions.cancel")}
@@ -1284,6 +1442,25 @@ const styles = StyleSheet.create((theme) => ({
   },
   formGroup: {
     gap: theme.spacing[3],
+  },
+  formLabel: {
+    fontSize: theme.fontSize.base,
+    fontWeight: theme.fontWeight.medium,
+    color: theme.colors.foreground,
+  },
+  formInput: {
+    backgroundColor: theme.colors.surface2,
+    borderRadius: theme.borderRadius.lg,
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[3],
+    color: theme.colors.foreground,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    fontSize: theme.fontSize.base,
+  },
+  errorText: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.destructive,
   },
   formActions: {
     flexDirection: "row",

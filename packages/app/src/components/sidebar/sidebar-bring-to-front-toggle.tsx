@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { View } from "react-native";
-import { BringToFront } from "lucide-react-native";
+import BringToFront from "lucide-react-native/icons/bring-to-front";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import { DensityIcon } from "@/components/ui/density-icon";

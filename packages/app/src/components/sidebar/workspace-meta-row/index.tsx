@@ -172,7 +172,12 @@ export function WorkspaceMetaLine({
   return (
     <View style={styles.row}>
       {items.map((item, index) => (
-        <MetaItemNode key={item.kind === "project" ? item.name : item.kind} item={item} hostBadge={hostBadge} leading={index === 0} />
+        <MetaItemNode
+          key={item.kind === "project" ? item.name : item.kind}
+          item={item}
+          hostBadge={hostBadge}
+          leading={index === 0}
+        />
       ))}
       {workspace ? (
         <PluginWorkspaceRowBadgeItems targets={pluginItems} workspaceId={workspace.workspaceId} />

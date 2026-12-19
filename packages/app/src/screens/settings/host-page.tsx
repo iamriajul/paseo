@@ -11,7 +11,7 @@ import Trash2 from "lucide-react-native/icons/trash";
 import type { TFunction } from "i18next";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useIsCompactFormFactor } from "@/constants/layout";
+
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
 import { StyleSheet, useUnistyles, withUnistyles } from "react-native-unistyles";
@@ -852,13 +852,10 @@ function RateLimitAutoResumeCard({ serverId }: { serverId: string }) {
 
   return (
     <View style={settingsStyles.card} testID="host-page-rate-limit-auto-resume-card">
-      <View style={settingsStyles.row}>
-        <View style={settingsStyles.rowContent}>
-          <Text style={settingsStyles.rowTitle}>
-            {t("settings.host.rateLimitAutoResume.title", "Auto-resume on rate limits")}
-          </Text>
-          <Text style={settingsStyles.rowHint}>{t("settings.host.rateLimitAutoResume.hint")}</Text>
-        </View>
+      <SettingsRow
+        label={t("settings.host.rateLimitAutoResume.title", "Auto-resume on rate limits")}
+        hint={t("settings.host.rateLimitAutoResume.hint")}
+      >
         <Switch
           value={config?.autoResumeOnRateLimit !== false}
           onValueChange={handleValueChange}
@@ -868,7 +865,7 @@ function RateLimitAutoResumeCard({ serverId }: { serverId: string }) {
           )}
           testID="host-page-rate-limit-auto-resume-switch"
         />
-      </View>
+      </SettingsRow>
     </View>
   );
 }
@@ -895,18 +892,17 @@ function CacheWarmSubagentsCard({ serverId }: { serverId: string }) {
 
   return (
     <View style={settingsStyles.card} testID="host-page-cache-warm-subagents-card">
-      <View style={settingsStyles.row}>
-        <View style={settingsStyles.rowContent}>
-          <Text style={settingsStyles.rowTitle}>{t("settings.host.cacheWarmSubagents.title")}</Text>
-          <Text style={settingsStyles.rowHint}>{t("settings.host.cacheWarmSubagents.hint")}</Text>
-        </View>
+      <SettingsRow
+        label={t("settings.host.cacheWarmSubagents.title")}
+        hint={t("settings.host.cacheWarmSubagents.hint")}
+      >
         <Switch
           value={config?.cacheWarmSubagents !== false}
           onValueChange={handleValueChange}
           accessibilityLabel={t("settings.host.cacheWarmSubagents.accessibilityLabel")}
           testID="host-page-cache-warm-subagents-switch"
         />
-      </View>
+      </SettingsRow>
     </View>
   );
 }
@@ -934,18 +930,17 @@ function CacheAutoCompactCard({ serverId }: { serverId: string }) {
 
   return (
     <View style={settingsStyles.card} testID="host-page-cache-auto-compact-card">
-      <View style={settingsStyles.row}>
-        <View style={settingsStyles.rowContent}>
-          <Text style={settingsStyles.rowTitle}>{t("settings.host.cacheAutoCompact.title")}</Text>
-          <Text style={settingsStyles.rowHint}>{t("settings.host.cacheAutoCompact.hint")}</Text>
-        </View>
+      <SettingsRow
+        label={t("settings.host.cacheAutoCompact.title")}
+        hint={t("settings.host.cacheAutoCompact.hint")}
+      >
         <Switch
           value={config?.cacheAutoCompact === true}
           onValueChange={handleValueChange}
           accessibilityLabel={t("settings.host.cacheAutoCompact.accessibilityLabel")}
           testID="host-page-cache-auto-compact-switch"
         />
-      </View>
+      </SettingsRow>
     </View>
   );
 }
@@ -963,15 +958,10 @@ function PolicyRow({
   hint: string;
   children: ReactNode;
 }) {
-  const isCompact = useIsCompactFormFactor();
   return (
-    <View style={isCompact ? styles.policyRowStacked : settingsStyles.row}>
-      <View style={isCompact ? null : settingsStyles.rowContent}>
-        <Text style={settingsStyles.rowTitle}>{title}</Text>
-        <Text style={settingsStyles.rowHint}>{hint}</Text>
-      </View>
+    <SettingsRow label={title} hint={hint}>
       {children}
-    </View>
+    </SettingsRow>
   );
 }
 
@@ -1111,13 +1101,10 @@ function ClearCacheMissesCard({ serverId }: { serverId: string }) {
 
   return (
     <View style={settingsStyles.card} testID="host-page-clear-cache-misses-card">
-      <View style={settingsStyles.row}>
-        <View style={settingsStyles.rowContent}>
-          <Text style={settingsStyles.rowTitle}>{t("settings.host.clearCacheMisses.title")}</Text>
-          <Text style={settingsStyles.rowHint}>
-            {t("settings.host.clearCacheMisses.hint", { count: agentIds.length })}
-          </Text>
-        </View>
+      <SettingsRow
+        label={t("settings.host.clearCacheMisses.title")}
+        hint={t("settings.host.clearCacheMisses.hint", { count: agentIds.length })}
+      >
         <Button
           variant="outline"
           disabled={clearing || agentIds.length === 0}
@@ -1126,7 +1113,7 @@ function ClearCacheMissesCard({ serverId }: { serverId: string }) {
         >
           {t("settings.host.clearCacheMisses.action")}
         </Button>
-      </View>
+      </SettingsRow>
     </View>
   );
 }

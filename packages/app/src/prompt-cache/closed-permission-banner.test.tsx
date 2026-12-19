@@ -6,6 +6,8 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { buildClosedPermissionGoAheadPrompt } from "@getpaseo/protocol/agent-cache-warm";
 import { ClosedPermissionBanner } from "./closed-permission-banner";
 
+vi.mock("@/constants/layout", () => ({ useIsCompactFormFactor: () => false }));
+
 const { theme, runtimeState } = vi.hoisted(() => ({
   runtimeState: {
     client: {

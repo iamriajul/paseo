@@ -41,13 +41,13 @@ jobs:
       actions: write
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Build ~pullfrog payload
         id: payload
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const eventName = context.eventName;
@@ -174,7 +174,7 @@ jobs:
             core.info(`dispatch: ${runName} trigger=${event.trigger}`);
 
       - name: Run agent
-        uses: pullfrog/pullfrog@v0
+        uses: pullfrog/pullfrog@620f8beaaedb187846a9ccd22bb92b5ca1028f71 # v0
         with:
           prompt: ${{ steps.payload.outputs.prompt }}
           model: ${{ vars.PULLFROG_MODEL || 'opencode/muse-spark-1.3-contributor-free' }}

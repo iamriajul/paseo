@@ -1339,7 +1339,7 @@ test("each desktop release job attests and checksums its uploaded assets", () =>
 test("release attestation jobs require checkout to match the workflow commit", () => {
   for (const [file, names] of [
     ["desktop-release.yml", ["publish-macos", "publish-linux", "publish-windows"]],
-    ["android-apk-release.yml", ["publish-android-apk"]],
+    ["android-apk-release.yml", ["publish-android-apk-eas"]],
   ]) {
     const jobs = jobBlocks(readFileSync(new URL(`.github/workflows/${file}`, repoRoot), "utf8"));
     for (const name of names) {
@@ -1357,13 +1357,16 @@ test("android release jobs check out the explicit tag ref and verify it before r
     "utf8",
   );
   const jobs = jobBlocks(workflowSource);
+  const fork = jobs.get("publish-fork-android-apk").join("\n");
+  assert.match(fork, /git rev-parse.*SOURCE_TAG/);
+  assert.ok(fork.indexOf("git rev-parse HEAD") < fork.indexOf("emit-release-env.mjs"));
   const ensureRelease = jobs.get("ensure-release").join("\n");
   assert.match(
     ensureRelease,
     /^\s+ref: \$\{\{ startsWith\(env\.SOURCE_TAG, 'refs\/tags\/'\) && env\.SOURCE_TAG \|\| format\('refs\/tags\/\{0\}', env\.SOURCE_TAG\) \}\}$/m,
     "ensure-release",
   );
-  const publishAndroid = jobs.get("publish-android-apk").join("\n");
+  const publishAndroid = jobs.get("publish-android-apk-eas").join("\n");
   assert.match(publishAndroid, /^\s+ref: \$\{\{ env\.CHECKOUT_REF \}\}$/m, "publish-android-apk");
   assert.match(
     workflowSource,
@@ -1398,7 +1401,7 @@ test("desktop rollout validates the release tag before changing manifests", () =
     assert.ok(
       source.indexOf("git rev-parse") <
         (name === "finalize-rollout"
-          ? source.indexOf("gh release delete-asset")
+          ? source.indexOf('"${release_script[@]}" --delete-asset')
           : source.indexOf("attest-build-provenance")),
     );
   }

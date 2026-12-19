@@ -498,7 +498,7 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
     execFileSync("git", ["init", "-b", "main"], { cwd: repoDir, stdio: "pipe" });
     snapshotGitCommandRuntimeMetrics();
     const service = createService({
-      getCheckoutStatus: getCheckoutStatusUncached as never,
+      getCheckoutIdentity: getCheckoutIdentityUncached as never,
     });
 
     try {
@@ -506,7 +506,7 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
 
       const metrics = snapshotGitCommandRuntimeMetrics();
       expect(metrics.submitted).toBeGreaterThan(0);
-      expect(metrics.provenanceTop).toEqual([["workspace-git:checkout-read", metrics.submitted]]);
+      expect(metrics.provenanceTop).toEqual([["checkout-read", metrics.submitted]]);
     } finally {
       service.dispose();
       rmSync(tempDir, { recursive: true, force: true });

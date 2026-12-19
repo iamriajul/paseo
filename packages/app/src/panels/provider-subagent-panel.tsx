@@ -210,7 +210,8 @@ function useProviderSubagentTimelineState(input: {
 
 function ProviderSubagentPanel() {
   const { t } = useTranslation();
-  const { workspace, tabId, target, openFileInWorkspace, openTab, openUrlInBrowserTab } = usePaneContext();
+  const { workspace, tabId, target, openFileInWorkspace, openTab, openUrlInBrowserTab } =
+    usePaneContext();
   const { serverId, workspaceId } = workspace;
   invariant(target.kind === "provider_subagent", "ProviderSubagentPanel requires provider target");
   const key = providerSubagentKey(serverId, target.parentAgentId, target.subagentId);
@@ -240,7 +241,10 @@ function ProviderSubagentPanel() {
   });
   const childTrackClearance = resolveChildTrackClearance(childRows.length, isCompact);
   const sheetTabFor = useSubagentSheetTab(workspace.key, tabId);
-  const openOutsideDirectory = useOpenOutsideWorkspaceFolder(workspace.serverId);
+  const openOutsideDirectory = useOpenOutsideWorkspaceFolder(
+    workspace.serverId,
+    workspace.workspaceId,
+  );
   const openWorkspaceDirectory = useCallback(
     (directoryPath: string) => {
       openWorkspaceExplorerDirectory({

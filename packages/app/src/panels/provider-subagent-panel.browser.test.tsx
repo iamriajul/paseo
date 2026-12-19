@@ -68,6 +68,7 @@ const ARCHIVED_PANE: PaneContextValue = {
   retargetCurrentTab: noop,
   setCurrentTabState: noop,
   openFileInWorkspace: noop,
+  openUrlInBrowserTab: () => false,
   openImportSheet: noop,
 };
 

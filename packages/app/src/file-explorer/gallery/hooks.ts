@@ -5,8 +5,7 @@ import { createDaemonFileSession } from "@/file-panels/file/daemon-session";
 import { resolveFilePreviewReadTarget } from "@/file-explorer/preview-target";
 import { useFilesFolderSwitcherAvailable } from "@/file-explorer/folders/recent-folders";
 import { filesWorkspaceKey, useFilesViewStore } from "@/file-explorer/folders/view-store";
-import { isSameFolder } from "@/file-explorer/folders/model";
-import { buildWorkspaceExplorerStateKey } from "@/hooks/use-file-explorer-actions";
+import { workspaceRef } from "@/workspace/ref";
 import { usePanelStore } from "@/stores/panel-store";
 import { useSessionStore } from "@/stores/session-store";
 import {
@@ -31,11 +30,7 @@ export function useImageGallery(input: {
   );
   // The same root Files shows (see files-panel.tsx), so the order matches what the user browsed.
   const filesRoot = (switcherAvailable && storedRoot) || workspaceRoot;
-  const outside = !isSameFolder(filesRoot, workspaceRoot);
-  const stateKey = buildWorkspaceExplorerStateKey({
-    workspaceId: outside ? null : workspaceId,
-    workspaceRoot: filesRoot,
-  });
+  const stateKey = workspaceRef(serverId, workspaceId).key;
   const directories = useSessionStore((state) =>
     stateKey ? state.sessions[serverId]?.fileExplorer.get(stateKey)?.directories : undefined,
   );

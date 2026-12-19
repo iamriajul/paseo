@@ -1921,8 +1921,8 @@ describe("WorkspaceGitServiceImpl D2 read methods", () => {
       expect.objectContaining({
         cwd: REPO_CWD,
         acceptExitCodes: [0, 1],
+        envOverlay: { GIT_OPTIONAL_LOCKS: "0" },
       }),
-      "workspace-git:ref-exists",
     );
     branchLookup.resolve({
       stdout: "",

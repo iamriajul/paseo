@@ -1,5 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  createTempDir,
+  createTempDirSync,
+  removeTempDirSync,
+} from "../../../../test-utils/temp-dir.js";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { buildAgentForkContextAttachment } from "../../activity-curator.js";
@@ -10,7 +15,7 @@ import { claudeProjectDirSync } from "./project-dir.js";
 const tempDirs: string[] = [];
 
 function createTempDir(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "paseo-claude-compact-summary-"));
+  const dir = createTempDirSync("paseo-claude-compact-summary-", { cleanup: "manual" });
   tempDirs.push(dir);
   return dir;
 }
@@ -18,7 +23,7 @@ function createTempDir(): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    if (dir) removeTempDirSync(dir);
   }
 });
 

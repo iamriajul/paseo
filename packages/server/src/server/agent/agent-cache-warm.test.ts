@@ -1,7 +1,7 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import pino from "pino";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+
 import { join } from "node:path";
 import type { AgentPromptCacheState, CacheWarmStop } from "@getpaseo/protocol/agent-cache-warm";
 import {
@@ -1072,7 +1072,7 @@ describe("AgentCacheWarmManager with a real AgentManager", () => {
 
   async function createManagerHarness() {
     const logger = pino({ level: "silent" });
-    const workdir = mkdtempSync(join(tmpdir(), "agent-warm-integ-"));
+    const workdir = createTempDirSync("agent-warm-integ-", { cleanup: "manual" });
     const storage = new AgentStorage(join(workdir, "agents"), logger);
     const session = new TestClaudeSession();
     const agentManager = new AgentManager({
@@ -1101,7 +1101,7 @@ describe("AgentCacheWarmManager with a real AgentManager", () => {
     );
     const cleanup = async () => {
       await agentManager.flush();
-      rmSync(workdir, { recursive: true, force: true });
+      removeTempDirSync(workdir);
     };
     return { agentManager, warmManager, storage, session, agentId: snapshot.id, cleanup };
   }

@@ -1,13 +1,13 @@
+import { createTempDirSync } from "../test-utils/temp-dir.js";
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
@@ -24,7 +24,7 @@ const gateway: ResolvedGatewayConfig = {
 };
 
 function makeHome(): string {
-  return mkdtempSync(join(tmpdir(), "paseo-shim-test-"));
+  return createTempDirSync("paseo-shim-test-", { cleanup: "manual" });
 }
 
 describe.skipIf(process.platform === "win32")("ensureHarnessShims", () => {

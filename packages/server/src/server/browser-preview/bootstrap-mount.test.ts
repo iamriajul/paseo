@@ -1,8 +1,9 @@
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 import http, { createServer, type IncomingMessage, type Server } from "node:http";
 import net from "node:net";
-import os from "node:os";
+
 import path from "node:path";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import pino from "pino";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPaseoDaemon } from "../bootstrap.js";
@@ -42,10 +43,10 @@ beforeAll(async () => {
   if (addr === null || typeof addr === "string") throw new Error("upstream did not bind a port");
   upstreamPort = addr.port;
 
-  paseoHomeRoot = await mkdtemp(path.join(os.tmpdir(), "paseo-preview-"));
+  paseoHomeRoot = await createTempDir("paseo-preview-", { cleanup: "manual" });
   const paseoHome = path.join(paseoHomeRoot, ".paseo");
   await mkdir(paseoHome, { recursive: true });
-  staticDir = await mkdtemp(path.join(os.tmpdir(), "paseo-static-"));
+  staticDir = await createTempDir("paseo-static-", { cleanup: "manual" });
 
   daemon = await createPaseoDaemon(
     {
@@ -85,8 +86,8 @@ afterAll(async () => {
   for (const socket of upstreamUpgradeSockets) socket.destroy();
   await daemon.stop();
   await new Promise((resolve) => upstream.close(resolve));
-  await rm(paseoHomeRoot, { recursive: true, force: true });
-  await rm(staticDir, { recursive: true, force: true });
+  await removeTempDir(paseoHomeRoot);
+  await removeTempDir(staticDir);
 });
 
 // Not fetch(): "host" is a forbidden request header there, so the real socket

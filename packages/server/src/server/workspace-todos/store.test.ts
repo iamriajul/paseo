@@ -1,6 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WorkspaceTodoStore } from "./store.js";
 import type { WorkspaceTodoItem } from "@getpaseo/protocol/messages";
@@ -10,12 +9,12 @@ describe("WorkspaceTodoStore", () => {
   let store: WorkspaceTodoStore;
 
   beforeEach(async () => {
-    paseoHome = await mkdtemp(join(tmpdir(), "paseo-todo-store-test-"));
+    paseoHome = await createTempDir("paseo-todo-store-test-", { cleanup: "manual" });
     store = new WorkspaceTodoStore(paseoHome);
   });
 
   afterEach(async () => {
-    await rm(paseoHome, { recursive: true, force: true });
+    await removeTempDir(paseoHome);
   });
 
   it("returns empty array for non-existent workspace", async () => {

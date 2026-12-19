@@ -1,5 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
+
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -218,7 +218,7 @@ describe("lookupModelsDevModel", () => {
 
 describe("models.dev disk cache + stale-while-revalidate", () => {
   test("writes disk cache and reloads after memory reset", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "models-dev-cache-"));
+    const dir = await createTempDir("models-dev-cache-", { cleanup: "manual" });
     const cacheFilePath = join(dir, "api.json");
     const fetchImpl = vi.fn(async () => ({
       ok: true,
@@ -251,7 +251,7 @@ describe("models.dev disk cache + stale-while-revalidate", () => {
     // Fresh disk cache should not require network.
     expect(failingFetch).not.toHaveBeenCalled();
 
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   });
 
   test("serves stale memory while refresh is in flight", async () => {

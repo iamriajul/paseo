@@ -1,5 +1,6 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createTempDirSync, removeTempDirSync } from "../../../test-utils/temp-dir.js";
+import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+
 import path from "node:path";
 import { createJimp } from "@jimp/core";
 import png from "@jimp/js-png";
@@ -36,14 +37,14 @@ describe("ExplorerThumbnailService", () => {
   let service: ExplorerThumbnailService;
 
   beforeEach(() => {
-    home = mkdtempSync(path.join(tmpdir(), "thumb-home-"));
-    shots = mkdtempSync(path.join(tmpdir(), "thumb-shots-"));
+    home = createTempDirSync("thumb-home-", { cleanup: "manual" });
+    shots = createTempDirSync("thumb-shots-", { cleanup: "manual" });
     renders = 0;
     service = new ExplorerThumbnailService({ paseoHome: home, renderer: countingRenderer });
   });
   afterEach(() => {
-    rmSync(home, { recursive: true, force: true });
-    rmSync(shots, { recursive: true, force: true });
+    removeTempDirSync(home);
+    removeTempDirSync(shots);
   });
 
   it("returns a small JPEG for a large screenshot and caches it on disk", async () => {

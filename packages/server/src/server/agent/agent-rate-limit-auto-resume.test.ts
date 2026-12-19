@@ -1,7 +1,6 @@
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
-import path from "node:path";
-import { tmpdir } from "node:os";
+
 import pino from "pino";
 import {
   AgentRateLimitAutoResumeManager,
@@ -65,14 +64,14 @@ describe("AgentRateLimitAutoResumeManager", () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    tmpDir = await mkdtemp(path.join(tmpdir(), "paseo-rate-limit-test-"));
+    tmpDir = await createTempDir("paseo-rate-limit-test-", { cleanup: "manual" });
     logger = pino({ level: "silent" });
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     try {
-      await rm(tmpDir, { recursive: true, force: true });
+      await removeTempDir(tmpDir);
     } catch {}
   });
 

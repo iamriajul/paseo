@@ -1,8 +1,8 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CdpConnection, webSocketTransport } from "./cdp-connection.js";
@@ -22,7 +22,7 @@ const hosts: ServerBrowserHost[] = [];
 const children: ChildProcess[] = [];
 
 beforeEach(async () => {
-  paseoHome = mkdtempSync(join(tmpdir(), "server-browser-engines-"));
+  paseoHome = createTempDirSync("server-browser-engines-", { cleanup: "manual" });
   site = http.createServer((req, res) => {
     res.setHeader("content-type", "text/html");
     if (req.url === "/login") res.setHeader("set-cookie", "sid=s3cret; HttpOnly; Path=/");
@@ -54,7 +54,7 @@ afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.shutdown()));
   for (const child of children.splice(0)) child.kill("SIGKILL");
   await new Promise<void>((resolve) => site.close(() => resolve()));
-  rmSync(paseoHome, { recursive: true, force: true });
+  removeTempDirSync(paseoHome);
 });
 
 function createHost(
@@ -487,7 +487,7 @@ async function startUsersChrome(options: { display?: string } = {}): Promise<{
   cdp: CdpConnection;
   ownTabId: string;
 }> {
-  const profile = mkdtempSync(join(tmpdir(), "users-chrome-"));
+  const profile = createTempDirSync("users-chrome-", { cleanup: "manual" });
   const child = spawn(
     "google-chrome",
     [
@@ -504,7 +504,7 @@ async function startUsersChrome(options: { display?: string } = {}): Promise<{
     },
   );
   children.push(child);
-  child.once("exit", () => rmSync(profile, { recursive: true, force: true }));
+  child.once("exit", () => removeTempDirSync(profile));
   const webSocketUrl = await new Promise<string>((resolve, reject) => {
     let text = "";
     child.stderr!.setEncoding("utf8");

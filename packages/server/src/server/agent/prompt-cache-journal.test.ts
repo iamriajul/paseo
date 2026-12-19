@@ -1,7 +1,8 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pino from "pino";
-import { mkdtempSync, rmSync, appendFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readdirSync } from "node:fs";
+
 import { join } from "node:path";
 import type {
   AgentPromptCacheState,
@@ -18,12 +19,12 @@ describe("PromptCacheJournal", () => {
   let journal: PromptCacheJournal;
 
   beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), "prompt-cache-journal-"));
+    directory = createTempDirSync("prompt-cache-journal-", { cleanup: "manual" });
     journal = new PromptCacheJournal({ directory, logger: pino({ level: "silent" }) });
   });
 
   afterEach(() => {
-    rmSync(directory, { recursive: true, force: true });
+    removeTempDirSync(directory);
   });
 
   it("keeps every request, past any snapshot window, in order", async () => {

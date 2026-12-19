@@ -1,6 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SessionOutboundMessage } from "../messages.js";
 import { UiStateSession } from "./session.js";
@@ -14,7 +13,7 @@ describe("UiStateSession", () => {
   let session: UiStateSession;
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "paseo-ui-state-session-"));
+    home = await createTempDir("paseo-ui-state-session-", { cleanup: "manual" });
     store = new UiStateStore(home);
     emitted = [];
     broadcasted = [];
@@ -32,7 +31,7 @@ describe("UiStateSession", () => {
   });
 
   afterEach(async () => {
-    await rm(home, { recursive: true, force: true });
+    await removeTempDir(home);
   });
 
   it("get missing returns null record", async () => {

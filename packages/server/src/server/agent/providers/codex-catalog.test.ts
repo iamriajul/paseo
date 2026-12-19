@@ -1,5 +1,6 @@
+import { createTempDirSync, removeTempDirSync } from "../../../test-utils/temp-dir.js";
 import * as fs from "node:fs";
-import * as os from "node:os";
+
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
@@ -187,12 +188,12 @@ describe("writeCodexCatalogJsonFile and resolveCodexModelCatalogPath", () => {
   let tempHome: string;
 
   beforeEach(() => {
-    tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "paseo-codex-catalog-test-"));
+    tempHome = createTempDirSync("paseo-codex-catalog-test-", { cleanup: "manual" });
     clearCachedBundledCodexModels();
   });
 
   afterEach(() => {
-    fs.rmSync(tempHome, { recursive: true, force: true });
+    removeTempDirSync(tempHome);
   });
 
   test("writes catalog file and resolves it", () => {

@@ -1,6 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MAX_UNPINNED_RECENT_FOLDERS, WorkspaceRecentFoldersStore } from "./store.js";
 
@@ -11,10 +10,10 @@ function at(minute: number): Date {
 describe("WorkspaceRecentFoldersStore", () => {
   let home: string;
   beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), "recent-folders-"));
+    home = createTempDirSync("recent-folders-", { cleanup: "manual" });
   });
   afterEach(() => {
-    rmSync(home, { recursive: true, force: true });
+    removeTempDirSync(home);
   });
 
   it("lists visits newest first and survives a restart", async () => {

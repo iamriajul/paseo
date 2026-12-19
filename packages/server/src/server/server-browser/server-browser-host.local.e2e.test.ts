@@ -1,7 +1,8 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import { execFileSync } from "node:child_process";
 import http from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -24,7 +25,7 @@ const ICON_PNG = Buffer.from(
 );
 
 beforeEach(async () => {
-  paseoHome = mkdtempSync(join(tmpdir(), "server-browser-host-"));
+  paseoHome = createTempDirSync("server-browser-host-", { cleanup: "manual" });
   site = http.createServer((req, res) => {
     res.setHeader("content-type", "text/html");
     // A dev app's login: an httpOnly session cookie with no expiry, which page script cannot see.
@@ -101,7 +102,7 @@ afterEach(async () => {
   site.closeAllConnections();
   await new Promise<void>((resolve) => site.close(() => resolve()));
   await new Promise<void>((resolve) => otherSite.close(() => resolve()));
-  rmSync(paseoHome, { recursive: true, force: true });
+  removeTempDirSync(paseoHome);
 });
 
 function createHost(limits: Partial<ServerBrowserLimits> = {}): ServerBrowserHost {

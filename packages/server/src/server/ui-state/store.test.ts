@@ -1,6 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sanitizeUiStateKey } from "./keys.js";
 import { UiStateStore } from "./store.js";
@@ -29,12 +28,12 @@ describe("UiStateStore", () => {
   let store: UiStateStore;
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "paseo-ui-state-"));
+    home = await createTempDir("paseo-ui-state-", { cleanup: "manual" });
     store = new UiStateStore(home);
   });
 
   afterEach(async () => {
-    await rm(home, { recursive: true, force: true });
+    await removeTempDir(home);
   });
 
   it("upserts and gets composer text", async () => {

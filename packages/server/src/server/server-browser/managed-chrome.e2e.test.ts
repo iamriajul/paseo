@@ -1,8 +1,7 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import { execFile, spawn } from "node:child_process";
 import http from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveServerBrowserEngine } from "./bootstrap.js";
@@ -20,7 +19,7 @@ let siteUrl: string;
 const hosts: ServerBrowserHost[] = [];
 
 beforeEach(async () => {
-  paseoHome = mkdtempSync(join(tmpdir(), "managed-chrome-"));
+  paseoHome = createTempDirSync("managed-chrome-", { cleanup: "manual" });
   site = http.createServer((_req, res) => {
     res.setHeader("content-type", "text/html");
     // Repaints every frame, so the screencast and the tab capture always have frames to send.
@@ -37,7 +36,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.shutdown()));
   await new Promise<void>((resolve) => site.close(() => resolve()));
-  rmSync(paseoHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  removeTempDirSync(paseoHome);
 });
 
 function createHost(): ServerBrowserHost {

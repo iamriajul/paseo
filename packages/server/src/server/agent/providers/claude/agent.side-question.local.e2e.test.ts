@@ -1,3 +1,4 @@
+import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
 // Side questions on the Claude Code the daemon launches, against a local stub of the Messages API.
 // No model, gateway or account is involved, and the stub is the only thing the CLI talks to.
 //
@@ -14,7 +15,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import pino from "pino";
 import { afterAll, describe, expect, test } from "vitest";
@@ -185,7 +186,7 @@ afterAll(async () => {
 
 /** A source agent in bypassPermissions whose settings allow Bash, Write and Edit. */
 async function openFixture(): Promise<Fixture> {
-  const cwd = await mkdtemp(path.resolve(".claude-side-question-"));
+  const cwd = await createTempDir(".claude-side-question-", { cleanup: "manual" });
   const configDir = path.join(cwd, "config");
   await mkdir(configDir);
   await writeFile(path.join(configDir, "settings.json"), "{}");
@@ -232,7 +233,7 @@ async function openFixture(): Promise<Fixture> {
         try {
           await stub.close();
         } finally {
-          await rm(cwd, { recursive: true, force: true });
+          await removeTempDir(cwd);
         }
       }
     },

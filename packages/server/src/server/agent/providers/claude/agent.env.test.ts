@@ -1,6 +1,7 @@
+import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
 import { withNewAgentPromptCacheTtl } from "./feature-definitions.js";
 import * as fs from "node:fs/promises";
-import * as os from "node:os";
+
 import * as path from "node:path";
 import { once } from "node:events";
 import type { Query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -865,7 +866,9 @@ describe("Claude SDK env", () => {
       });
       if (options.catalogRows) {
         if (options.fromCache) {
-          const cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-claude-search-cache-"));
+          const cacheHome = await createTempDir("paseo-claude-search-cache-", {
+            cleanup: "manual",
+          });
           try {
             vi.stubEnv("PASEO_HOME", cacheHome);
             vi.stubEnv("PASEO_DISABLE_GATEWAY_CACHE", "0");
@@ -900,7 +903,7 @@ describe("Claude SDK env", () => {
             fetchImpl.mockRejectedValue(new Error("connect ECONNREFUSED"));
             await client.fetchCatalog({ scope: "global", force: true });
           } finally {
-            await fs.rm(cacheHome, { recursive: true, force: true });
+            await removeTempDir(cacheHome);
           }
         } else {
           vi.stubGlobal(
@@ -1040,7 +1043,7 @@ describe("Claude SDK env", () => {
   });
 
   test("uses auto-persisted capacity for sessions created before the next rebuild", async () => {
-    const configDir = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-claude-env-"));
+    const configDir = await createTempDir("paseo-claude-env-", { cleanup: "manual" });
     try {
       await fs.writeFile(path.join(configDir, "settings.json"), "{}");
       vi.stubEnv("ANTHROPIC_BASE_URL", "http://cpa.example");
@@ -1112,13 +1115,13 @@ describe("Claude SDK env", () => {
         await session.close();
       }
     } finally {
-      await fs.rm(configDir, { recursive: true, force: true });
+      await removeTempDir(configDir);
     }
   });
 
   test("launches with cached gateway capacity when the gateway is unreachable", async () => {
-    const configDir = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-claude-env-"));
-    const cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-claude-cache-"));
+    const configDir = await createTempDir("paseo-claude-env-", { cleanup: "manual" });
+    const cacheHome = await createTempDir("paseo-claude-cache-", { cleanup: "manual" });
     try {
       vi.stubEnv("PASEO_HOME", cacheHome);
       await fs.writeFile(path.join(configDir, "settings.json"), "{}");
@@ -1201,14 +1204,14 @@ describe("Claude SDK env", () => {
       }
     } finally {
       resetGatewayResponseCacheForTests();
-      await fs.rm(configDir, { recursive: true, force: true });
-      await fs.rm(cacheHome, { recursive: true, force: true });
+      await removeTempDir(configDir);
+      await removeTempDir(cacheHome);
     }
   });
 
   test("caches the pages discovery already fetched, without a second request", async () => {
-    const configDir = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-claude-env-"));
-    const cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-claude-cache-"));
+    const configDir = await createTempDir("paseo-claude-env-", { cleanup: "manual" });
+    const cacheHome = await createTempDir("paseo-claude-cache-", { cleanup: "manual" });
     try {
       vi.stubEnv("PASEO_HOME", cacheHome);
       vi.stubEnv("PASEO_DISABLE_GATEWAY_CACHE", "0");
@@ -1254,8 +1257,8 @@ describe("Claude SDK env", () => {
       expect(gatewayCalls).toHaveLength(2);
     } finally {
       resetGatewayResponseCacheForTests();
-      await fs.rm(configDir, { recursive: true, force: true });
-      await fs.rm(cacheHome, { recursive: true, force: true });
+      await removeTempDir(configDir);
+      await removeTempDir(cacheHome);
     }
   });
 

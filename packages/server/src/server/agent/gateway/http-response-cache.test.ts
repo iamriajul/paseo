@@ -1,5 +1,6 @@
+import { createTempDir, removeTempDir } from "../../../test-utils/temp-dir.js";
 import * as fs from "node:fs/promises";
-import * as os from "node:os";
+
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -16,7 +17,7 @@ describe("gateway http response cache", () => {
   const FIRST_PAGE_URL = "http://gw.example/v1/models";
 
   beforeEach(async () => {
-    paseoHome = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-gw-cache-"));
+    paseoHome = await createTempDir("paseo-gw-cache-", { cleanup: "manual" });
     // Both vitest configs disable gateway caching globally; this suite is the one
     // place that must exercise it for real.
     vi.stubEnv("PASEO_DISABLE_GATEWAY_CACHE", "0");
@@ -27,7 +28,7 @@ describe("gateway http response cache", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     resetGatewayResponseCacheForTests();
-    await fs.rm(paseoHome, { recursive: true, force: true });
+    await removeTempDir(paseoHome);
   });
 
   function gatewayPage(maxInputTokens: number) {

@@ -1,14 +1,7 @@
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
+import { chmodSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
+
 import path from "node:path";
 import { promises as fsPromises } from "node:fs";
 import { Readable } from "node:stream";
@@ -22,12 +15,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   for (const dir of tempDirs.splice(0)) {
     chmodSync(dir, 0o755);
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDirSync(dir);
   }
 });
 
 function makeDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  const dir = realpathSync(createTempDirSync(prefix, { cleanup: "manual" }));
   tempDirs.push(dir);
   return dir;
 }
@@ -226,7 +219,7 @@ describe("folder zip under faults", () => {
   test("says the folder no longer exists when it vanished after the token was issued", async () => {
     const root = fixture();
     const folder = await getDownloadableFolderInfo({ root, relativePath: "assets" });
-    rmSync(path.join(root, "assets"), { recursive: true });
+    removeTempDirSync(path.join(root, "assets"));
     const stream = createFolderZipStream(
       { ...folder, includeHidden: true },
       { signal: new AbortController().signal },

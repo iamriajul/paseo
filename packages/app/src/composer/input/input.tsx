@@ -1220,6 +1220,19 @@ async function handleVoicePressImpl(ctx: VoicePressContext): Promise<void> {
   await ctx.startDictationIfAvailable();
 }
 
+function VoiceInputModeSync({ active }: { active: boolean }) {
+  return active ? <ActiveVoiceInputMode /> : null;
+}
+
+function ActiveVoiceInputMode() {
+  const voice = useVoiceOptional();
+  const inputMode = useSettings((settings) => settings.voiceInputMode);
+  useEffect(() => {
+    voice?.setInputMode(inputMode);
+  }, [voice, inputMode]);
+  return null;
+}
+
 interface SendMessageContext {
   value: string;
   attachments: ComposerAttachment[];
@@ -1865,13 +1878,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       voiceServerId,
       voiceAgentId,
     );
-    const voiceInputMode = useSettings((settings) => settings.voiceInputMode);
-    useEffect(() => {
-      if (!isRealtimeVoiceForCurrentAgent) {
-        return;
-      }
-      voice?.setInputMode(voiceInputMode);
-    }, [isRealtimeVoiceForCurrentAgent, voice, voiceInputMode]);
     const showDictationOverlay = computeShouldShowDictationOverlay(
       isDictating,
       isDictationProcessing,
@@ -2695,6 +2701,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         collapsable={false}
         onLayout={handleComposerLayout}
       >
+        <VoiceInputModeSync active={isRealtimeVoiceForCurrentAgent} />
         <MessageInputAutoFocus
           enabled={autoFocus}
           autoFocusKey={autoFocusKey}

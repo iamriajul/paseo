@@ -251,7 +251,7 @@ jobs:
           retention-days: 7
   publish-fork-android-apk:
     needs: [release-targets, ensure-release]
-    if: ${{ github.repository_owner != 'getpaseo' && needs.release-targets.outputs.android-apk == 'true' }}
+    if: ${{ !github.event.inputs.nightly_version && github.repository_owner != 'getpaseo' && needs.release-targets.outputs.android-apk == 'true' }}
     permissions:
       contents: write
       packages: read

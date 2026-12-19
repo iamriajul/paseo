@@ -327,7 +327,7 @@ function SchedulesScreenBody({
           {t("schedules.new")}
         </Button>
       </View>
-      <View style={styles.searchRow}>
+      <View style={[styles.searchRow, isCompact && styles.searchRowCompact]}>
         <SchedulesSearchField value={searchQuery} onChangeText={onSearchQueryChange} />
       </View>
       <ScrollView
@@ -476,9 +476,10 @@ const styles = StyleSheet.create((theme) => ({
     flexWrap: "wrap",
   },
   searchRow: {
-    paddingHorizontal: { xs: theme.spacing[3], md: theme.spacing[6] },
+    paddingHorizontal: theme.spacing[6],
     paddingTop: theme.spacing[3],
   },
+  searchRowCompact: { paddingHorizontal: theme.spacing[3] },
   searchField: {
     minHeight: 40,
     borderWidth: 1,

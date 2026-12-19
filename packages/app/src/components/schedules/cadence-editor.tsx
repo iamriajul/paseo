@@ -50,7 +50,10 @@ export function CadenceEditor({
   const { t } = useTranslation();
   const presetOptions = useMemo<SelectFieldOption<string>[]>(
     () =>
-      (includeTimers ? [...TIMER_PRESET_OPTIONS, ...CADENCE_PRESET_OPTIONS] : CADENCE_PRESET_OPTIONS).map((option) => ({
+      (includeTimers
+        ? [...TIMER_PRESET_OPTIONS, ...CADENCE_PRESET_OPTIONS]
+        : CADENCE_PRESET_OPTIONS
+      ).map((option) => ({
         id: option.id,
         value: option.id,
         label: "label" in option ? option.label : t(option.labelKey),

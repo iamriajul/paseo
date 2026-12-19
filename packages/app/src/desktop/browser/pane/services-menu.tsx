@@ -1,3 +1,4 @@
+import { useIsCompactFormFactor } from "@/constants/layout";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -50,12 +51,16 @@ export function BrowserServiceChip(props: {
   workspaceId: string;
   url: string;
 }): ReactElement | null {
+  const isCompact = useIsCompactFormFactor();
   const service = useBrowserTabService(props);
   if (!service) {
     return null;
   }
   return (
-    <View style={styles.serviceChip} testID="browser-service-chip">
+    <View
+      style={[styles.serviceChip, isCompact && styles.serviceChipCompact]}
+      testID="browser-service-chip"
+    >
       <Text style={styles.serviceChipText} numberOfLines={1}>
         {service.scriptName}
       </Text>
@@ -227,12 +232,13 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.foregroundMuted,
   },
   serviceChip: {
-    maxWidth: { xs: 88, md: 140 },
+    maxWidth: 140,
     marginRight: theme.spacing[2],
     paddingHorizontal: theme.spacing[1],
     borderRadius: theme.borderRadius.sm,
     backgroundColor: theme.colors.surface2,
   },
+  serviceChipCompact: { maxWidth: 88 },
   serviceChipText: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.foregroundMuted,

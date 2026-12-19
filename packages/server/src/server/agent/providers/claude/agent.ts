@@ -4253,7 +4253,7 @@ class ClaudeAgentSession implements AgentSession {
     const sessionId = this.claudeSessionId;
     if (this.closed || !sessionId || this.pendingFreshSessionId) return null;
     const routedSessionId = this.config.providerOptions.sessionAffinityId ?? sessionId;
-    const options = await this.buildOptions(this.currentMode);
+    const { options } = await this.buildOptions(this.currentMode);
     const warmUp = resolveClaudeWarmUpRequestSettings(this.config.model);
     const fork: ClaudeOptions = {
       ...options,
@@ -8327,7 +8327,7 @@ class ClaudeAgentSession implements AgentSession {
       toolOutput: output ?? block.content ?? null,
       isError: block.is_error === true,
     });
-    await this.appendToolResultImages(images, items);
+    await this.appendToolResultImages(images, items, callId);
 
     if (typeof block.tool_use_id === "string") {
       this.toolUseCache.delete(block.tool_use_id);
@@ -8337,6 +8337,7 @@ class ClaudeAgentSession implements AgentSession {
   private async appendToolResultImages(
     images: ProviderImageOutput[],
     items: AgentTimelineItem[],
+    callId: string | null,
   ): Promise<void> {
     for (const [imageIndex, image] of images.entries()) {
       const imageItem = await renderProviderImageOutputAsAssistantMarkdown(image, {

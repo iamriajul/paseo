@@ -177,7 +177,6 @@ export type RecipientStartupStatus =
   | { status: "deleted" }
   | { status: "active" | "archived"; clearedMessageIds?: readonly string[] };
 
-
 export interface AgentMessagePart {
   kind: AgentPromptSource["kind"];
   messageId: string;

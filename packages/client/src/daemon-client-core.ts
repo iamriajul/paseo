@@ -10112,6 +10112,9 @@ export class DaemonClientCore {
     // COMPAT(daemonPasswordManagement): added in v0.19.x, remove gate after 2027-06-15.
     if (this.lastServerInfoMessage?.features?.daemonPasswordManagement !== true) {
       throw new Error("Update the host to manage the daemon password.");
+    }
+  }
+
   private requireVoiceDictationPolishSupport(): void {
     // COMPAT(voiceDictationPolish): added in v0.10.0, remove gate after 2027-04-03 once daemon floor advertises it.
     if (this.lastServerInfoMessage?.features?.voiceDictationPolish !== true) {

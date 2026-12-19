@@ -1323,7 +1323,7 @@ test("each desktop release job attests and checksums its uploaded assets", () =>
 test("release attestation jobs require checkout to match the workflow commit", () => {
   for (const [file, names] of [
     ["desktop-release.yml", ["publish-macos", "publish-linux", "publish-windows"]],
-    ["android-apk-release.yml", ["publish-android-apk"]],
+    ["android-apk-release.yml", ["publish-android-apk-eas"]],
   ]) {
     const jobs = jobBlocks(readFileSync(new URL(`.github/workflows/${file}`, repoRoot), "utf8"));
     for (const name of names) {
@@ -1339,7 +1339,7 @@ test("android release jobs check out the explicit tag ref and verify it before r
   const jobs = jobBlocks(
     readFileSync(new URL(".github/workflows/android-apk-release.yml", repoRoot), "utf8"),
   );
-  for (const name of ["ensure-release", "publish-android-apk"]) {
+  for (const name of ["ensure-release", "publish-android-apk-eas"]) {
     const job = jobs.get(name).join("\n");
     assert.match(
       job,
@@ -1348,6 +1348,9 @@ test("android release jobs check out the explicit tag ref and verify it before r
     );
   }
 
+  const fork = jobs.get("publish-fork-android-apk").join("\n");
+  assert.match(fork, /git rev-parse.*SOURCE_TAG/);
+  assert.ok(fork.indexOf("git rev-parse HEAD") < fork.indexOf("emit-release-env.mjs"));
   const ensureRelease = jobs.get("ensure-release").join("\n");
   const verifyStep = ensureRelease.indexOf("Verify checkout is the release tag");
   assert.ok(verifyStep >= 0, "ensure-release verifies the checkout");
@@ -1377,7 +1380,7 @@ test("desktop rollout validates the release tag before changing manifests", () =
     assert.ok(
       source.indexOf("git rev-parse") <
         (name === "finalize-rollout"
-          ? source.indexOf("gh release delete-asset")
+          ? source.indexOf('"${release_script[@]}" --delete-asset')
           : source.indexOf("attest-build-provenance")),
     );
   }
@@ -1593,6 +1596,10 @@ test("gpui-experimental is manual-only and publishes timestamped prereleases via
       mkdirSync(scriptsDir, { recursive: true });
 
       writeFileSync(
+        join(scriptsDir, "github-release.mjs"),
+        readFileSync(new URL("scripts/github-release.mjs", repoRoot), "utf8"),
+      );
+      writeFileSync(
         join(scriptsDir, "upload-release-assets.mjs"),
         readFileSync(new URL("scripts/upload-release-assets.mjs", repoRoot), "utf8"),
       );
@@ -1660,6 +1667,12 @@ if (args[0] === "api") {
     } else if (!args[i].startsWith("-")) {
       endpoint = args[i];
     }
+  }
+
+  if (method === "GET" && endpoint === "repos/getpaseo/paseo/releases?per_page=100") {
+    save();
+    process.stdout.write(JSON.stringify(Object.values(state.releases ?? {})));
+    process.exit(0);
   }
 
   if (method === "GET" && endpoint.startsWith("repos/getpaseo/paseo/releases/") && endpoint.includes("/assets")) {

@@ -1347,8 +1347,7 @@ export class Session {
       daemonState: this.daemonState,
       fileObserver: this.workspaceFileObserver,
       logger: this.sessionLogger,
-      workspaceRoots: async () =>
-        (await this.workspaceRegistry.listActive()).map((workspace) => workspace.cwd),
+      workspaceRoots: () => this.workspaceRegistry.listActive(),
       thumbnails: resolveExplorerThumbnails(options.explorerThumbnails, paseoHome),
     });
     this.tcpTunnelForwarder = new TcpTunnelForwarder({

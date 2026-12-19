@@ -97,7 +97,13 @@ function previewOf(view: View): CommandCenterTab | null {
 
 function scopeKey(scope: CommandCenterSearchScope): string {
   const workspace = scope.agentsOf;
-  return `${scope.includeBackground}:${workspace ? `${workspace.serverId}:${workspace.workspaceId}` : ""}`;
+  return JSON.stringify([
+    scope.includeBackground,
+    workspace?.key,
+    scope.acrossWorkspaces,
+    scope.project?.serverId,
+    scope.project?.projectKey,
+  ]);
 }
 
 /** The archive search behind one Command Center open. */

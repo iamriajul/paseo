@@ -1,4 +1,8 @@
-import { computeAndroidVersionCode, getNightlyBuildInfo, getReleaseInfoFromSourceTag } from "./release-version-utils.mjs";
+import {
+  computeAndroidVersionCode,
+  getNightlyBuildInfo,
+  getReleaseInfoFromSourceTag,
+} from "./release-version-utils.mjs";
 
 function usageAndExit(code = 1) {
   process.stderr.write(

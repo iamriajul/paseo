@@ -1,6 +1,6 @@
 import { useCallback, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { ExternalLink } from "lucide-react-native";
+import ExternalLink from "lucide-react-native/icons/external-link";
 import { withUnistyles } from "react-native-unistyles";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useToast } from "@/contexts/toast-api-context";

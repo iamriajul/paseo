@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Archive } from "lucide-react-native";
+import Archive from "lucide-react-native/icons/archive";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { ComposerTrackActions, ComposerTrackPill, ComposerTrackRow } from "@/composer/tracks";
 import { mutedIconColorMapping } from "@/components/ui/icon-button-chrome";

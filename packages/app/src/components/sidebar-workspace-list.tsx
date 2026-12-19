@@ -67,7 +67,11 @@ import { useIsCompactFormFactor } from "@/constants/layout";
 import { showsSidebarServiceStatus } from "@/constants/presentation";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import { useProjectIcons } from "@/projects/icons";
-import { buildBacklogRoute, buildNewWorkspaceRoute, buildProjectSettingsRoute } from "@/utils/host-routes";
+import {
+  buildBacklogRoute,
+  buildNewWorkspaceRoute,
+  buildProjectSettingsRoute,
+} from "@/utils/host-routes";
 import {
   shouldShowSidebarHostLabels,
   useSidebarProjectStatusBucket,

@@ -885,7 +885,8 @@ function AppShell() {
   const shouldShowAppChrome =
     storeReady &&
     (pathname === "/new" ||
-      pathname === "/backlog" || pathname === "/schedules" ||
+      pathname === "/backlog" ||
+      pathname === "/schedules" ||
       isCompactSettingsRoute ||
       routeHasKnownHost);
   return (

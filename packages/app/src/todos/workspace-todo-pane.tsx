@@ -7,13 +7,14 @@ import {
   type NativeSyntheticEvent,
   type TextInputKeyPressEventData,
 } from "react-native";
-import { Check, ListTodo, Plus, Trash2 } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import ListTodo from "lucide-react-native/icons/list-todo";
+import Plus from "lucide-react-native/icons/plus";
+import Trash2 from "lucide-react-native/icons/trash";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import {
-  EditingTextInput as TextInput,
-  type EditingTextInputHandle,
-} from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
 import {
   useWorkspaceTodoStore,
@@ -170,7 +171,7 @@ export const WorkspaceTodoPane = memo(function WorkspaceTodoPane({
             <View style={styles.addIconSlot}>
               <ThemedPlus size={16} uniProps={extraMutedColorMapping} />
             </View>
-            <TextInput
+            <FormTextInput
               ref={inputRef}
               style={styles.addInput}
               onChangeText={handleTextChange}
@@ -267,7 +268,7 @@ const WorkspaceTodoRow = memo(function WorkspaceTodoRow({
         ) : null}
       </Pressable>
 
-      <TextInput
+      <FormTextInput
         ref={rowInputRef}
         style={[styles.todoInput, todo.completed && styles.todoInputCompleted]}
         initialValue={todo.text}

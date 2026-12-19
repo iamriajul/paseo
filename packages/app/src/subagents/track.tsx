@@ -388,6 +388,7 @@ function SubagentLocation({
             label: hostLabel,
             color: "none" as const,
             icon: DEFAULT_HOST_ICON,
+            showIcon: false,
             showLabel: true,
           }
         : null),

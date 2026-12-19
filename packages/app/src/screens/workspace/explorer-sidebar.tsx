@@ -146,7 +146,8 @@ export function ExplorerSidebarDock({
                   onCopyAgentId={onCopyAgentId}
                   onCopyTerminalId={onCopyTerminalId}
                   onReloadAgent={onReloadAgent}
-                  onRenameTab={onRenameTab} onOpenAgentSettings={onOpenAgentSettings}
+                  onRenameTab={onRenameTab}
+                  onOpenAgentSettings={onOpenAgentSettings}
                   onCloseTabsToLeft={handleCloseTabsToLeft}
                   onCloseTabsToRight={handleCloseTabsToRight}
                   onCloseOtherTabs={handleCloseOtherTabs}

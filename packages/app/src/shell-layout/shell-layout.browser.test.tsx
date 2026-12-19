@@ -55,6 +55,8 @@ const FAKE_COMPACT_HEADER = <View style={FAKE_COMPACT_HEADER_STYLE} testID="fake
 const TEST_LAUNCHER: NewTabLauncher = {
   showChanges: false,
   showPullRequest: false,
+  showServerBrowser: false,
+  showCodeServer: false,
   showBrowser: false,
   terminalDisabled: true,
   launch: NOOP,

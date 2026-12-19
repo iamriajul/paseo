@@ -2,7 +2,8 @@ import { memo, useCallback, useMemo, useState, type ComponentType } from "react"
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import { ChevronsDownUp, ChevronsUpDown } from "lucide-react-native";
+import ChevronsDownUp from "lucide-react-native/icons/chevrons-down-up";
+import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useProviderIcon } from "@/components/provider-icons";

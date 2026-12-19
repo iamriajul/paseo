@@ -22,18 +22,27 @@ export function WorkspacesSectionHeader({ ruled, peek }: { ruled: boolean; peek:
   const isCompact = useIsCompactFormFactor();
   const collapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedWorkspaces);
   const toggle = useSidebarCollapsedSectionsStore((state) => state.toggleWorkspacesCollapsed);
-  const {onLayout,isBelow} = useContainerWidthBelow(300,{initialIsBelow:true});
+  const { onLayout, isBelow } = useContainerWidthBelow(300, { initialIsBelow: true });
   return (
-    <View onLayout={onLayout}><SidebarSectionHeader
-      title="Workspaces"
-      collapsed={collapsed}
-      onToggle={toggle}
-      ruled={ruled}
-      showRule={false}
-      peek={peek}
-      testID="sidebar-workspaces-section-header"
-      actions={isCompact ? undefined : <><SidebarGroupModeControl visible={!isBelow}/>{displayMenuAction}</>}
-    /></View>
+    <View onLayout={onLayout}>
+      <SidebarSectionHeader
+        title="Workspaces"
+        collapsed={collapsed}
+        onToggle={toggle}
+        ruled={ruled}
+        showRule={false}
+        peek={peek}
+        testID="sidebar-workspaces-section-header"
+        actions={
+          isCompact ? undefined : (
+            <>
+              <SidebarGroupModeControl visible={!isBelow} />
+              {displayMenuAction}
+            </>
+          )
+        }
+      />
+    </View>
   );
 }
 

@@ -9,7 +9,8 @@ import {
   type PressableStateCallbackType,
 } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { ChevronLeft, Folder } from "lucide-react-native";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import Folder from "lucide-react-native/icons/folder";
 import { useTranslation } from "react-i18next";
 import { MaterialFileIcon } from "@/components/material-file-icon";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";

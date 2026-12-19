@@ -1,7 +1,8 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Quote, X } from "lucide-react-native";
+import Quote from "lucide-react-native/icons/quote";
+import X from "lucide-react-native/icons/x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";

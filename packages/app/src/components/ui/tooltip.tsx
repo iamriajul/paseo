@@ -395,7 +395,11 @@ export function Tooltip({
       enabled,
       openOnPress: opensOnPress,
       opensOnHover,
-      interactive,scheduleOpen,cancelPendingOpen,scheduleGracefulClose,cancelPendingClose,
+      interactive,
+      scheduleOpen,
+      cancelPendingOpen,
+      scheduleGracefulClose,
+      cancelPendingClose,
     }),
     [
       isOpen,
@@ -405,7 +409,11 @@ export function Tooltip({
       enabled,
       opensOnPress,
       opensOnHover,
-      interactive,scheduleOpen,cancelPendingOpen,scheduleGracefulClose,cancelPendingClose,
+      interactive,
+      scheduleOpen,
+      cancelPendingOpen,
+      scheduleGracefulClose,
+      cancelPendingClose,
     ],
   );
 
@@ -522,8 +530,6 @@ export function TooltipTrigger({
           // RN Web's hover handling can vary across environments; pointer events are the most reliable.
           onMouseEnter: handleHoverIn,
           onMouseLeave: handleHoverOut,
-          onMouseEnter: handleHoverIn,
-          onMouseLeave: handleHoverOut,
         } as object)
       : null),
   };
@@ -547,8 +553,6 @@ export function TooltipTrigger({
       onFocus: composeEventHandlers(Reflect.get(rawProps, "onFocus"), handleFocus),
       onBlur: composeEventHandlers(Reflect.get(rawProps, "onBlur"), handleBlur),
       onPress: composeEventHandlers(Reflect.get(rawProps, "onPress"), handlePress),
-      onMouseEnter: composeEventHandlers(Reflect.get(rawProps, "onPointerEnter"), handleHoverIn),
-      onMouseLeave: composeEventHandlers(Reflect.get(rawProps, "onPointerLeave"), handleHoverOut),
       onMouseEnter: composeEventHandlers(Reflect.get(rawProps, "onMouseEnter"), handleHoverIn),
       onMouseLeave: composeEventHandlers(Reflect.get(rawProps, "onMouseLeave"), handleHoverOut),
     };
@@ -722,10 +726,11 @@ export function TooltipContent({
 
   if (!ctx.open || !ctx.enabled || (isWeb && !webTriggerVisible)) return null;
 
-
   const surface = (
     <FloatingSurface
-      role="tooltip" pointerEvents={ctx.interactive ? "auto":"none"} ref={ctx.contentRef}
+      role="tooltip"
+      pointerEvents={ctx.interactive ? "auto" : "none"}
+      ref={ctx.contentRef}
       entering={FadeIn.duration(80)}
       exiting={FadeOut.duration(80)}
       collapsable={false}
@@ -744,7 +749,7 @@ export function TooltipContent({
   // exact same positioning math as DropdownMenu, without hover feedback loops.
   if (isWeb) {
     return createPortal(
-      <View pointerEvents={ctx.interactive ? "box-none":"none"} style={styles.portalOverlay}>
+      <View pointerEvents={ctx.interactive ? "box-none" : "none"} style={styles.portalOverlay}>
         <View pointerEvents="box-none" style={frame.holder}>
           {surface}
         </View>
@@ -756,7 +761,7 @@ export function TooltipContent({
   if (rendersInPortal) {
     return (
       <Portal hostName={portalHostName}>
-        <View pointerEvents={ctx.interactive ? "box-none":"none"} style={styles.portalOverlay}>
+        <View pointerEvents={ctx.interactive ? "box-none" : "none"} style={styles.portalOverlay}>
           <View pointerEvents="box-none" style={frame.holder}>
             {surface}
           </View>

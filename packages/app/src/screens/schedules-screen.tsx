@@ -12,7 +12,7 @@ import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import Plus from "lucide-react-native/icons/plus";
 import Search from "lucide-react-native/icons/search";
 import { StyleSheet } from "react-native-unistyles";
-import { AdaptiveTextInput } from "@/components/adaptive-modal-sheet";
+import { FormTextInput } from "@/components/ui/form-field";
 import { MenuHeader } from "@/components/headers/menu-header";
 import { ExternalLink } from "@/components/ui/external-link";
 import { HostFilter } from "@/components/hosts/host-filter";
@@ -347,7 +347,7 @@ function SchedulesSearchField({
   return (
     <View style={styles.searchField}>
       <Search size={16} color={styles.searchIcon.color} />
-      <AdaptiveTextInput
+      <FormTextInput
         onChangeText={onChangeText}
         placeholder="Search schedules..."
         style={styles.searchInput}

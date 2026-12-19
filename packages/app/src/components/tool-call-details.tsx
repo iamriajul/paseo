@@ -461,7 +461,13 @@ function buildPaseoUnknownSections(
   targetAgentTitle: string | undefined,
 ): ReactNode[] | null {
   if (!toolName) return null;
-  const sections = buildPaseoToolDetailSections(toolName, detail.input, detail.output, mcp, targetAgentTitle);
+  const sections = buildPaseoToolDetailSections(
+    toolName,
+    detail.input,
+    detail.output,
+    mcp,
+    targetAgentTitle,
+  );
   if (!sections) return null;
   return sections.map((section) => <PaseoDetailSection key={section.title} section={section} />);
 }
@@ -522,7 +528,10 @@ function buildDetailSections(
     return [<ScrollablePlainTextSection key="plain-text" text={detail.text} ds={ds} />];
   }
   if (detail.type === "unknown") {
-    return buildPaseoUnknownSections(toolName, mcp, detail, targetAgentTitle) ?? buildUnknownSections(detail, ds, t);
+    return (
+      buildPaseoUnknownSections(toolName, mcp, detail, targetAgentTitle) ??
+      buildUnknownSections(detail, ds, t)
+    );
   }
   return [];
 }
@@ -577,7 +586,15 @@ export function ToolCallDetailsContent({
   const ds = useDetailStyles(detail, fillAvailableHeight);
   const diffLines = useDiffLines(detail);
 
-  const sections: ReactNode[] = buildDetailSections(toolName, mcp, detail, diffLines, ds, t, targetAgentTitle);
+  const sections: ReactNode[] = buildDetailSections(
+    toolName,
+    mcp,
+    detail,
+    diffLines,
+    ds,
+    t,
+    targetAgentTitle,
+  );
 
   if (errorText) {
     sections.push(<ErrorSection key="error" errorText={errorText} ds={ds} />);

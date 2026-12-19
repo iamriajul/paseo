@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Quote } from "lucide-react-native";
+import Quote from "lucide-react-native/icons/quote";
 import { withUnistyles } from "react-native-unistyles";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { ICON_SIZE, type Theme } from "@/styles/theme";

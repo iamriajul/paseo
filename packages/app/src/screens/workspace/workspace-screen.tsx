@@ -3551,7 +3551,8 @@ function WorkspaceScreenContent({
               onCopyAgentId={handleCopyAgentId}
               onCopyTerminalId={handleCopyTerminalId}
               onReloadAgent={handleReloadAgent}
-              onRenameTab={handleRenameTab} onOpenAgentSettings={handleOpenAgentSettings}
+              onRenameTab={handleRenameTab}
+              onOpenAgentSettings={handleOpenAgentSettings}
               onCloseTabsToLeft={handleCloseTabsToLeft}
               onCloseTabsToRight={handleCloseTabsToRight}
               onCloseOtherTabs={handleCloseOtherTabs}
@@ -3566,6 +3567,7 @@ function WorkspaceScreenContent({
       </AdaptiveWorkspaceChrome>
     );
   }, [
+    handleOpenAgentSettings,
     centerColumnChromeState.headerMode,
     compactHeaderLayout.header,
     centerColumnCompactHeader,

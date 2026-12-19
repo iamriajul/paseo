@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Lock } from "lucide-react-native";
+import Lock from "lucide-react-native/icons/lock";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Theme } from "@/styles/theme";

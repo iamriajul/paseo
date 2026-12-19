@@ -1825,8 +1825,6 @@ export const ar: TranslationResources = {
         select: "تحديد",
         archive: "أرشيف",
         archiveWorkspace: "أرشفة مساحة العمل",
-        markAsRead: "وضع علامة كمقروء",
-        markAsUnread: "وضع علامة كغير مقروء",
         hideFromSidebar: "إخفاء من الشريط الجانبي",
         archiving: "أرشفة...",
         hiding: "إخفاء...",
@@ -3441,6 +3439,7 @@ export const ar: TranslationResources = {
         resetSuccess: "تمت إعادة تعيين موافقات روابط التطبيقات الخارجية",
         loadFailed: "تعذر تحميل روابط التطبيقات الخارجية الموافق عليها",
         resetFailed: "تعذرت إعادة تعيين روابط التطبيقات الخارجية الموافق عليها",
+      },
       display: "العرض",
       keepAwake: {
         label: "إبقاء الشاشة مضاءة",

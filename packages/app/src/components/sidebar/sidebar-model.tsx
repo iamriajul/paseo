@@ -240,7 +240,14 @@ export function SidebarModelProvider({
       ...labelFilter,
     });
     return new Map(filtered.map((workspace) => [workspace.workspaceKey, workspace]));
-  }, [showBackground,warmCacheOnly,warmCache, labelFilter, resolvedProjectFilters, workspaceEntriesByKey]);
+  }, [
+    showBackground,
+    warmCacheOnly,
+    warmCache,
+    labelFilter,
+    resolvedProjectFilters,
+    workspaceEntriesByKey,
+  ]);
   const visibleWorkspaceKeysRef = useRef<Set<string>>(new Set());
   const visibleWorkspaceKeys = useMemo(() => {
     const next = new Set(filteredWorkspaceEntriesByKey.keys());

@@ -29,24 +29,9 @@ export type ClosedTabsByWorkspace = Readonly<
  * ephemeral launcher, or destroyed resident browser view.
  */
 export function isRecoverableClosedTabTarget(target: WorkspaceTabTarget): boolean {
-  switch (target.kind) {
-    case "terminal":
-    case "draft":
-    case "new_tab":
-    case "browser":
-      return false;
-    case "agent":
-    case "provider_subagent":
-    case "changes_tree":
-    case "files":
-    case "pull_request":
-    case "file":
-    case "working_diff":
-    case "plugin":
-    case "setup":
-    case "commit_diff":
-      return true;
-  }
+  return !["terminal", "draft", "new_tab", "browser", "server_browser", "codeServer"].includes(
+    target.kind,
+  );
 }
 
 export function createClosedWorkspaceTabsStore() {

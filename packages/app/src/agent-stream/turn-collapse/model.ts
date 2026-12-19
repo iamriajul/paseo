@@ -205,7 +205,12 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
         ? lastTurnStart(tail, runStart, runEnd)
         : runEnd;
     const replyIndex = findLastReplyIndex(tail, runStart, foldEnd);
-    if (!host || (host.kind !== "user_message" && host.kind !== "tool_call") || replyIndex < 0 || input.unfoldedHostIds.has(host.id)) {
+    if (
+      !host ||
+      (host.kind !== "user_message" && host.kind !== "tool_call") ||
+      replyIndex < 0 ||
+      input.unfoldedHostIds.has(host.id)
+    ) {
       output.push(...tail.slice(runStart, runEnd));
       return;
     }

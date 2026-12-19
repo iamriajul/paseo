@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import { Folder } from "lucide-react-native";
+import Folder from "lucide-react-native/icons/folder";
 import { Button } from "@/components/ui/button";
 import type { Theme } from "@/styles/theme";
 import { shortenPath } from "@/utils/shorten-path";

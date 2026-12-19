@@ -1822,8 +1822,6 @@ export const ja: TranslationResources = {
         select: "選択",
         archive: "アーカイブ",
         archiveWorkspace: "ワークスペースをアーカイブ",
-        markAsRead: "既読にする",
-        markAsUnread: "未読にする",
         hideFromSidebar: "サイドバーから非表示",
         archiving: "アーカイブ中...",
         hiding: "非表示にしています...",
@@ -3408,6 +3406,7 @@ export const ja: TranslationResources = {
         resetSuccess: "外部アプリリンクの許可をリセットしました",
         loadFailed: "許可された外部アプリリンクを読み込めませんでした",
         resetFailed: "許可された外部アプリリンクをリセットできませんでした",
+      },
       display: "表示",
       keepAwake: {
         label: "画面をオンのままにする",

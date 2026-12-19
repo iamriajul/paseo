@@ -1839,8 +1839,6 @@ export const fr: TranslationResources = {
         select: "Sélectionner",
         archive: "Archiver",
         archiveWorkspace: "Archiver l’espace de travail",
-        markAsRead: "Marquer comme lu",
-        markAsUnread: "Marquer comme non lu",
         hideFromSidebar: "Masquer de la barre latérale",
         archiving: "Archivage…",
         hiding: "Masquage…",
@@ -3446,6 +3444,7 @@ export const fr: TranslationResources = {
         resetSuccess: "Autorisations des liens vers des applications externes réinitialisées",
         loadFailed: "Impossible de charger les liens d'applications externes autorisés",
         resetFailed: "Impossible de réinitialiser les liens d'applications externes autorisés",
+      },
       display: "Affichage",
       keepAwake: {
         label: "Maintenir l'écran allumé",

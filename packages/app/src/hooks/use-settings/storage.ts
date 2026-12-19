@@ -34,7 +34,6 @@ import {
   DEFAULT_SIDEBAR_STATUS_SUBTITLE,
   type SidebarStatusSubtitle,
 } from "@/components/sidebar/display-preferences/workspace-subtitle";
-import { isNative } from "@/constants/platform";
 import type { VoiceInputMode } from "@/voice/voice-input-mode";
 import {
   DEFAULT_CONTENT_MAX_WIDTH,

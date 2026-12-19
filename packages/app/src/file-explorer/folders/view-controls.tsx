@@ -1,7 +1,12 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { withUnistyles } from "react-native-unistyles";
-import { Grid2x2, Grid3x3, LayoutGrid, List, Scaling, Square } from "lucide-react-native";
+import Grid2x2 from "lucide-react-native/icons/grid-2x2";
+import Grid3x3 from "lucide-react-native/icons/grid-3x3";
+import LayoutGrid from "lucide-react-native/icons/layout-grid";
+import List from "lucide-react-native/icons/list";
+import Scaling from "lucide-react-native/icons/scaling";
+import Square from "lucide-react-native/icons/square";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { paneContentToolbarIconSize, ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import type { Theme } from "@/styles/theme";

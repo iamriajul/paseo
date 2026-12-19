@@ -81,6 +81,22 @@ export function SettingsCard({ children, testID }: { children: ReactNode; testID
   );
 }
 
+export function SettingsHint({
+  children,
+  testID,
+  numberOfLines,
+}: {
+  children: ReactNode;
+  testID?: string;
+  numberOfLines?: number;
+}) {
+  const layout = useSettingsRowLayout();
+  return (
+    <Text style={layout.hint} testID={testID} numberOfLines={numberOfLines}>
+      {children}
+    </Text>
+  );
+}
 export function SettingsRow({
   label,
   leading,

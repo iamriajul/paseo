@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import type { PluginFilePanelProps } from "@getpaseo/plugin/client";
+import type { BuiltinFilePanelProps } from "../panels";
 import { useTranslation } from "react-i18next";
 import { mediaFormat } from "./formats";
 import { MediaMessage } from "./message";
 import { MediaPlayer } from "./player";
 
 /** Video and audio: plays the file with seeking, streamed from the host. */
-export function MediaPanel({ file, params, workspaceId, host }: PluginFilePanelProps) {
+export function MediaPanel({ file, params, workspaceId, host }: BuiltinFilePanelProps) {
   const { t } = useTranslation();
   const format = mediaFormat(params.path);
   // A file rewritten on disk plays again from its new bytes.

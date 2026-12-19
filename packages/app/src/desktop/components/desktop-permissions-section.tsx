@@ -1,3 +1,4 @@
+import { SettingsRow } from "@/components/settings";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { View, Text, type PressableStateCallbackType } from "react-native";
@@ -21,7 +22,6 @@ import {
   type AttentionSoundPreset,
 } from "@/hooks/use-settings";
 import { playAttentionSound } from "@/utils/attention-sound";
-import { settingsStyles } from "@/styles/settings";
 
 import type { Theme } from "@/styles/theme";
 import { ICON_SIZE } from "@/styles/theme";
@@ -136,111 +136,97 @@ export function DesktopPermissionsSection() {
     return null;
   }
 
+  const presetMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        style={dropdownTriggerStyle}
+        accessibilityLabel={t("settings.permissions.attention.preset.accessibilityLabel", {
+          value: selectedPresetLabel,
+        })}
+        testID="attention-sound-preset"
+      >
+        <Text style={styles.triggerText} numberOfLines={1}>
+          {selectedPresetLabel}
+        </Text>
+        <ThemedChevronDown size={ICON_SIZE.sm} uniProps={mutedColorMapping} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="bottom"
+        align="end"
+        width={220}
+        testID="attention-sound-preset-menu"
+      >
+        {ATTENTION_SOUND_PRESETS.map((preset) => (
+          <DropdownMenuItem
+            key={preset}
+            selected={settings.attentionSoundPreset === preset}
+            onSelect={presetSelectHandlers[preset]}
+            testID={`attention-sound-preset-${preset}`}
+          >
+            {t(attentionPresetLabelKey(preset))}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   return (
     <>
-    <SettingsSection title={t("settings.permissions.title")} trailing={refreshButton}>
-      <SettingsCard>
-        <DesktopPermissionRow
-          title={t("settings.permissions.microphone")}
-          status={snapshot?.microphone ?? null}
-          isRequesting={requestingPermission === "microphone"}
-          onRequest={handleRequestMicrophone}
-          labels={permissionLabels}
-        />
-      </SettingsCard>
-    </SettingsSection>
-<SettingsSection title={t("settings.permissions.attention.title")}>
-        <View style={settingsStyles.card}>
-          <View style={settingsStyles.row}>
-            <View style={settingsStyles.rowContent}>
-              <Text style={settingsStyles.rowTitle}>
-                {t("settings.permissions.attention.intrusive.label")}
-              </Text>
-              <Text style={settingsStyles.rowHint}>
-                {t("settings.permissions.attention.intrusive.description")}
-              </Text>
-            </View>
+      <SettingsSection title={t("settings.permissions.title")} trailing={refreshButton}>
+        <SettingsCard>
+          <DesktopPermissionRow
+            title={t("settings.permissions.microphone")}
+            status={snapshot?.microphone ?? null}
+            isRequesting={requestingPermission === "microphone"}
+            onRequest={handleRequestMicrophone}
+            labels={permissionLabels}
+          />
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title={t("settings.permissions.attention.title")}>
+        <SettingsCard>
+          <SettingsRow
+            label={t("settings.permissions.attention.intrusive.label")}
+            hint={t("settings.permissions.attention.intrusive.description")}
+          >
             <Switch
               value={settings.attentionIntrusiveMode}
               onValueChange={handleIntrusiveChange}
               accessibilityLabel={t("settings.permissions.attention.intrusive.label")}
               testID="attention-intrusive-switch"
             />
-          </View>
-          <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-            <View style={settingsStyles.rowContent}>
-              <Text style={settingsStyles.rowTitle}>
-                {t("settings.permissions.attention.bubble.label")}
-              </Text>
-              <Text style={settingsStyles.rowHint}>
-                {t("settings.permissions.attention.bubble.description")}
-              </Text>
-            </View>
+          </SettingsRow>
+
+          <SettingsRow
+            label={t("settings.permissions.attention.bubble.label")}
+            hint={t("settings.permissions.attention.bubble.description")}
+          >
             <Switch
               value={settings.attentionOsBubbleEnabled}
               onValueChange={handleBubbleChange}
               accessibilityLabel={t("settings.permissions.attention.bubble.label")}
               testID="attention-bubble-switch"
             />
-          </View>
-          <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-            <View style={settingsStyles.rowContent}>
-              <Text style={settingsStyles.rowTitle}>
-                {t("settings.permissions.attention.sound.label")}
-              </Text>
-              <Text style={settingsStyles.rowHint}>
-                {t("settings.permissions.attention.sound.description")}
-              </Text>
-            </View>
+          </SettingsRow>
+
+          <SettingsRow
+            label={t("settings.permissions.attention.sound.label")}
+            hint={t("settings.permissions.attention.sound.description")}
+          >
             <Switch
               value={settings.attentionSoundEnabled}
               onValueChange={handleSoundChange}
               accessibilityLabel={t("settings.permissions.attention.sound.label")}
               testID="attention-sound-switch"
             />
-          </View>
-          <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-            <View style={settingsStyles.rowContent}>
-              <Text style={settingsStyles.rowTitle}>
-                {t("settings.permissions.attention.preset.label")}
-              </Text>
-              <Text style={settingsStyles.rowHint}>
-                {t("settings.permissions.attention.preset.description")}
-              </Text>
-            </View>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                style={dropdownTriggerStyle}
-                accessibilityLabel={t("settings.permissions.attention.preset.accessibilityLabel", {
-                  value: selectedPresetLabel,
-                })}
-                testID="attention-sound-preset"
-              >
-                <Text style={styles.triggerText} numberOfLines={1}>
-                  {selectedPresetLabel}
-                </Text>
-                <ThemedChevronDown size={ICON_SIZE.sm} uniProps={mutedColorMapping} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="bottom"
-                align="end"
-                width={220}
-                testID="attention-sound-preset-menu"
-              >
-                {ATTENTION_SOUND_PRESETS.map((preset) => (
-                  <DropdownMenuItem
-                    key={preset}
-                    selected={settings.attentionSoundPreset === preset}
-                    onSelect={presetSelectHandlers[preset]}
-                    testID={`attention-sound-preset-${preset}`}
-                  >
-                    {t(attentionPresetLabelKey(preset))}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </View>
-        </View>
+          </SettingsRow>
+
+          <SettingsRow
+            label={t("settings.permissions.attention.preset.label")}
+            hint={t("settings.permissions.attention.preset.description")}
+          >
+            {presetMenu}
+          </SettingsRow>
+        </SettingsCard>
       </SettingsSection>
     </>
   );

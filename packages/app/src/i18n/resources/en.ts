@@ -1822,8 +1822,6 @@ export const en = {
         select: "Select",
         archive: "Archive",
         archiveWorkspace: "Archive workspace",
-        markAsRead: "Mark as read",
-        markAsUnread: "Mark as unread",
         hideFromSidebar: "Hide from sidebar",
         archiving: "Archiving...",
         hiding: "Hiding...",
@@ -3542,6 +3540,7 @@ export const en = {
         resetSuccess: "External app link approvals reset",
         loadFailed: "Unable to load approved external app links",
         resetFailed: "Unable to reset approved external app links",
+      },
       display: "Display",
       keepAwake: {
         label: "Keep screen awake",

@@ -1,6 +1,7 @@
 import { memo, useCallback, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
-import { Play, ShieldOff } from "lucide-react-native";
+import Play from "lucide-react-native/icons/play";
+import ShieldOff from "lucide-react-native/icons/shield-off";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import {
   buildClosedPermissionGoAheadPrompt,

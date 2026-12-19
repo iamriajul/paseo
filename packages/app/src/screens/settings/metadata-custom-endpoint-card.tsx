@@ -1,3 +1,4 @@
+import { SettingsRow } from "@/components/settings";
 import React, { useCallback, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -180,15 +181,10 @@ export function MetadataCustomEndpointCard({ serverId }: { serverId: string }) {
 
   return (
     <View style={settingsStyles.card} testID="host-page-metadata-custom-endpoint-card">
-      <View style={settingsStyles.row}>
-        <View style={settingsStyles.rowContent}>
-          <Text style={settingsStyles.rowTitle}>
-            {t("settings.host.orchestration.metadataEndpoint.title")}
-          </Text>
-          <Text style={settingsStyles.rowHint}>
-            {t("settings.host.orchestration.metadataEndpoint.hint")}
-          </Text>
-        </View>
+      <SettingsRow
+        label={t("settings.host.orchestration.metadataEndpoint.title")}
+        hint={t("settings.host.orchestration.metadataEndpoint.hint")}
+      >
         <Switch
           value={draft.enabled}
           onValueChange={handleEnabledChange}
@@ -198,7 +194,7 @@ export function MetadataCustomEndpointCard({ serverId }: { serverId: string }) {
           )}
           testID="host-page-metadata-custom-endpoint-switch"
         />
-      </View>
+      </SettingsRow>
 
       {draft.enabled ? (
         <View style={styles.fields}>

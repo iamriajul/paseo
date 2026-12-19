@@ -126,6 +126,7 @@ const COMMIT_PANE_CONTEXT: PaneContextValue = {
   closeCurrentTab: () => {},
   retargetCurrentTab: () => {},
   setCurrentTabState: () => {},
+  openUrlInBrowserTab: () => false,
   openFileInWorkspace: () => {},
   openImportSheet: () => {},
 };

@@ -72,7 +72,12 @@ export interface UnsettledTurn {
   startedAt: Date | null;
 }
 
-export const TURN_PRESENTATION_IDLE: TurnPresentation = { isActive:false, isCancelling:false, startedAt:null, turnId:null };
+export const TURN_PRESENTATION_IDLE: TurnPresentation = {
+  isActive: false,
+  isCancelling: false,
+  startedAt: null,
+  turnId: null,
+};
 
 export function resolveTurnPresentation(
   liveness: TurnLiveness,

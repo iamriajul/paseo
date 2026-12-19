@@ -1,3 +1,4 @@
+import { SettingsRow, SettingsHint } from "@/components/settings";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -325,13 +326,10 @@ export function MobileNotificationsSection() {
   return (
     <SettingsSection title={t("settings.permissions.mobile.title")}>
       <View style={settingsStyles.card}>
-        <View style={settingsStyles.row}>
-          <View style={settingsStyles.rowContent}>
-            <Text style={settingsStyles.rowTitle}>
-              {t("settings.permissions.mobile.permission.label")}
-            </Text>
-            <Text style={settingsStyles.rowHint}>{permissionLabel}</Text>
-          </View>
+        <SettingsRow
+          label={t("settings.permissions.mobile.permission.label")}
+          hint={permissionLabel}
+        >
           <Button
             variant="secondary"
             onPress={onPressRequestPermission}
@@ -340,84 +338,82 @@ export function MobileNotificationsSection() {
           >
             {t("settings.permissions.mobile.permission.request")}
           </Button>
+        </SettingsRow>
+
+        <View style={settingsStyles.rowBorder}>
+          <SettingsRow
+            label={t("settings.permissions.mobile.projectId.label")}
+            hint={projectIdLabel}
+          ></SettingsRow>
         </View>
 
-        <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-          <View style={settingsStyles.rowContent}>
-            <Text style={settingsStyles.rowTitle}>
-              {t("settings.permissions.mobile.projectId.label")}
-            </Text>
-            <Text style={settingsStyles.rowHint} numberOfLines={2}>
-              {projectIdLabel}
-            </Text>
-          </View>
+        <View style={settingsStyles.rowBorder}>
+          <SettingsRow
+            label={t("settings.permissions.mobile.token.label")}
+            hint={
+              <>
+                <SettingsHint numberOfLines={2}>{tokenLabel}</SettingsHint>
+                <SettingsHint>
+                  {t("settings.permissions.mobile.hosts.connected", { count: connectedHostCount })}
+                </SettingsHint>
+              </>
+            }
+          >
+            <View style={styles.actionColumn}>
+              <Button
+                variant="secondary"
+                onPress={onPressCopyToken}
+                disabled={state.isBusy || !state.token}
+                testID="mobile-notifications-copy-token"
+              >
+                {t("settings.permissions.mobile.token.copy")}
+              </Button>
+            </View>
+          </SettingsRow>
         </View>
 
-        <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-          <View style={settingsStyles.rowContent}>
-            <Text style={settingsStyles.rowTitle}>
-              {t("settings.permissions.mobile.token.label")}
-            </Text>
-            <Text style={settingsStyles.rowHint} numberOfLines={2}>
-              {tokenLabel}
-            </Text>
-            <Text style={settingsStyles.rowHint}>
-              {t("settings.permissions.mobile.hosts.connected", { count: connectedHostCount })}
-            </Text>
-          </View>
-          <View style={styles.actionColumn}>
-            <Button
-              variant="secondary"
-              onPress={onPressCopyToken}
-              disabled={state.isBusy || !state.token}
-              testID="mobile-notifications-copy-token"
-            >
-              {t("settings.permissions.mobile.token.copy")}
-            </Button>
-          </View>
-        </View>
-
-        <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-          <View style={settingsStyles.rowContent}>
-            <Text style={settingsStyles.rowTitle}>
-              {t("settings.permissions.mobile.actions.label")}
-            </Text>
-            <Text style={settingsStyles.rowHint}>
-              {t("settings.permissions.mobile.actions.description")}
-            </Text>
-            {state.lastActionMessage ? (
-              <Text style={styles.feedbackMessage}>{state.lastActionMessage}</Text>
-            ) : null}
-            {state.lastActionError ? (
-              <Text style={styles.feedbackError}>{state.lastActionError}</Text>
-            ) : null}
-          </View>
-          <View style={styles.actionColumn}>
-            <Button
-              variant="secondary"
-              onPress={onPressRegister}
-              disabled={state.isBusy}
-              testID="mobile-notifications-register"
-            >
-              {t("settings.permissions.mobile.actions.register")}
-            </Button>
-            <Button
-              variant="secondary"
-              onPress={onPressTestLocal}
-              disabled={state.isBusy}
-              testID="mobile-notifications-test-local"
-            >
-              {t("settings.permissions.mobile.actions.testLocal")}
-            </Button>
-            <Button
-              variant="ghost"
-              onPress={onPressRefresh}
-              disabled={state.isBusy}
-              testID="mobile-notifications-refresh"
-            >
-              {t("settings.permissions.refresh")}
-            </Button>
-          </View>
+        <View style={settingsStyles.rowBorder}>
+          <SettingsRow
+            label={t("settings.permissions.mobile.actions.label")}
+            hint={
+              <>
+                <SettingsHint>{t("settings.permissions.mobile.actions.description")}</SettingsHint>
+                {state.lastActionMessage ? (
+                  <Text style={styles.feedbackMessage}>{state.lastActionMessage}</Text>
+                ) : null}
+                {state.lastActionError ? (
+                  <Text style={styles.feedbackError}>{state.lastActionError}</Text>
+                ) : null}
+              </>
+            }
+          >
+            <View style={styles.actionColumn}>
+              <Button
+                variant="secondary"
+                onPress={onPressRegister}
+                disabled={state.isBusy}
+                testID="mobile-notifications-register"
+              >
+                {t("settings.permissions.mobile.actions.register")}
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={onPressTestLocal}
+                disabled={state.isBusy}
+                testID="mobile-notifications-test-local"
+              >
+                {t("settings.permissions.mobile.actions.testLocal")}
+              </Button>
+              <Button
+                variant="ghost"
+                onPress={onPressRefresh}
+                disabled={state.isBusy}
+                testID="mobile-notifications-refresh"
+              >
+                {t("settings.permissions.refresh")}
+              </Button>
+            </View>
+          </SettingsRow>
         </View>
       </View>
     </SettingsSection>

@@ -337,7 +337,6 @@ describe("collapseTurns", () => {
     expect(ids(result.tail)).toEqual(["u1", "turn-summary:u1", "r1", "u2", "c2", "r2"]);
     expect([...result.summaryRowsByHostId.keys()]).toEqual(["u1"]);
   });
-});
 
   describe("a host whose turn spans wakes", () => {
     const inTurn = (turnId: string, items: StreamItem[]) =>

@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useState, type ReactElement } from "react";
 import { View, Text } from "react-native";
-import { Database, Flame } from "lucide-react-native";
+import Database from "lucide-react-native/icons/database";
+import Flame from "lucide-react-native/icons/flame";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import {
   FIVE_MINUTE_CACHE_WINDOW_MS,

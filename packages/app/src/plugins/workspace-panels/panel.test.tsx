@@ -182,6 +182,7 @@ describe("PluginPanel params, identity, revision, and tab.state delivery", () =>
                   useWorkspaceLayoutStore
                     .getState()
                     .setTabState(WORKSPACE_KEY, tab.tabId, nextState as never),
+                openUrlInBrowserTab: () => false,
                 openFileInWorkspace: () => {},
                 openImportSheet: () => {},
               }

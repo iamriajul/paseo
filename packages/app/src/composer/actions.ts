@@ -277,6 +277,8 @@ export function resolveOptimisticSteerTurnId(input: {
   if (input.supportsActiveTurnSteering === false) return undefined;
   if (isLeadingSlashCommand(input.text)) return undefined;
   return input.activeTurnId;
+}
+
 async function dispatchStagedProviderSwitch(
   input: DispatchComposerAgentMessageInput,
   params: {

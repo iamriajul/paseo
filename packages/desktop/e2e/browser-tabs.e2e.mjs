@@ -1990,7 +1990,8 @@ async function main() {
     const checkPinnedTabs = async () => {
       const pinnedClient = await connectBrowserToolClient(
         daemonPort,
-        await createCallerAgent(daemonPort, workspaceIds[2]),
+        paseoHome,
+        await createCallerAgent(daemonPort, paseoHome, workspaceIds[2]),
       );
       try {
         return await runPinnedTabsRegression({

@@ -24,7 +24,7 @@ const gateway: ResolvedGatewayConfig = {
 };
 
 function makeHome(): string {
-  return createTempDirSync("paseo-shim-test-", { cleanup: "manual" });
+  return createTempDirSync("paseo-shim-test-");
 }
 
 describe.skipIf(process.platform === "win32")("ensureHarnessShims", () => {

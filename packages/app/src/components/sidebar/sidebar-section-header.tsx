@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, View, type LayoutChangeEvent } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { DensityIcon } from "@/components/ui/density-icon";
 import { PressRow } from "@/components/ui/press-row";
@@ -88,14 +88,30 @@ export function SidebarSectionHeader({
   const sizing = controlSizingForLayout(useIsCompactFormFactor());
   const hitSlop = useMemo(() => sectionHeaderHitSlop(sizing), [sizing]);
   const chevronAfterTitle = chevron === "afterTitle" && (hovered || revealsWithoutHover);
+  // Keep the fold button's bounds clear of the grouping control and its separate press targets.
+  const [actionsWidth, setActionsWidth] = useState(0);
+  const measureActions = useCallback(
+    (event: LayoutChangeEvent) => setActionsWidth(event.nativeEvent.layout.width),
+    [],
+  );
+  const pressTargetStyle = useMemo(
+    () =>
+      actions && chevron === "afterTitle"
+        ? { right: actionsWidth + LIST_INSET + SIDEBAR_CONTENT_END_INSET }
+        : undefined,
+    [actions, actionsWidth, chevron],
+  );
   const actionSlot = useMemo(
     () =>
       actions ? (
-        <View style={[styles.actions, chevron === "trailing" && styles.actionsBesideChevron]}>
+        <View
+          onLayout={measureActions}
+          style={[styles.actions, chevron === "trailing" && styles.actionsBesideChevron]}
+        >
           {actions}
         </View>
       ) : null,
-    [actions, chevron],
+    [actions, chevron, measureActions],
   );
   const trailingChevron = useMemo(
     () =>
@@ -130,6 +146,7 @@ export function SidebarSectionHeader({
       onHoverIn={handleHoverIn}
       onHoverOut={handleHoverOut}
       highlightStyle={sidebarGroupStyles.headerPressed}
+      pressTargetStyle={pressTargetStyle}
       pressTestID={testID}
       contentStyle={styles.content}
       actions={actionSlot}

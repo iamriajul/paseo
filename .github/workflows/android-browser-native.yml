@@ -8,7 +8,7 @@ name: Android Browser native
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "!v*-nightly.*"]
     paths: &android_browser_paths
       - ".github/workflows/android-browser-native.yml"
       - "package-lock.json"

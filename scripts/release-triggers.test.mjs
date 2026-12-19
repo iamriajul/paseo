@@ -118,6 +118,7 @@ function evaluateJobIf(expression, context) {
     .trim()
     .replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1")
     .replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]')
+    .replace(/\.outputs\.([\w-]+)/g, '.outputs?.["$1"]')
     .replace(/\bafter\.([\w-]+)/g, 'after["$1"]')
     .replace(/([\w\]])\.(?=[A-Za-z_])/g, "$1?.");
   return runInNewContext(source, {
@@ -146,10 +147,12 @@ const NIGHTLY_VERSION = "0.21.8-nightly.20261218.1";
 const NIGHTLY_TAG = nightlyReleaseTag(NIGHTLY_VERSION);
 const PRODUCTION_PUBLISHERS = [
   ".github/workflows/android-apk-release.yml",
+  ".github/workflows/android-browser-native.yml",
   ".github/workflows/deploy-app.yml",
   ".github/workflows/deploy-website.yml",
   ".github/workflows/desktop-release.yml",
   ".github/workflows/docker.yml",
+  ".github/workflows/npm-global-install-release.yml",
   ".github/workflows/npm-release.yml",
   ".github/workflows/release-notes-sync.yml",
   "packages/app/.eas/workflows/release-mobile.yml",
@@ -359,31 +362,47 @@ test("a Nightly Android APK dispatch skips ensure-release and builds only the AP
     nightly_version: NIGHTLY_VERSION,
   };
   const github = {
+    repository_owner: "getpaseo",
     event_name: "workflow_dispatch",
     ref: "refs/heads/main",
     ref_name: "main",
     event: { inputs },
   };
-  const needs = { "ensure-release": { result: "skipped" } };
+  const targets = { result: "success", outputs: { "android-apk": "true" } };
+  const needs = { "release-targets": targets, "ensure-release": { result: "skipped" } };
   assert.deepEqual(
     startedWorkflows({ name: "workflow_dispatch", workflow: "android-apk-release.yml" }),
     [path],
   );
-  assert.deepEqual(runningJobs(path, { github, inputs, needs }), ["publish-android-apk"]);
+  assert.deepEqual(runningJobs(path, { github, inputs, needs }), [
+    "release-targets",
+    "publish-android-apk-eas",
+  ]);
+  assert.deepEqual(
+    runningJobs(path, { github: { ...github, repository_owner: "iamriajul" }, inputs, needs }),
+    ["release-targets"],
+  );
 
   // Tag-triggered Stable Android APK still runs both ensure-release and publish-android-apk.
   const stableGithub = {
+    repository_owner: "getpaseo",
     event_name: "push",
     ref: "refs/tags/v0.21.4",
     ref_name: "v0.21.4",
     event: {},
   };
+  const stableNeeds = { "release-targets": targets, "ensure-release": { result: "success" } };
+  assert.deepEqual(runningJobs(path, { github: stableGithub, needs: stableNeeds }), [
+    "release-targets",
+    "ensure-release",
+    "publish-android-apk-eas",
+  ]);
   assert.deepEqual(
     runningJobs(path, {
-      github: stableGithub,
-      needs: { "ensure-release": { result: "success" } },
+      github: { ...stableGithub, repository_owner: "iamriajul" },
+      needs: stableNeeds,
     }),
-    ["ensure-release", "publish-android-apk"],
+    ["release-targets", "ensure-release", "publish-fork-android-apk"],
   );
 });
 
@@ -403,12 +422,19 @@ test("a Nightly desktop dispatch builds every platform without creating or final
     ref_name: "main",
     event: { inputs },
   };
-  const needs = { "create-release": { result: "skipped" } };
+  const needs = {
+    "release-targets": {
+      result: "success",
+      outputs: { "desktop-macos": "true", "desktop-linux": "true", "desktop-windows": "true" },
+    },
+    "create-release": { result: "skipped" },
+  };
   assert.deepEqual(
     startedWorkflows({ name: "workflow_dispatch", workflow: "desktop-release.yml" }),
     [path],
   );
   assert.deepEqual(runningJobs(path, { github, inputs, needs }), [
+    "release-targets",
     "publish-macos",
     "publish-linux",
     "publish-windows",

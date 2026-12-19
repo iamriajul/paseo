@@ -488,7 +488,7 @@ async function openBrowserTabForRequest(params: {
   let targetPartition: string | undefined;
   let routingMode: "host" | "local" | undefined;
   if (hostRouting.kind === "remote") {
-    const prepared = await prepareHostBrowserPartition(serverId);
+    const prepared = await prepareHostBrowserPartition(serverId, { workspaceId });
     if (!prepared.ok) {
       return browserAutomationFailure({
         requestId: request.requestId,

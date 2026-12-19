@@ -192,7 +192,8 @@ describe("workspace loopback proxy multi-tab lifecycle", () => {
     // its webContents to a browserId. Its session still identifies it.
     const credentials = resolveBrowserLoopbackProxyCredentials({
       browserId: null,
-      guestUsesPartition: (partition) => partition === "persist:paseo-browser-workspace-ws-early",
+      guestUsesPartition: (partition) =>
+        partition === "persist:paseo-browser~server-remote~ws-early",
       isProxy: true,
       host: "127.0.0.1",
       port,
@@ -201,7 +202,8 @@ describe("workspace loopback proxy multi-tab lifecycle", () => {
     expect(
       resolveBrowserLoopbackProxyCredentials({
         browserId: null,
-        guestUsesPartition: (partition) => partition === "persist:paseo-browser-workspace-other",
+        guestUsesPartition: (partition) =>
+          partition === "persist:paseo-browser~server-remote~other",
         isProxy: true,
         host: "127.0.0.1",
         port,

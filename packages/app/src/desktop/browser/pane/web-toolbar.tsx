@@ -2,20 +2,19 @@ import { useCallback, useMemo, useRef, type ReactElement, type ReactNode } from 
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronDown,
-  MousePointer2,
-  RotateCw,
-  Wrench,
-} from "lucide-react-native";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import MousePointer2 from "lucide-react-native/icons/mouse-pointer-2";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
+import Wrench from "lucide-react-native/icons/wrench";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   browserDevicePresetIdForSize,
@@ -37,7 +36,7 @@ const ThemedChevronDown = withUnistyles(ChevronDown);
 const ThemedMousePointer2 = withUnistyles(MousePointer2);
 const ThemedRotateCw = withUnistyles(RotateCw);
 const ThemedWrench = withUnistyles(Wrench);
-const ThemedUrlInput = withUnistyles(EditingTextInput, (theme) => ({
+const ThemedUrlInput = withUnistyles(FormTextInput, (theme) => ({
   placeholderTextColor: theme.colors.foregroundMuted,
 }));
 

@@ -3,7 +3,7 @@ import type { WorkspaceLabelDefinition } from "@getpaseo/protocol/workspace-labe
 import type { PrHint } from "@/git/pr-hint";
 import { DEFAULT_SIDEBAR_CHECKS_DISPLAY } from "@/components/sidebar/display-preferences/checks-display";
 import { DEFAULT_SIDEBAR_ROW_ITEMS } from "@/components/sidebar/display-preferences/row-items";
-import { selectMetaRowItems } from "./meta-items";
+import { loneHeartbeatText, selectMetaRowItems } from "./meta-items";
 import type { WorkspaceServiceSummary } from "./service-summary";
 
 const PR_HINT: PrHint = {
@@ -164,6 +164,15 @@ describe("selectMetaRowItems", () => {
   it("keeps a change request whose forge reports no checks", () => {
     const items = select({ prHint: { ...PR_HINT, checksStatus: undefined } });
     expect(kinds(items)).toEqual(["host", "changeRequest", "services", "labels"]);
+  });
+
+  it("keeps a lone heartbeat on the title line without moving other timers", () => {
+    const heartbeat = { kind: "heartbeat", text: "in 12m" } as const;
+    expect(loneHeartbeatText([])).toBeNull();
+    expect(loneHeartbeatText([heartbeat])).toBe("in 12m");
+    expect(
+      loneHeartbeatText(select({ heartbeatText: heartbeat.text, cacheWarmText: "4m" })),
+    ).toBeNull();
   });
 
   it("shows the cache warm-up countdown beside the heartbeat, even with every row item hidden", () => {

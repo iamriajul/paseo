@@ -793,7 +793,7 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 
 **sidebar background heartbeat indicators**
 
-Show running indicator for background tasks/shells with bash icon and heartbeat next-run pill in workspace sidebar meta row
+Show running indicator for background tasks/shells with bash icon and heartbeat next-run pill in the sidebar. Keep a lone timer beside the title so adding a heartbeat leaves the row height unchanged.
 
 ```bash
 npx vitest run packages/app/src/components/sidebar/workspace-meta-row/meta-items.test.ts packages/app/src/heartbeats/track-presentation.test.ts packages/app/src/background-tasks/track-presentation.test.ts --bail=1

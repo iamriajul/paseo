@@ -77,7 +77,14 @@ const warningMapping = (theme: Theme) => ({ color: theme.colors.statusWarning })
  * `WorkspaceMetaRow` is the sidebar's line, which draws what the user's display preferences
  * allow. `WorkspaceMetaLine` is the line itself, for a surface that chooses its own items.
  */
-export function WorkspaceMetaRow({
+export function WorkspaceMetaRow(props: Parameters<typeof useWorkspaceMetaRowItems>[0]) {
+  const items = useWorkspaceMetaRowItems(props);
+  return (
+    <WorkspaceMetaLine items={items} hostBadge={props.hostBadge} workspace={props.workspace} />
+  );
+}
+
+export function useWorkspaceMetaRowItems({
   currentBranch,
   projectName,
   hostBadge,
@@ -86,7 +93,6 @@ export function WorkspaceMetaRow({
   serviceSummary,
   todoSummary = null,
   labels = EMPTY_LABELS,
-  workspace = null,
   heartbeatText = null,
   cacheWarmText = null,
   cacheWarmCapped = false,
@@ -134,7 +140,7 @@ export function WorkspaceMetaRow({
     cacheWarmFlash,
     cacheMisses,
   });
-  return <WorkspaceMetaLine items={items} hostBadge={hostBadge} workspace={workspace} />;
+  return items;
 }
 
 /**
@@ -470,7 +476,7 @@ function CacheWarmItem({
   );
 }
 
-function HeartbeatItem({ text }: { text: string }) {
+export function HeartbeatItem({ text }: { text: string }) {
   return (
     <View style={styles.item} accessibilityLabel={text} testID="sidebar-workspace-heartbeat">
       <ThemedCalendarClock size={META_ICON_SIZE} uniProps={mutedMapping} />

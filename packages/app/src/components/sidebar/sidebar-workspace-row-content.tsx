@@ -18,9 +18,12 @@ import {
 } from "@/components/sidebar/sidebar-metrics";
 import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
 import {
-  WorkspaceMetaRow,
+  WorkspaceMetaLine,
+  HeartbeatItem,
+  useWorkspaceMetaRowItems,
   type WorkspaceServiceSummary,
 } from "@/components/sidebar/workspace-meta-row";
+import { loneHeartbeatText } from "./workspace-meta-row/meta-items";
 import { WorkspaceHoverCard } from "@/components/workspace-hover-card";
 import { isHoverPointer } from "@/components/ui/menu/menu-pointer";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
@@ -305,6 +308,22 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
     return pill.segments[0]?.text ?? null;
   }, [heartbeatRows, t]);
 
+  const metaItems = useWorkspaceMetaRowItems({
+    currentBranch: workspace.currentBranch,
+    projectName: leadingProjectName,
+    hostBadge: hostBadge ?? null,
+    projectSubtitle,
+    prHint: workspace.prHint,
+    serviceSummary,
+    todoSummary,
+    labels,
+    heartbeatText,
+    cacheWarmText: cacheWarm.text,
+    cacheWarmCapped: cacheWarm.capped,
+    cacheWarmFlash: cacheWarm.flash,
+    cacheMisses: cacheWarm.misses,
+  });
+  const inlineHeartbeat = loneHeartbeatText(metaItems);
   const effectiveProjectStatusBucket = useMemo(() => {
     if (isLoading) return workspace.statusBucket;
     if (shouldRenderSyncedStatusLoader({ bucket: workspace.statusBucket })) {
@@ -351,25 +370,15 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
               workspaceKey={workspace.workspaceKey}
               waitingOn={workspace.waitingOn}
               heartbeatCount={workspace.heartbeatCount}
+              inlineHeartbeat={inlineHeartbeat}
             >
               {children}
             </WorkspaceTitleTrailing>
           </View>
           <View style={metaStyle}>
-            <WorkspaceMetaRow
-              currentBranch={workspace.currentBranch}
-              projectName={leadingProjectName}
+            <WorkspaceMetaLine
+              items={inlineHeartbeat ? [] : metaItems}
               hostBadge={hostBadge ?? null}
-              projectSubtitle={projectSubtitle}
-              prHint={workspace.prHint}
-              serviceSummary={serviceSummary}
-              todoSummary={todoSummary}
-              labels={labels}
-              heartbeatText={heartbeatText}
-              cacheWarmText={cacheWarm.text}
-              cacheWarmCapped={cacheWarm.capped}
-              cacheWarmFlash={cacheWarm.flash}
-              cacheMisses={cacheWarm.misses}
               workspace={workspace}
             />
           </View>
@@ -426,11 +435,13 @@ function WorkspaceTitleTrailing({
   workspaceKey,
   waitingOn,
   heartbeatCount,
+  inlineHeartbeat,
   children,
 }: {
   workspaceKey: string;
   waitingOn: number;
   heartbeatCount: number;
+  inlineHeartbeat: string | null;
   children?: ReactNode;
 }) {
   const { waitingCount: showWaitingCount, heartbeats: showHeartbeats } = useSidebarRowItems();
@@ -442,6 +453,11 @@ function WorkspaceTitleTrailing({
             count={waitingOn}
             testID={`sidebar-workspace-waiting-count-${workspaceKey}`}
           />
+        </View>
+      ) : null}
+      {inlineHeartbeat ? (
+        <View style={styles.titleLineBadge}>
+          <HeartbeatItem text={inlineHeartbeat} />
         </View>
       ) : null}
       {showHeartbeats && heartbeatCount > 0 ? (

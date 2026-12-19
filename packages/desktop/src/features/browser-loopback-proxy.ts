@@ -29,18 +29,6 @@ interface WorkspaceProxyRecord {
   activeBrowserId: string;
 }
 
-function getWorkspaceKey(input: { workspaceId?: string; browserId: string }): string {
-  const trimmed = input.workspaceId?.trim();
-  return trimmed && trimmed.length > 0 ? `ws:${trimmed}` : `browser:${input.browserId}`;
-}
-
-function sessionPartitionForWorkspaceKey(workspaceKey: string, browserId: string): string {
-  if (workspaceKey.startsWith("ws:")) {
-    return getPaseoBrowserWorkspacePartition(workspaceKey.slice(3));
-  }
-  return `persist:paseo-browser-${browserId}`;
-}
-
 interface BrowserProxyAuth {
   username: string;
   password: string;
@@ -148,10 +136,10 @@ export async function registerBrowserLoopbackProxy(
     directLoopbackServerIds.add(input.serverId);
   }
   const directLoopback = directLoopbackServerIds.has(input.serverId);
-  const workspaceKey = getWorkspaceKey(input);
+  const workspaceKey = getPaseoBrowserWorkspacePartition(input);
   workspaceKeyByBrowserId.set(input.browserId, workspaceKey);
 
-  const partition = sessionPartitionForWorkspaceKey(workspaceKey, input.browserId);
+  const partition = workspaceKey;
   const existing = recordsByWorkspaceKey.get(workspaceKey);
 
   if (directLoopback) {
@@ -248,7 +236,7 @@ export async function unregisterBrowserLoopbackProxy(browserId: string): Promise
       record.server!.close(() => resolve());
     }).catch(() => undefined);
   }
-  const partition = sessionPartitionForWorkspaceKey(workspaceKey, browserId);
+  const partition = record.partition;
   await applyDirectSession(partition);
 }
 

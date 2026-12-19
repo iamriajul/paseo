@@ -1,7 +1,8 @@
 import { useCallback, useMemo, type ReactElement } from "react";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
-import { AppWindow, Server } from "lucide-react-native";
+import AppWindow from "lucide-react-native/icons/app-window";
+import Server from "lucide-react-native/icons/server";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
 import {

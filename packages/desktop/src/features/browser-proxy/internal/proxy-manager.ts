@@ -1,3 +1,5 @@
+import { browserWorkspacePartition } from "@getpaseo/protocol/browser-workspace";
+import { browserProfileBinding } from "@getpaseo/protocol/browser-workspace";
 import net, { type AddressInfo, type Server, type Socket } from "node:net";
 import {
   DEFAULT_BROWSER_PROFILE_SLUG,
@@ -58,6 +60,7 @@ export interface EnsureHostProxyInput {
   target: HostTransportSpec;
   /** The browser profile whose session to bind to the host proxy. Defaults to `default`. */
   profileSlug?: string;
+  workspaceId?: string;
   forceReconnect?: boolean;
 }
 
@@ -195,14 +198,15 @@ export function createBrowserProxyManager(deps: BrowserProxyManagerDeps): Browse
     partition: string,
     socksPort: number,
     releaseGeneration: number,
+    binding: string,
   ): Promise<boolean> {
     if ((profileReleaseGeneration.get(profileSlug) ?? 0) !== releaseGeneration) {
       return false;
     }
-    if (entry.boundPartitions.has(profileSlug)) {
+    if (entry.boundPartitions.has(binding)) {
       return true;
     }
-    let bindTask = entry.bindPromises.get(profileSlug);
+    let bindTask = entry.bindPromises.get(binding);
     if (!bindTask) {
       bindTask = (async () => {
         const session = await configureSession(partition, socksPort);
@@ -210,22 +214,22 @@ export function createBrowserProxyManager(deps: BrowserProxyManagerDeps): Browse
           throw new Error("Host browser proxy was disposed");
         }
         if ((profileReleaseGeneration.get(profileSlug) ?? 0) !== releaseGeneration) {
-          if (!entry.bindPromises.has(profileSlug) && !entry.boundPartitions.has(profileSlug)) {
+          if (!entry.bindPromises.has(binding) && !entry.boundPartitions.has(binding)) {
             knownPartitions.delete(partition);
           }
           return false;
         }
-        entry.boundPartitions.set(profileSlug, { partition, session });
+        entry.boundPartitions.set(binding, { partition, session });
         allowedPartitions.add(partition);
         knownPartitions.add(partition);
         proxiedSessions.add(session);
         deps.onStatusChange?.(snapshotOf(entry));
         return true;
       })();
-      entry.bindPromises.set(profileSlug, bindTask);
+      entry.bindPromises.set(binding, bindTask);
       const settled = () => {
-        if (entry.bindPromises.get(profileSlug) === bindTask) {
-          entry.bindPromises.delete(profileSlug);
+        if (entry.bindPromises.get(binding) === bindTask) {
+          entry.bindPromises.delete(binding);
         }
       };
       bindTask.then(settled, settled);
@@ -464,7 +468,12 @@ export function createBrowserProxyManager(deps: BrowserProxyManagerDeps): Browse
     }
     const profileSlug = input.profileSlug ?? DEFAULT_BROWSER_PROFILE_SLUG;
     const releaseGeneration = profileReleaseGeneration.get(profileSlug) ?? 0;
-    const partition = getBrowserPartition({ kind: "host", serverId }, profileSlug);
+    const base = getBrowserPartition({ kind: "host", serverId }, profileSlug);
+    const partition =
+      input.workspaceId === undefined
+        ? base
+        : browserWorkspacePartition(base, serverId, input.workspaceId);
+    const binding = browserProfileBinding(profileSlug, input.workspaceId);
 
     const entry = getOrCreateEntry(serverId, input.target);
     if (input.forceReconnect && entry.mux) {
@@ -480,7 +489,14 @@ export function createBrowserProxyManager(deps: BrowserProxyManagerDeps): Browse
       if ((profileReleaseGeneration.get(profileSlug) ?? 0) !== releaseGeneration) {
         return snapshotOf(entry);
       }
-      const bound = await bindSession(entry, profileSlug, partition, socksPort, releaseGeneration);
+      const bound = await bindSession(
+        entry,
+        profileSlug,
+        partition,
+        socksPort,
+        releaseGeneration,
+        binding,
+      );
       if (bound) {
         setEntryStatus(entry, "ready", null);
       }
@@ -539,13 +555,16 @@ export function createBrowserProxyManager(deps: BrowserProxyManagerDeps): Browse
 
     for (const entry of entriesByServerId.values()) {
       if (entry.disposed) continue;
-      entry.bindPromises.delete(normalized);
-      const bound = entry.boundPartitions.get(normalized);
-      if (!bound) continue;
-      entry.boundPartitions.delete(normalized);
-      allowedPartitions.delete(bound.partition);
-      knownPartitions.delete(bound.partition);
-      proxiedSessions.delete(bound.session);
+      for (const key of new Set([...entry.bindPromises.keys(), ...entry.boundPartitions.keys()])) {
+        if (key.split("~")[0] !== normalized) continue;
+        entry.bindPromises.delete(key);
+        const bound = entry.boundPartitions.get(key);
+        if (!bound) continue;
+        entry.boundPartitions.delete(key);
+        allowedPartitions.delete(bound.partition);
+        knownPartitions.delete(bound.partition);
+        proxiedSessions.delete(bound.session);
+      }
       deps.onStatusChange?.(snapshotOf(entry));
     }
   }

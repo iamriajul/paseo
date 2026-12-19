@@ -1,3 +1,4 @@
+import { browserProfileBinding } from "@getpaseo/protocol/browser-workspace";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getIsElectron } from "@/constants/platform";
 import type { DesktopBrowserProxyStatus } from "@/desktop/host";
@@ -117,6 +118,7 @@ export function resolveBrowserProxyPaneState(input: {
   routing: HostBrowserRouting;
   effectiveRoutingMode: BrowserRoutingMode;
   profileSlug: string;
+  workspaceId?: string;
   hostLabel: string;
   proxyStatusSnapshot: ReturnType<typeof getCachedBrowserProxyStatus>;
   ensureError: string | null;
@@ -143,7 +145,10 @@ export function resolveBrowserProxyPaneState(input: {
     };
   }
 
-  const preparedPartition = readPreparedHostPartition(proxyStatusSnapshot, profileSlug);
+  const preparedPartition = readPreparedHostPartition(
+    proxyStatusSnapshot,
+    browserProfileBinding(profileSlug, input.workspaceId),
+  );
   if (routing.support !== "supported") {
     return resolveRemoteUnavailablePaneState(routing.support, hostLabel, preparedPartition);
   }
@@ -188,8 +193,9 @@ export function useHostBrowserProxy(input: {
   serverId: string;
   routingMode?: BrowserRoutingMode;
   profileSlug: string;
+  workspaceId?: string;
 }): BrowserProxyPaneState {
-  const { serverId, routingMode, profileSlug } = input;
+  const { serverId, routingMode, profileSlug, workspaceId } = input;
   const hosts = useHosts();
   const host = useMemo(
     () => hosts.find((entry) => entry.serverId === serverId) ?? null,
@@ -243,6 +249,7 @@ export function useHostBrowserProxy(input: {
       serverId,
       target: supportedTarget,
       profileSlug,
+      workspaceId,
       forceReconnect,
     })
       .then((snapshot) => {
@@ -264,12 +271,13 @@ export function useHostBrowserProxy(input: {
     };
     // targetKey serializes supportedTarget deterministically.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveRoutingMode, profileSlug, retryCounter, serverId, targetKey]);
+  }, [effectiveRoutingMode, profileSlug, retryCounter, serverId, workspaceId, targetKey]);
 
   return resolveBrowserProxyPaneState({
     routing,
     effectiveRoutingMode,
     profileSlug,
+    workspaceId,
     hostLabel,
     proxyStatusSnapshot,
     ensureError,

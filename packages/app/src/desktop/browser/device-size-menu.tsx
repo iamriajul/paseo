@@ -1,7 +1,10 @@
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { withUnistyles } from "react-native-unistyles";
-import { Maximize, Monitor, Smartphone, Tablet } from "lucide-react-native";
+import Maximize from "lucide-react-native/icons/maximize";
+import Monitor from "lucide-react-native/icons/monitor";
+import Smartphone from "lucide-react-native/icons/smartphone";
+import Tablet from "lucide-react-native/icons/tablet";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   BROWSER_DEVICE_SIZE_PRESETS,

@@ -899,6 +899,7 @@ export function BrowserPane({
   const setBrowserViewport = useBrowserStore((state) => state.setBrowserViewport);
   const setBrowserRoutingMode = useBrowserStore((state) => state.setBrowserRoutingMode);
   const proxyState = useHostBrowserProxy({
+    workspaceId,
     serverId,
     routingMode: browser?.routingMode,
     profileSlug,

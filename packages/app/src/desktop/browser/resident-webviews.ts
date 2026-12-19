@@ -1,3 +1,4 @@
+import { browserWorkspacePartition } from "@getpaseo/protocol/browser-workspace";
 import {
   getDesktopHost,
   type DesktopAttachedBrowserRegistration,
@@ -416,18 +417,17 @@ export function presentBrowserWebview(
   webview.style.top = `${Math.round(anchorBounds.top - surfaceTop)}px`;
 }
 
-function resolveDefaultBrowserPartition(
+function resolveBrowserPartition(
   browser: BrowserWebviewProfileHost,
-  workspaceId: string,
-  browserId: string,
+  input: { partition?: string; serverId: string; workspaceId: string },
 ): string {
-  // The fork keeps persistent partitions scoped to the workspace when no explicit partition
-  // is provided so localhost proxying and cookies are shared across tabs of that workspace.
-  const base = browser.profilePartition ?? "persist:paseo-browser";
-  const trimmedWorkspaceId = workspaceId.trim();
-  return trimmedWorkspaceId.length > 0
-    ? `${base}-workspace-${trimmedWorkspaceId}`
-    : `${base}-${browserId}`;
+  const base = (input.partition ?? browser.profilePartition ?? "persist:paseo-browser").split(
+    "~",
+  )[0];
+  const partition = browserWorkspacePartition(base, input.serverId, input.workspaceId);
+  if (base.startsWith("persist:paseo-browser-host-") && input.partition !== partition)
+    throw new Error("Host proxy has no binding for this workspace");
+  return partition;
 }
 
 export function prepareBrowserWebview(
@@ -442,8 +442,7 @@ export function prepareBrowserWebview(
   },
 ): void {
   const browser = getBrowserBridge(input.profileHost);
-  const targetPartition =
-    input.partition ?? resolveDefaultBrowserPartition(browser, input.workspaceId, input.browserId);
+  const targetPartition = resolveBrowserPartition(browser, input);
   webview.setAttribute(BROWSER_ID_ATTRIBUTE, input.browserId);
   webview.setAttribute("partition", targetPartition);
   webview.setAttribute("allowpopups", "true");
@@ -493,8 +492,7 @@ export function ensureResidentBrowserWebview(input: {
   }
 
   const browser = getBrowserBridge(input.profileHost);
-  const desiredPartition =
-    input.partition ?? resolveDefaultBrowserPartition(browser, input.workspaceId, browserId);
+  const desiredPartition = resolveBrowserPartition(browser, input);
 
   const resident = residentWebviewsByBrowserId.get(browserId) ?? null;
   if (resident?.isConnected) {

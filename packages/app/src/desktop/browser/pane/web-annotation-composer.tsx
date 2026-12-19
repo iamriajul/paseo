@@ -2,13 +2,14 @@ import { useCallback, useRef, type ReactElement } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { X } from "lucide-react-native";
+import X from "lucide-react-native/icons/x";
 import { Button } from "@/components/ui/button";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import type { BrowserElementAnnotation } from "@/desktop/browser/browser-element-attachment";
 
 const ThemedX = withUnistyles(X);
-const ThemedCommentInput = withUnistyles(EditingTextInput, (theme) => ({
+const ThemedCommentInput = withUnistyles(FormTextInput, (theme) => ({
   placeholderTextColor: theme.colors.foregroundMuted,
 }));
 

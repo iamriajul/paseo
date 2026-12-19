@@ -93,6 +93,8 @@ export const DEFAULT_SERVER_BROWSER_LIMITS: ServerBrowserLimits = {
 };
 
 export interface ServerBrowserHostOptions {
+  serverId?: string;
+  resolveWorkspaceRoot?: (id: string) => Promise<string | null>;
   paseoHome: string;
   logger: Logger;
   isEnabled: () => boolean;
@@ -182,6 +184,7 @@ export class ServerBrowserHost {
   private readonly limits: ServerBrowserLimits;
   private readonly now: () => number;
   private readonly registry: BrowserRegistry;
+  private readonly serverId: string;
   private readonly store: WorkspaceStorageStore;
   private readonly managedChromeStore: WorkspaceStorageStore;
   private readonly suspendedStore: SuspendedTabStore;
@@ -199,6 +202,7 @@ export class ServerBrowserHost {
   public constructor(private readonly options: ServerBrowserHostOptions) {
     this.limits = { ...DEFAULT_SERVER_BROWSER_LIMITS, ...options.limits };
     this.now = options.now ?? Date.now;
+    this.serverId = options.serverId ?? randomUUID();
     this.registry = this.createRegistry();
     this.store = new WorkspaceStorageStore(join(this.rootDir(), "storage"));
     this.managedChromeStore = new WorkspaceStorageStore(join(this.rootDir(), "chrome-session"));
@@ -270,6 +274,13 @@ export class ServerBrowserHost {
     request: BrowserAutomationExecuteRequest,
   ): Promise<BrowserToolsResponsePayload> {
     try {
+      if (!request.workspaceId?.trim() && request.command.command !== "new_tab") {
+        return browserToolsFailure({
+          requestId: request.requestId,
+          code: "browser_denied",
+          message: "Server browser commands require a workspace.",
+        });
+      }
       return await this.executeCommand(request);
     } catch (error) {
       return commandFailure(request.requestId, error);
@@ -320,23 +331,36 @@ export class ServerBrowserHost {
       });
     }
     const tab = browserId ? this.tabs.get(browserId) : undefined;
+    if (tab && tab.workspaceId !== request.workspaceId)
+      return browserToolsFailure({
+        requestId: request.requestId,
+        code: "browser_tab_not_found",
+        message: "No browser tab found in this workspace.",
+      });
     tab?.touch();
-    const notice =
-      tab?.isSuspended && request.command.command !== "close_tab"
-        ? await this.wakeForCommand(tab)
-        : undefined;
-    // A viewer may have started the wake: the tab already has its target (so it no longer reads
-    // as suspended) while its page loads and scrolls back. A command run in that window saw the
-    // blank or unscrolled page.
-    if (tab && !notice && request.command.command !== "close_tab") {
-      await this.waking.get(tab.browserId)?.catch(() => {});
-    }
-    const response =
-      (await this.executeHostCommand(request)) ??
-      (await executeAutomationCommand(request, this.registry, {
-        snapshotEngine: this.snapshotEngine,
-      }));
+    const notice = request.command.command === "close_tab" ? undefined : await this.prepareTab(tab);
+    const response = await this.dispatchTabCommand(request);
     return this.finishResponse(response, tab, notice);
+  }
+
+  private async dispatchTabCommand(request: BrowserAutomationExecuteRequest) {
+    return (
+      (await this.executeHostCommand(request)) ??
+      (await executeAutomationCommand(
+        request,
+        this.registry,
+        {
+          serverId: this.serverId,
+          uploadRoot:
+            request.command.command === "upload" && request.workspaceId
+              ? ((await this.options.resolveWorkspaceRoot?.(request.workspaceId)) ?? null)
+              : null,
+        },
+        {
+          snapshotEngine: this.snapshotEngine,
+        },
+      ))
+    );
   }
 
   /** What the host adds to a command's answer: titles unmarked, suspended tabs, the notice. */
@@ -373,6 +397,14 @@ export class ServerBrowserHost {
    * Reloads a suspended tab before an agent's command and returns what the agent must be told:
    * the page is new, so its in-page state and earlier refs are gone. Throws when it cannot reload.
    */
+  private async prepareTab(tab: ServerBrowserTab | undefined): Promise<string | undefined> {
+    if (!tab) return undefined;
+    if (tab.isSuspended) return this.wakeForCommand(tab);
+    // A viewer may already have started a wake. Wait for the page and scroll position.
+    await this.waking.get(tab.browserId)?.catch(() => {});
+    return undefined;
+  }
+
   private async wakeForCommand(tab: ServerBrowserTab): Promise<string> {
     const url = tab.currentUrl;
     await this.wakeTab(tab);
@@ -1383,14 +1415,19 @@ export class ServerBrowserHost {
   private createRegistry(): BrowserRegistry {
     const live = () => [...this.tabs.values()].filter((tab) => !tab.isClosed);
     return {
-      listRegisteredBrowserIds: () => live().map((tab) => tab.browserId),
-      listRegisteredBrowserIdsForWorkspace: (workspaceId) =>
-        live()
-          .filter((tab) => tab.workspaceId === workspaceId)
-          .map((tab) => tab.browserId),
+      listRegisteredBrowserIdsForWorkspace: ({ workspaceId, serverId }) =>
+        serverId !== this.serverId
+          ? []
+          : live()
+              .filter((tab) => tab.workspaceId === workspaceId)
+              .map((tab) => tab.browserId),
       getTabContents: (browserId): TabContents | null => this.tabs.get(browserId)?.contents ?? null,
-      getBrowserWorkspaceId: (browserId) => this.tabs.get(browserId)?.workspaceId ?? null,
-      getWorkspaceActiveBrowserId: (workspaceId) => {
+      getBrowserScope: (browserId) => {
+        const tab = this.tabs.get(browserId);
+        return tab ? { serverId: this.serverId, workspaceId: tab.workspaceId } : null;
+      },
+      getWorkspaceActiveBrowserId: ({ workspaceId, serverId }) => {
+        if (serverId !== this.serverId) return null;
         const tabs = live().filter((tab) => tab.workspaceId === workspaceId);
         tabs.sort((a, b) => b.lastUsedAt - a.lastUsedAt);
         return tabs[0]?.browserId ?? null;

@@ -448,6 +448,7 @@ describe("resident browser webviews", () => {
       .toEqual([
         {
           browserId: "browser-slow-page",
+          serverId: "server-a",
           workspaceId: "workspace-slow-page",
           partition: "persist:paseo-browser~server-a~workspace-slow-page",
           webContentsId: 404,
@@ -485,6 +486,7 @@ describe("resident browser webviews", () => {
       .toEqual([
         {
           browserId: "browser-late-id",
+          serverId: "server-a",
           workspaceId: "workspace-late-id",
           partition: "persist:paseo-browser~server-a~workspace-late-id",
           webContentsId: 303,

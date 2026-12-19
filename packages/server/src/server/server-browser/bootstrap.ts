@@ -7,6 +7,8 @@ import { ServerBrowserHost } from "./server-browser-host.js";
 
 /** Daemon wiring: the routing broker, its host, and the switch's live config. */
 export function createServerBrowser(params: {
+  serverId: string;
+  resolveWorkspaceRoot: (id: string) => Promise<string | null>;
   paseoHome: string;
   logger: Logger;
   daemonConfigStore: Pick<DaemonConfigStore, "get" | "onChange">;
@@ -16,6 +18,8 @@ export function createServerBrowser(params: {
   const read = () => params.daemonConfigStore.get().serverBrowser;
   const host = new ServerBrowserHost({
     paseoHome: params.paseoHome,
+    serverId: params.serverId,
+    resolveWorkspaceRoot: params.resolveWorkspaceRoot,
     logger,
     isEnabled: () => read()?.enabled === true,
     getEngine: () => resolveServerBrowserEngine(read()),

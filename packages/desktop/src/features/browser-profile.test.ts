@@ -302,6 +302,9 @@ describe("workspace browser profile sessions", () => {
     const partition = getPaseoBrowserWorkspacePartition(scope);
     expect(partition).toBe("persist:paseo-browser~a~workspace-123");
     expect(getPaseoBrowserWorkspacePartition({ ...scope, serverId: "A" })).not.toBe(partition);
+    expect(getPaseoBrowserWorkspacePartition({ ...scope, workspaceId: "workspace-456" })).not.toBe(
+      partition,
+    );
     expect(getPaseoBrowserWorkspacePartition({ serverId: "a~b", workspaceId: "c" })).not.toEqual(
       getPaseoBrowserWorkspacePartition({ serverId: "a", workspaceId: "b~c" }),
     );

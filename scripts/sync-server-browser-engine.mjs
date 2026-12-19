@@ -30,6 +30,10 @@ export function transformEngineSource(source) {
     source
       .replace(/\r\n/g, "\n")
       .replace(
+        'import type { BrowserWorkspaceScope } from "../browser-webviews/registry.js";',
+        "interface BrowserWorkspaceScope {\n  serverId: string;\n  workspaceId: string;\n}",
+      )
+      .replace(
         'import type { KeyboardInputEvent } from "electron";',
         'import type { KeyboardInputEvent } from "../electron-keyboard-event.js";',
       )

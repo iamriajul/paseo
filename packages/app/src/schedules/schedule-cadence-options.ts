@@ -1,3 +1,4 @@
+import { i18n } from "@/i18n/i18next";
 import type { ScheduleCadence } from "@getpaseo/protocol/schedule/types";
 import { dateToCronExpression, getCronDateParts } from "@getpaseo/protocol/schedule/cadence";
 import { describeCron, everyMsToParts } from "@/utils/schedule-format";

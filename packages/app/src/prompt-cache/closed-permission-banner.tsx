@@ -1,3 +1,4 @@
+import { useIsCompactFormFactor } from "@/constants/layout";
 import { memo, useCallback, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import Play from "lucide-react-native/icons/play";
@@ -53,6 +54,7 @@ export const ClosedPermissionBanner = memo(function ClosedPermissionBanner({
   readOnly,
   onToastError,
 }: ClosedPermissionBannerProps): ReactElement {
+  const isCompact = useIsCompactFormFactor();
   const client = useHostRuntimeClient(serverId);
   const isConnected = useHostRuntimeIsConnected(serverId);
   const [isSending, setIsSending] = useState(false);
@@ -70,8 +72,11 @@ export const ClosedPermissionBanner = memo(function ClosedPermissionBanner({
   }, [client, isConnected, isSending, agentId, closed, onToastError]);
 
   return (
-    <View style={styles.container} testID="closed-permission-banner">
-      <View style={styles.iconContainer}>
+    <View
+      style={[styles.container, isCompact && styles.containerCompact]}
+      testID="closed-permission-banner"
+    >
+      <View style={[styles.iconContainer, isCompact && styles.iconContainerCompact]}>
         <ThemedShieldOff size={20} uniProps={warningIconColorMapping} />
       </View>
       <View style={styles.content}>
@@ -84,7 +89,7 @@ export const ClosedPermissionBanner = memo(function ClosedPermissionBanner({
         </Text>
       </View>
       {readOnly ? null : (
-        <View style={styles.actions}>
+        <View style={[styles.actions, isCompact && styles.actionsCompact]}>
           <Button
             variant="secondary"
             testID="closed-permission-run-now"
@@ -110,16 +115,11 @@ const styles = StyleSheet.create((theme: Theme) => ({
     paddingVertical: theme.spacing[3],
     paddingHorizontal: theme.spacing[4],
     marginVertical: theme.spacing[2],
-    flexDirection: {
-      xs: "column",
-      sm: "row",
-    },
-    alignItems: {
-      xs: "stretch",
-      sm: "center",
-    },
+    flexDirection: "row",
+    alignItems: "center",
     gap: theme.spacing[3],
   },
+  containerCompact: { flexDirection: "column", alignItems: "stretch" },
   iconContainer: {
     width: 36,
     height: 36,
@@ -128,11 +128,9 @@ const styles = StyleSheet.create((theme: Theme) => ({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    alignSelf: {
-      xs: "flex-start",
-      sm: "center",
-    },
+    alignSelf: "center",
   },
+  iconContainerCompact: { alignSelf: "flex-start" },
   content: {
     flex: 1,
     gap: theme.spacing[1],
@@ -156,9 +154,7 @@ const styles = StyleSheet.create((theme: Theme) => ({
     alignItems: "center",
     gap: theme.spacing[2],
     flexShrink: 0,
-    justifyContent: {
-      xs: "flex-end",
-      sm: "flex-start",
-    },
+    justifyContent: "flex-start",
   },
+  actionsCompact: { justifyContent: "flex-end" },
 }));

@@ -1034,6 +1034,8 @@ describe("ScheduleService", () => {
       providerSnapshotManager: NO_UNATTENDED_SCHEDULE_POLICY,
       now: () => now,
     });
+    await service.start();
+    onTestFinished(() => service.stop());
     const schedule = await service.create({
       prompt: "Continue implementing feature X after quota reset",
       cadence: { type: "every", everyMs: 60_000 },
@@ -1110,6 +1112,8 @@ describe("ScheduleService", () => {
       providerSnapshotManager: NO_UNATTENDED_SCHEDULE_POLICY,
       now: () => now,
     });
+    await service.start();
+    onTestFinished(() => service.stop());
     const schedule = await service.create({
       prompt: "Heartbeat check",
       cadence: { type: "every", everyMs: 60_000 },
@@ -1155,6 +1159,8 @@ describe("ScheduleService", () => {
       now: () => now,
       cacheExpiryStop: () => "when-idle",
     });
+    await service.start();
+    onTestFinished(() => service.stop());
     const schedule = await service.create({
       prompt: "Heartbeat check",
       cadence: { type: "every", everyMs: 60_000 },
@@ -4794,6 +4800,8 @@ describe("ScheduleService skipWhileActive", () => {
       agentStorage,
       runAgentIds: [runAgentId, secondRunAgentId],
     });
+    await service.start();
+    onTestFinished(() => service.stop());
     const created = await service.create({
       prompt: "nightly triage",
       cadence: { type: "every", everyMs: 60_000 },

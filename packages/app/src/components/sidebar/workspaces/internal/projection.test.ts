@@ -997,6 +997,7 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
           color: "blue" as const,
           icon: "laptop" as const,
           showLabel: true,
+          showIcon: true,
         };
         return baseInput({
           projects: [

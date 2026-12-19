@@ -282,7 +282,9 @@ function SidebarWorkspaceRowInner({
   isDragging,
   dragHandleProps,
 }: SidebarWorkspaceRowInnerProps) {
-  const { settings: { sidebarStatusSubtitle } } = useAppSettings();
+  const {
+    settings: { sidebarStatusSubtitle },
+  } = useAppSettings();
   const selected = useIsSidebarRowSelected(workspace.workspaceKey);
   const shortcutNumber = useSidebarRowShortcut(workspace.workspaceKey);
   const showShortcutBadge = shortcutNumber !== null;

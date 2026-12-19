@@ -151,7 +151,8 @@ test("consecutive messages from one agent fold into one group row", async ({ pag
     repoPrefix: "agent-fold-group-",
     title: "Release owner",
     model: "ten-second-stream",
-    initialPrompt: "Run the release checklist.",
+    // Streaming text between sends would make the three messages nonconsecutive.
+    initialPrompt: "Please hold a running shell tool call for 10000ms.",
   });
   try {
     const sender = await sendFrom(recipient, "DeepCycle PA", "Status check 1: is the beta green?");

@@ -60,7 +60,16 @@ export function ComposerCompactAttachments(props: ComposerCompactAttachmentsProp
   const entries = useComposerAttachmentEntries(props);
   return (
     <View testID="composer-attachment-tray" style={trayStyles.container}>
-      {props.attachments.map((attachment, index) => attachment.kind === "quote" ? <QuoteAttachmentCard key={attachment.quote.id} quote={attachment.quote} index={index} onRemove={props.onRemove} /> : null)}
+      {props.attachments.map((attachment, index) =>
+        attachment.kind === "quote" ? (
+          <QuoteAttachmentCard
+            key={attachment.quote.id}
+            quote={attachment.quote}
+            index={index}
+            onRemove={props.onRemove}
+          />
+        ) : null,
+      )}
       <CompactAttachments
         entries={entries}
         disabled={props.isComposerLocked}
@@ -308,4 +317,4 @@ function pluginEntry(input: {
     testID: "composer-plugin-resource-attachment-pill",
   });
 }
-const trayStyles = StyleSheet.create({container:{minWidth:0}});
+const trayStyles = StyleSheet.create({ container: { minWidth: 0 } });

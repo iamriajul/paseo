@@ -763,7 +763,7 @@ describe("OpenCodeBridge", () => {
     await bridge.start();
     const release = bridge.bindSession({ sessionId: "session", env: {}, tools: catalog });
     try {
-      const plugin = readPluginOptions(bridge.decorateServerEnv({}));
+      const plugin = readPluginOptions(await bridge.decorateServerEnv({}));
       const hooks = await (await import(plugin.pluginUrl)).default({}, plugin);
       await expect(
         hooks.tool.paseo_browser_screenshot.execute(

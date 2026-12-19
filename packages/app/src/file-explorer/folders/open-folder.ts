@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { openExplorerSidebarView } from "@/workspace-tabs/explorer-sidebar";
-import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
+import { workspaceRef } from "@/workspace/ref";
 import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
 import { isSameFolder } from "./model";
 import { useUpdateRecentFolders } from "./recent-folders";
@@ -26,7 +26,7 @@ export function useOpenFolderInFiles(serverId: string, workspaceId: string | nul
       if (!isWorkspace && options?.remember !== false) void updateRecent("visit", folder);
       openExplorerSidebarView({
         isCompact,
-        workspaceKey: buildWorkspaceTabPersistenceKey({ serverId, workspaceId }),
+        workspaceKey: workspaceRef(serverId, workspaceId).key,
         view: "files",
       });
     },

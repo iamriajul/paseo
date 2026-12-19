@@ -19,7 +19,9 @@ export function useFileTabActions(input: {
   active: boolean;
 }): FileTabActions {
   const { serverId, workspaceRoot, path, target, active } = input;
-  const { workspaceId } = usePaneContext();
+  const {
+    workspace: { workspaceId },
+  } = usePaneContext();
   const changes = useFileTabChanges({
     serverId,
     workspaceRoot,
@@ -54,7 +56,10 @@ function useFileTabChanges({
   path: string;
   enabled: boolean;
 }): FileTabChanges | null {
-  const { workspaceId, openPreferredTarget } = usePaneContext();
+  const {
+    workspace: { workspaceId },
+    openPreferredTarget,
+  } = usePaneContext();
   const changesPath = workspaceRelativePath(path, workspaceRoot);
   const { status } = useCheckoutStatusQuery({ serverId, cwd: workspaceRoot });
   const gitStatus = status?.isGit ? status : null;

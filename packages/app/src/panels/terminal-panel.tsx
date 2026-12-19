@@ -93,7 +93,7 @@ function TerminalPanel() {
   const workspaceDirectory = workspaceFields?.workspaceDirectory || null;
   const isCompact = useIsCompactFormFactor();
   const client = useSessionStore((state) => state.sessions[serverId]?.client ?? null);
-  const openOutsideDirectory = useOpenOutsideWorkspaceFolder(serverId);
+  const openOutsideDirectory = useOpenOutsideWorkspaceFolder(serverId, workspaceId);
   const openDirectory = useCallback(
     (directoryPath: string) =>
       openWorkspaceExplorerDirectory({

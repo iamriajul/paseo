@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
 import { useDownloadStore } from "@/stores/download-store";
-import { useSessionStore } from "@/stores/session-store";
 
 interface UseFileDownloadParams {
   serverId: string;
@@ -70,7 +69,6 @@ export function useFileDownload({
   const streams = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.downloadStream === true,
   );
-  const client = useSessionStore((state) => state.sessions[serverId]?.client ?? null);
 
   return useCallback(
     ({ fileName, path, cwd }) => {

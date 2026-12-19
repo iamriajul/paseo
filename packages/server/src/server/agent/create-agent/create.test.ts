@@ -559,6 +559,10 @@ test("session create records inline images on the first user message", async () 
         { fileName: "image.png", mimeType: "image/png" },
       ]);
     });
+  } finally {
+    await removeRealAgentManagerWorkdir({ agentManager, storage, workdir });
+  }
+});
 test("mcp create defaults prompt_cache_ttl to 5m for parented claude agents", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "create-agent-cache-ttl-test-"));
   const storage = new AgentStorage(join(workdir, "agents"), logger);

@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
+
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -151,7 +151,7 @@ let attention: string[];
 let manager: AgentManager;
 
 beforeEach(() => {
-  workdir = mkdtempSync(join(tmpdir(), "agent-manager-side-question-"));
+  workdir = createTempDirSync("agent-manager-side-question-", { cleanup: "manual" });
   storage = new AgentStorage(join(workdir, "agents"), logger);
   client = new FakeClaudeClient();
   forks = [];
@@ -172,7 +172,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  rmSync(workdir, { recursive: true, force: true });
+  removeTempDirSync(workdir);
 });
 
 async function createSource(labels: Record<string, string> = {}) {

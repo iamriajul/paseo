@@ -1,6 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
+
 import { afterEach, describe, expect, test } from "vitest";
 import { loadConfig } from "../config.js";
 import { DaemonConfigStore } from "../daemon-config-store.js";
@@ -10,7 +9,7 @@ import { tabIdleFromEnv } from "./bootstrap.js";
 const homes: string[] = [];
 
 function createStore(): { store: DaemonConfigStore; paseoHome: string } {
-  const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-server-browser-config-"));
+  const paseoHome = createTempDirSync("paseo-server-browser-config-", { cleanup: "manual" });
   homes.push(paseoHome);
   const store = new DaemonConfigStore(paseoHome, {
     relay: { enabled: false },
@@ -28,7 +27,7 @@ function createStore(): { store: DaemonConfigStore; paseoHome: string } {
 
 describe("serverBrowser config", () => {
   afterEach(() => {
-    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+    for (const home of homes.splice(0)) removeTempDirSync(home);
   });
 
   test("the Settings switch persists and survives a daemon restart", async () => {

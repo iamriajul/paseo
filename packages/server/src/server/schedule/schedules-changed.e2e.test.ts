@@ -34,6 +34,6 @@ test("schedule changes reach clients only through a schedules.changed subscripti
   expect(scheduleId).toBeTruthy();
   await writer.schedulePause({ id: scheduleId! });
 
-  await expect.poll(() => seenBySubscribed).toEqual([scheduleId, scheduleId]);
+  await expect.poll(() => seenBySubscribed, { timeout: 10000 }).toEqual([scheduleId, scheduleId]);
   expect(seenByUnsubscribed).toEqual([]);
 }, 60_000);

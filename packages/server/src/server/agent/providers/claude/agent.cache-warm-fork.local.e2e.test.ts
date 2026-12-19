@@ -1,3 +1,4 @@
+import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
 // The v2 warm-up contract: three Claude Code behaviours the fork warm-up (`warmPromptCache`)
 // relies on, each measured on a single Claude Code version. This suite runs the Claude Code the
 // daemon would launch against a local stub of the Messages API, so a Claude Code upgrade that
@@ -12,7 +13,7 @@
 //    turn, so warm-ups leave nothing in the transcript (`persistSession: false`).
 import { execFileSync } from "node:child_process";
 import { createServer, type IncomingHttpHeaders } from "node:http";
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import pino from "pino";
 import { DEFAULT_CACHE_WARM_PING_PROMPT } from "@getpaseo/protocol/agent-cache-warm";
@@ -127,7 +128,7 @@ interface Fixture {
 }
 
 async function startSession(): Promise<Fixture> {
-  const cwd = await mkdtemp(path.resolve(".claude-cache-warm-fork-"));
+  const cwd = await createTempDir(".claude-cache-warm-fork-", { cleanup: "manual" });
   const configDir = path.join(cwd, "config");
   await mkdir(configDir);
   await writeFile(path.join(configDir, "settings.json"), "{}");
@@ -165,7 +166,7 @@ async function startSession(): Promise<Fixture> {
         try {
           await stub.close();
         } finally {
-          await rm(cwd, { recursive: true, force: true });
+          await removeTempDir(cwd);
         }
       }
     },

@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
+
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -14,12 +14,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDirSync(dir);
   }
 });
 
 test("keeps a discovered CLIProxyAPI model without writing additionalModels", async () => {
-  const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-cliproxy-snapshot-"));
+  const paseoHome = createTempDirSync("paseo-cliproxy-snapshot-", { cleanup: "manual" });
   tempDirs.push(paseoHome);
   const store = new DaemonConfigStore(paseoHome, {
     relay: { enabled: true },

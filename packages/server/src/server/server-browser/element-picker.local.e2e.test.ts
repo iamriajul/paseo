@@ -1,7 +1,6 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import http from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+
 import pino from "pino";
 import { ServerBrowserElementSelectionSchema } from "@getpaseo/protocol/server-browser/rpc-schemas";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -34,7 +33,7 @@ let siteUrl: string;
 let host: ServerBrowserHost;
 
 beforeEach(async () => {
-  paseoHome = mkdtempSync(join(tmpdir(), "element-picker-"));
+  paseoHome = createTempDirSync("element-picker-", { cleanup: "manual" });
   site = http.createServer((req, res) => {
     res.setHeader("content-type", "text/html");
     res.end(req.url === "/other" ? "<title>Other</title>" : PAGE);
@@ -52,7 +51,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await host.shutdown();
   await new Promise<void>((resolve) => site.close(() => resolve()));
-  rmSync(paseoHome, { recursive: true, force: true });
+  removeTempDirSync(paseoHome);
 });
 
 async function openTab(): Promise<ServerBrowserTab> {

@@ -1,5 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveServerBrowserEngine } from "./bootstrap.js";
@@ -16,7 +17,7 @@ import {
 
 const dirs: string[] = [];
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeTempDirSync(dir);
 });
 
 describe("resolveServerBrowserEngine", () => {
@@ -70,7 +71,7 @@ describe("resolveServerBrowserEngine", () => {
 
 describe("prepareChromeProfile", () => {
   it("answers first run and metrics, keeps the profile's own settings, and clears locks", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "chrome-profile-"));
+    const dir = createTempDirSync("chrome-profile-", { cleanup: "manual" });
     dirs.push(dir);
     mkdirSync(join(dir, "Default"));
     writeFileSync(
@@ -97,7 +98,7 @@ describe("prepareChromeProfile", () => {
   });
 
   it("turns Memory Saver on at Maximum, whatever the profile had, and keeps its other settings", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "chrome-profile-"));
+    const dir = createTempDirSync("chrome-profile-", { cleanup: "manual" });
     dirs.push(dir);
     writeFileSync(
       join(dir, "Local State"),
@@ -175,7 +176,7 @@ describe("Managed Chrome profiles", () => {
   });
 
   it("hands the one profile of earlier builds to Window, and never over an existing one", async () => {
-    const home = mkdtempSync(join(tmpdir(), "chrome-legacy-"));
+    const home = createTempDirSync("chrome-legacy-", { cleanup: "manual" });
     dirs.push(home);
     const legacy = join(home, "server-browser", "chrome-profile");
     mkdirSync(join(legacy, "Default"), { recursive: true });
@@ -194,7 +195,7 @@ describe("Managed Chrome profiles", () => {
 
 describe("chromeMajorVersion", () => {
   it("reads it on Windows from the newest version folder beside chrome.exe, without running it", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "chrome-app-"));
+    const dir = createTempDirSync("chrome-app-", { cleanup: "manual" });
     dirs.push(dir);
     for (const entry of [
       "99.0.4844.51",
@@ -209,7 +210,7 @@ describe("chromeMajorVersion", () => {
   });
 
   it("fails plainly on Windows when there is no version folder", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "chrome-app-"));
+    const dir = createTempDirSync("chrome-app-", { cleanup: "manual" });
     dirs.push(dir);
     await expect(chromeMajorVersion(join(dir, "chrome.exe"), "win32")).rejects.toThrow(
       /no version folder/,

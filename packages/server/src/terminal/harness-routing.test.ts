@@ -1,6 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { createTempDirSync } from "../test-utils/temp-dir.js";
+
+import { delimiter } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildTerminalEnvironment } from "./terminal.js";
 import { buildTerminalGatewayRouting } from "./harness-routing.js";
@@ -13,7 +13,7 @@ const gateway: ResolvedGatewayConfig = {
 };
 
 function makeHome(): string {
-  return mkdtempSync(join(tmpdir(), "paseo-routing-test-"));
+  return createTempDirSync("paseo-routing-test-", { cleanup: "manual" });
 }
 
 /** The env a terminal would actually spawn with, minus the daemon's own env. */

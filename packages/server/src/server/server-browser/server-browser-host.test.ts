@@ -1,16 +1,9 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import { EventEmitter } from "node:events";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  mkdirSync,
-} from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
@@ -211,13 +204,13 @@ let chromium: FakeChromium;
 const hosts: ServerBrowserHost[] = [];
 
 beforeEach(() => {
-  paseoHome = mkdtempSync(join(tmpdir(), "server-browser-host-unit-"));
+  paseoHome = createTempDirSync("server-browser-host-unit-", { cleanup: "manual" });
   chromium = new FakeChromium();
 });
 
 afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.shutdown()));
-  rmSync(paseoHome, { recursive: true, force: true });
+  removeTempDirSync(paseoHome);
 });
 
 function createHost(

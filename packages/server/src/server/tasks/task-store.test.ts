@@ -1,15 +1,14 @@
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -20,7 +19,7 @@ const tempDirs: string[] = [];
 describe("task store", () => {
   afterEach(() => {
     for (const dir of tempDirs.splice(0)) {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDirSync(dir);
     }
   });
 
@@ -244,7 +243,7 @@ describe("task store", () => {
 });
 
 function makePaseoHome(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "task-store-test-")));
+  const root = realpathSync(createTempDirSync("task-store-test-", { cleanup: "manual" }));
   tempDirs.push(root);
   return root;
 }

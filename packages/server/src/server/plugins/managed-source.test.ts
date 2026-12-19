@@ -1,4 +1,13 @@
-import { chmod, mkdir, readdir, symlink, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  readdir,
+  symlink,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { spawn } from "node:child_process";
@@ -534,7 +543,7 @@ describe("Git plugin submodules", () => {
   it.skipIf(process.platform === "win32")(
     "initializes a plugin's submodules",
     async () => {
-      const library = await mkdtemp(path.join(tmpdir(), "paseo-plugin-git-library-"));
+      const library = await createTempDir("paseo-plugin-git-library-");
       roots.push(library);
       await runGitCommand(["init", "-b", "main"], { cwd: library });
       await writeFile(path.join(library, "shared.ts"), "export const shared = 1;\n");
@@ -564,7 +573,7 @@ describe("Git plugin submodules", () => {
         { cwd: repository },
       );
       await commitAll(repository, "add submodule");
-      const home = await mkdtemp(path.join(tmpdir(), "paseo-plugin-git-home-"));
+      const home = await createTempDir("paseo-plugin-git-home-");
       roots.push(home);
       // Git refuses file:// submodules by default since 2.38.1.
       await withEnv(
@@ -595,9 +604,9 @@ describe("Git plugin submodules", () => {
     "installs a plugin without submodules without starting git-submodule",
     async () => {
       const repository = await createRepository();
-      const home = await mkdtemp(path.join(tmpdir(), "paseo-plugin-git-home-"));
+      const home = await createTempDir("paseo-plugin-git-home-");
       roots.push(home);
-      const execPath = await mkdtemp(path.join(tmpdir(), "paseo-git-exec-path-"));
+      const execPath = await createTempDir("paseo-git-exec-path-");
       roots.push(execPath);
       const { stdout } = await runGitCommand(["--exec-path"], { cwd: home });
       const realExecPath = stdout.trim();

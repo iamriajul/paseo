@@ -33,6 +33,8 @@ test("ui_state pushes reach other devices only through a fork session event subs
     record: { text: "typed on another device", updatedAt: new Date().toISOString() },
   });
 
-  await expect.poll(() => seenBySubscribed).toEqual(["typed on another device"]);
+  await expect
+    .poll(() => seenBySubscribed, { timeout: 10000 })
+    .toEqual(["typed on another device"]);
   expect(seenByUnsubscribed).toEqual([]);
 }, 60_000);

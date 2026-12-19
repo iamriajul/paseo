@@ -1,6 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createTempDirSync, removeTempDirSync } from "../../../test-utils/temp-dir.js";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKLOG_PROJECT_ID_LABEL, BACKLOG_TASK_ID_LABEL } from "@getpaseo/protocol/tasks/prompt";
 import { TaskStore } from "../../tasks/task-store.js";
@@ -15,12 +14,12 @@ const tempDirs: string[] = [];
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDirSync(dir);
   }
 });
 
 function makeHome(): string {
-  const dir = mkdtempSync(join(tmpdir(), "paseo-backlog-tools-"));
+  const dir = createTempDirSync("paseo-backlog-tools-", { cleanup: "manual" });
   tempDirs.push(dir);
   return dir;
 }

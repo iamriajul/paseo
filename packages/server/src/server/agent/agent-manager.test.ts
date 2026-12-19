@@ -7285,6 +7285,10 @@ test.each([
                 model: "gpt-5.4",
                 reasoningEffort: "medium",
               }),
+              "thread/goal/set": (params) => {
+                expect(params).toEqual({ threadId: id, status: "paused" });
+                return {};
+              },
               "thread/read": () => ({ thread: { id, turns } }),
             });
             onTestFinished(() => server.assertNoErrors());

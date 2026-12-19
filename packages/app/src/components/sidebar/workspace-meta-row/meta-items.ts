@@ -32,6 +32,10 @@ export type MetaRowItem =
   | { kind: "cacheWarm"; text: string | null; capped: boolean; flash: boolean; misses: number }
   | { kind: "heartbeat"; text: string };
 
+export function loneHeartbeatText(items: readonly MetaRowItem[]): string | null {
+  return items.length === 1 && items[0]?.kind === "heartbeat" ? items[0].text : null;
+}
+
 /**
  * Which peers a row should draw, given what it knows and what the user left switched on.
  *

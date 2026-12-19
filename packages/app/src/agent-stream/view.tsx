@@ -155,6 +155,7 @@ import {
   type OpenFileDisposition,
   type WorkspaceFileOpenRequest,
 } from "@/workspace/file-open";
+import { navigateToWorkspace } from "@/stores/navigation-active-workspace-store";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { useHostFeature } from "@/runtime/host-features";
 import { useStableEvent } from "@/hooks/use-stable-event";

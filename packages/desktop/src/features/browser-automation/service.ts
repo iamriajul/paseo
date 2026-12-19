@@ -1,4 +1,6 @@
-import { realpath, stat } from "node:fs/promises";
+import { realpath as resolveRealPath } from "node:fs";
+import { stat } from "node:fs/promises";
+import { promisify } from "node:util";
 import { isAbsolute, relative, resolve as resolvePath } from "node:path";
 import { Script } from "node:vm";
 
@@ -24,6 +26,9 @@ import {
   type ClickInputOptions,
   type IsolatedKeyboardInputEvent,
 } from "./trusted-input.js";
+
+// Keep the desktop realpathSync spelling of Windows short paths without blocking the server.
+const realpath = promisify(resolveRealPath);
 
 export interface TabContents {
   readonly id: number;

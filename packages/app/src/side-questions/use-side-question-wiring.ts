@@ -2,7 +2,7 @@ import { useMemo, type RefObject } from "react";
 import { useDraftStore } from "@/stores/draft-store";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { usePaneContext } from "@/panels/pane-context";
+import { useOptionalCloseCurrentTab } from "@/panels/pane-context";
 import { generateMessageId } from "@/types/stream";
 import type { ChatQuoteActions, QuoteRequest } from "@/quotes/chat-quote-context";
 import { useChatQuoteActionsForAgent } from "@/quotes/use-chat-quote-actions";
@@ -38,7 +38,7 @@ export function useSideQuestionWiring(input: {
   const base = useChatQuoteActionsForAgent({ serverId, agentId, scrollTarget });
   const built = useBuildSideQuestionActions({ serverId, agentId, workspaceId });
   const isCompact = useIsCompactFormFactor();
-  const { closeCurrentTab } = usePaneContext();
+  const closeCurrentTab = useOptionalCloseCurrentTab();
   return useMemo(() => {
     if (mainAgentId) {
       const quoteInMainChat = (request: QuoteRequest) => {
@@ -46,7 +46,7 @@ export function useSideQuestionWiring(input: {
           draftKey: buildDraftStoreKey({ serverId, agentId: mainAgentId }),
           quote: { id: generateMessageId(), ...request, origin: "side_question" },
         });
-        if (isCompact) closeCurrentTab();
+        if (isCompact) closeCurrentTab?.();
       };
       return {
         chatQuoteActions: { ...base, quoteInMainChat },

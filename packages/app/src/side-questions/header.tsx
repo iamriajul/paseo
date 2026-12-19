@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { PressHighlight } from "@/components/ui/press-highlight";
-import { usePaneContext } from "@/panels/pane-context";
+import { useOptionalCloseCurrentTab } from "@/panels/pane-context";
 import { useArchiveAgent } from "@/hooks/use-archive-agent";
 import { useToast } from "@/contexts/toast-api-context";
 import { useSessionStore } from "@/stores/session-store";
@@ -65,7 +65,7 @@ export const SideQuestionHeader = memo(function SideQuestionHeader({
 }) {
   const { t } = useTranslation();
   useDiscardEmptySideQuestion({ serverId, sideAgentId });
-  const { closeCurrentTab } = usePaneContext();
+  const closeCurrentTab = useOptionalCloseCurrentTab();
   const { archiveAgent } = useArchiveAgent();
   // Primitive selectors: an object built in a selector is new on every read and loops the store.
   const mainTitle = useSessionStore((state) => {
@@ -82,7 +82,7 @@ export const SideQuestionHeader = memo(function SideQuestionHeader({
   const handleContinue = useContinueSideQuestion({ serverId, sideAgentId });
   const handleArchive = useCallback(() => {
     void archiveAgent({ serverId, agentId: sideAgentId });
-    closeCurrentTab();
+    closeCurrentTab?.();
   }, [archiveAgent, closeCurrentTab, serverId, sideAgentId]);
   const handleOpenMain = useCallback(
     () => navigateToAgent({ serverId, agentId: mainAgentId }),

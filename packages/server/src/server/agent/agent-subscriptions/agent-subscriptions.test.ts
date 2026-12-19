@@ -867,6 +867,15 @@ describe("AgentSubscriptions durable lifecycle", () => {
       expect(h.delivered).toHaveLength(0);
       if (!active) h.activeCallers.delete("peer");
       release();
+      // A settled child can stop counting as pending before the held report is enqueued.
+      if (active) {
+        await vi.waitFor(() => expect(h.delivered).toHaveLength(1));
+        expect(h.delivered[0]?.text).toContain("Ready");
+      } else {
+        await vi.waitFor(() =>
+          expect(subs.isSubscribed({ subscriberAgentId: "peer", targetAgentId: "b" })).toBe(false),
+        );
+      }
       await vi.waitFor(() => expect(subs.hasPendingForCaller("peer")).toBe(false));
       expect(h.delivered).toHaveLength(active ? 1 : 0);
     },

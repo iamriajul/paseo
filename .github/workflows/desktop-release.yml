@@ -84,7 +84,7 @@ jobs:
     steps:
       # The resolver ships with this workflow file, so it is read from the workflow's ref,
       # not CHECKOUT_REF: rebuilding an old tag still resolves targets.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: scripts
 

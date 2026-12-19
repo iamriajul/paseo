@@ -51,7 +51,12 @@ const start = async ({ settings, fixture }: FinishSubscriptionDaemonStart): Prom
       },
     }),
   });
-  send({ port: daemon.port, paseoHome: daemon.paseoHome, cwd: daemon.workDir });
+  send({
+    port: daemon.port,
+    ownerEndpoint: daemon.ownerEndpoint,
+    paseoHome: daemon.paseoHome,
+    cwd: daemon.workDir,
+  });
 };
 
 process.on("message", (message) => {

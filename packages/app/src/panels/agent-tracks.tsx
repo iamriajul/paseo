@@ -149,10 +149,10 @@ export const AgentTracks = memo(function AgentTracks({
   const handleOpenTodo = useCallback(() => {
     openExplorerSidebarView({
       isCompact,
-      workspaceKey,
+      workspaceKey: workspace.key,
       view: "todo",
     });
-  }, [isCompact, workspaceKey]);
+  }, [isCompact, workspace.key]);
   return (
     <ComposerTrackBar trackViewportRef={trackViewportRef}>
       <BackgroundWorkTrack

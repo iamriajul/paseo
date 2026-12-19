@@ -1971,7 +1971,7 @@ function WorkspaceScreenContent({
         }
         const { codeServerId } = createWorkspaceCodeServer({
           initialUrl: codeServerLaunchUrl,
-          workspaceKey: persistenceKey,
+          workspaceKey: workspaceKey,
         });
         openTarget({ kind: "codeServer", codeServerId });
         return;
@@ -1991,7 +1991,16 @@ function WorkspaceScreenContent({
       const { browserId } = createWorkspaceBrowser();
       openTarget({ kind: "browser", browserId });
     },
-    [client, normalizedWorkspaceId, toast, commands, createTerminal, normalizedServerId, persistenceKey, workspaceDirectory],
+    [
+      client,
+      normalizedWorkspaceId,
+      toast,
+      commands,
+      createTerminal,
+      normalizedServerId,
+      workspaceKey,
+      workspaceDirectory,
+    ],
   );
 
   // Same gate as handleCreateBrowserTab above, and it returns whether it took
@@ -2004,9 +2013,9 @@ function WorkspaceScreenContent({
   useServerBrowserSync(normalizedServerId);
   const openServerBrowserTarget = useCallback(
     (target: WorkspaceTabTarget) => {
-      if (persistenceKey) openWorkspaceTabFocused(persistenceKey, target, FOCUSED_PANE_PLACEMENT);
+      commands.tabs.open(target, { placement: FOCUSED_PANE_PLACEMENT });
     },
-    [openWorkspaceTabFocused, persistenceKey],
+    [commands],
   );
   const openInServerBrowser = useServerBrowserUrlOpener({
     serverId: normalizedServerId,
@@ -3244,7 +3253,8 @@ function WorkspaceScreenContent({
               onCopyAgentId={handleCopyAgentId}
               onCopyTerminalId={handleCopyTerminalId}
               onReloadAgent={handleReloadAgent}
-              onRenameTab={handleRenameTab} onOpenAgentSettings={handleOpenAgentSettings}
+              onRenameTab={handleRenameTab}
+              onOpenAgentSettings={handleOpenAgentSettings}
               onCloseTabsToLeft={commands.tabs.closeToLeft}
               onCloseTabsToRight={commands.tabs.closeToRight}
               onCloseOtherTabs={commands.tabs.closeOthers}
@@ -3359,7 +3369,10 @@ function WorkspaceScreenContent({
   const openMarkdownFile = useStableEvent((location: WorkspaceFileLocation) => {
     handleOpenPreferredAssistantFile({ location, parentTabId: activeTabId });
   });
-  const openMarkdownOutsideDirectory = useOpenOutsideWorkspaceFolder(normalizedServerId, normalizedWorkspaceId);
+  const openMarkdownOutsideDirectory = useOpenOutsideWorkspaceFolder(
+    normalizedServerId,
+    normalizedWorkspaceId,
+  );
   const openMarkdownDirectory = useStableEvent((directoryPath: string) => {
     showWorkspaceInFiles(normalizedServerId, normalizedWorkspaceId);
     openWorkspaceExplorerDirectory({

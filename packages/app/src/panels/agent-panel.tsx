@@ -430,10 +430,14 @@ function surfaceShowsComposer(surface: ConversationSurface): boolean {
  * first prompt creates the agent and the tab retargets. The agent gates are idle for a draft.
  */
 export function AgentConversationPanel() {
-  const { workspace, target, openFileInWorkspace, openUrlInBrowserTab, tabId, host } = usePaneContext();
+  const { workspace, target, openFileInWorkspace, openUrlInBrowserTab, tabId, host } =
+    usePaneContext();
   const { isInteractive } = usePaneFocus();
   const isCompact = useIsCompactFormFactor();
-  const openOutsideDirectory = useOpenOutsideWorkspaceFolder(workspace.serverId);
+  const openOutsideDirectory = useOpenOutsideWorkspaceFolder(
+    workspace.serverId,
+    workspace.workspaceId,
+  );
   const openWorkspaceDirectory = useCallback(
     (directoryPath: string) => {
       openWorkspaceExplorerDirectory({
@@ -1218,6 +1222,13 @@ function ChatAgentContent({
   );
 }
 
+function shouldShowAgentTracks(
+  showsTrack: boolean,
+  draft: DraftConversation | null,
+  sideQuestionMainId: string | null,
+) {
+  return showsTrack && !draft && !sideQuestionMainId;
+}
 const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   serverId,
   workspace,
@@ -1285,7 +1296,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   const { mainAgentId: sideQuestionMainId, wiring } = useSideQuestionSurface({
     serverId,
     agentId,
-    workspaceId,
+    workspaceId: workspace?.workspaceId,
     scrollTarget: streamViewRef,
   });
   const showsComposer =
@@ -1299,6 +1310,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   });
   const hasActiveComposer = !agentState.archivedAt && !isArchivingCurrentAgent;
   const showsTrack = surfaceShowsTrack(surface, hasActiveComposer);
+  const showAgentTracks = shouldShowAgentTracks(showsTrack, draft, sideQuestionMainId);
   const hasAgentComposer = showsComposer && hasActiveComposer && !draft;
   const isInitialHistoryLoading = shouldWaitForInitialHistory(
     routeBottomAnchorRequest,
@@ -1457,15 +1469,14 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           onOpenUrlInBrowserTab={onOpenUrlInBrowserTab}
         />
       </RenderProfile>
-      {showsTrack && !draft && !sideQuestionMainId ? (
-        <AgentTracks
-          serverId={serverId}
-          workspaceId={workspaceId}
-          agentId={agentId}
-          parentAgentId={parentPillAgentId}
-        >
+      {workspace && showAgentTracks ? (
+        <AgentTracks agentId={agentId} parentAgentId={parentPillAgentId}>
           <ForkAgentTracks serverId={serverId} agentId={agentId} />
-          <SideQuestionsTrack serverId={serverId} agentId={agentId} workspaceId={workspaceId} />
+          <SideQuestionsTrack
+            serverId={serverId}
+            agentId={agentId}
+            workspaceId={workspace.workspaceId}
+          />
         </AgentTracks>
       ) : null}
     </View>

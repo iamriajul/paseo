@@ -266,14 +266,14 @@ function MobileWorkspaceTabOption({
   );
   const menuTestIDBase = `workspace-tab-menu-${tab.tabId}`;
   const pinned = useIsWorkspaceTabPinned({
-    serverId: normalizedServerId,
-    workspaceId: normalizedWorkspaceId,
+    serverId: workspace.serverId,
+    workspaceId: workspace.workspaceId,
     tabId: tab.tabId,
   });
-  const canPin = useCanPinWorkspaceTab(normalizedServerId, tab.target);
+  const canPin = useCanPinWorkspaceTab(workspace.serverId, tab.target);
   const setTabPinned = useSetWorkspaceTabPinned({
-    serverId: normalizedServerId,
-    workspaceId: normalizedWorkspaceId,
+    serverId: workspace.serverId,
+    workspaceId: workspace.workspaceId,
   });
   const menuEntries = buildWorkspaceTabMenuEntries({
     surface: "mobile",

@@ -275,7 +275,7 @@ function WorkspaceNewTabButton({
   return placement === "inline" ? (
     <View style={styles.inlineAddButton}>
       {menu}
-      <WorkspacePinnedTargetsRow serverId={serverId} purpose="primary" paneId={paneId} />
+      <WorkspacePinnedTargetsRow serverId={workspace.serverId} purpose="primary" paneId={paneId} />
     </View>
   ) : (
     menu
@@ -358,7 +358,7 @@ function WorkspacePaneToolbarActions({
         />
       ) : null}
       {chatDisplayAgentId !== null ? (
-        <AgentChatDisplayToolbarButton serverId={serverId} agentId={chatDisplayAgentId} />
+        <AgentChatDisplayToolbarButton serverId={workspace.serverId} agentId={chatDisplayAgentId} />
       ) : null}
       {maximizeActionVisible && onTogglePaneMaximized ? (
         <ToolbarButton
@@ -1019,21 +1019,12 @@ function TabChip({
           </View>
         ) : null}
 
-        {tabMenuEntries.some((entry) => entry.kind === "file-panel-open-with") ? (
-          <DesktopFileTabMenu
-            workspace={workspace}
-            tab={tab}
-            testId={contextMenuTestId}
-            entries={tabMenuEntries}
-          />
-        ) : tab.target.kind === "agent" ? <DesktopAgentTabMenu workspace={workspace} tab={tab} testId={contextMenuTestId} entries={tabMenuEntries} /> : (
-          renderDesktopTabMenu({
-            workspace,
-            tab,
-            testId: contextMenuTestId,
-            entries: tabMenuEntries,
-          })
-        )}
+        <DesktopTabMenu
+          workspace={workspace}
+          tab={tab}
+          testId={contextMenuTestId}
+          entries={tabMenuEntries}
+        />
       </ContextMenu>
     </View>
   );
@@ -1046,6 +1037,13 @@ interface DesktopTabMenuProps {
   entries: readonly WorkspaceTabMenuEntry[];
 }
 
+function DesktopTabMenu(props: DesktopTabMenuProps) {
+  if (props.entries.some((entry) => entry.kind === "file-panel-open-with"))
+    return <DesktopFileTabMenu {...props} />;
+  if (props.tab.target.kind === "agent") return <DesktopAgentTabMenu {...props} />;
+  return renderDesktopTabMenu(props);
+}
+
 function DesktopFileTabMenu(props: DesktopTabMenuProps) {
   const { workspace, tab, testId } = props;
   const openWith = useFilePanelOpenWithMenu({ workspace, tabId: tab.tabId }, testId);
@@ -1054,8 +1052,13 @@ function DesktopFileTabMenu(props: DesktopTabMenuProps) {
 
 function DesktopAgentTabMenu(props: DesktopTabMenuProps) {
   const { workspace, tab, testId } = props;
-  const bringToFront = useAgentBringToFrontMenu(tab.target.kind === "agent" ? {serverId:workspace.serverId,agentId:tab.target.agentId} : null,testId);
-  return renderDesktopTabMenu({...props,bringToFront});
+  const bringToFront = useAgentBringToFrontMenu(
+    tab.target.kind === "agent"
+      ? { serverId: workspace.serverId, agentId: tab.target.agentId }
+      : null,
+    testId,
+  );
+  return renderDesktopTabMenu({ ...props, bringToFront });
 }
 
 function renderDesktopTabMenu({
@@ -1065,7 +1068,10 @@ function renderDesktopTabMenu({
   entries,
   openWith,
   bringToFront,
-}: DesktopTabMenuProps & { bringToFront?: ReturnType<typeof useAgentBringToFrontMenu>; openWith?: ReturnType<typeof useFilePanelOpenWithMenu> }) {
+}: DesktopTabMenuProps & {
+  bringToFront?: ReturnType<typeof useAgentBringToFrontMenu>;
+  openWith?: ReturnType<typeof useFilePanelOpenWithMenu>;
+}) {
   return (
     <ContextMenuContent
       align="start"
@@ -1075,7 +1081,8 @@ function renderDesktopTabMenu({
     >
       {entries.map((entry) => {
         if (entry.kind === "separator") return <ContextMenuSeparator key={entry.key} />;
-        if (entry.kind === "agent-bring-to-front") return <Fragment key={entry.key}>{bringToFront?.trigger}</Fragment>;
+        if (entry.kind === "agent-bring-to-front")
+          return <Fragment key={entry.key}>{bringToFront?.trigger}</Fragment>;
         if (entry.kind === "file-actions") {
           return (
             <FileTabMenu key={entry.key} workspace={workspace} tab={tab} testIDBase={testId} />
@@ -1700,8 +1707,8 @@ function ResolvedDesktopTabChip({
 }) {
   const { t } = useTranslation();
   const presentation = item.presentation;
-  const canPin = useCanPinWorkspaceTab(serverId, item.tab.target);
-  const setTabPinned = useSetWorkspaceTabPinned({ serverId, workspaceId });
+  const canPin = useCanPinWorkspaceTab(workspace.serverId, item.tab.target);
+  const setTabPinned = useSetWorkspaceTabPinned(workspace);
   const onTogglePin = useMemo(
     () => (canPin ? () => setTabPinned(item.tab, !presentation.pinned) : undefined),
     [canPin, item.tab, presentation.pinned, setTabPinned],

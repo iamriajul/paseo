@@ -399,7 +399,10 @@ function PageRequests(props: {
 }
 
 function ServerBrowserPanel(): ReactElement {
-  const { serverId, workspaceId, target } = usePaneContext();
+  const {
+    workspace: { serverId, workspaceId },
+    target,
+  } = usePaneContext();
   invariant(
     target.kind === "server_browser",
     "ServerBrowserPanel requires a server_browser target",

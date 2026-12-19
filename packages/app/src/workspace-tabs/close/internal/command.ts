@@ -708,7 +708,9 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
     }
     const { serverId } = identity;
     const tabsToClose = pickTabs(workspaceKey, tabIds).filter(
-      (tab) => !isWorkspaceTabPinned(workspaceKey, tab.tabId) && (prompt !== "others" || tab.target.kind !== "todo"),
+      (tab) =>
+        !isWorkspaceTabPinned(workspaceKey, tab.tabId) &&
+        (prompt !== "others" || tab.target.kind !== "todo"),
     );
     if (tabsToClose.length === 0) {
       return true;

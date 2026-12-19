@@ -300,11 +300,12 @@ describe("NewTabPanel spacing and plugin panel grouping", () => {
     const renderedRowIds = Array.from(
       host.querySelectorAll('[data-new-tab-launcher-row="true"]'),
     ).map((node) => node.getAttribute("data-testid"));
-    expect(renderedRowIds.slice(0, 5)).toEqual([
+    expect(renderedRowIds.slice(0, 6)).toEqual([
       "workspace-new-tab-agent",
       "workspace-new-tab-terminal",
       "workspace-new-tab-diff",
       "workspace-new-tab-browser",
+      "workspace-new-tab-todo",
       "workspace-new-tab-plugin:launcher-plugin:decision",
     ]);
 
@@ -317,6 +318,7 @@ describe("NewTabPanel spacing and plugin panel grouping", () => {
     const agentBox = box('[data-testid="workspace-new-tab-agent"]');
     const terminalBox = box('[data-testid="workspace-new-tab-terminal"]');
     const browserBox = box('[data-testid="workspace-new-tab-browser"]');
+    const todoBox = box('[data-testid="workspace-new-tab-todo"]');
     const decisionBox = box('[data-testid="workspace-new-tab-plugin:launcher-plugin:decision"]');
     const firstProfileBox = box('[data-testid="workspace-new-tab-terminal-profile:claude"]');
     const profileLabel = Array.from(host.querySelectorAll("*")).find(
@@ -326,7 +328,8 @@ describe("NewTabPanel spacing and plugin panel grouping", () => {
     const profileHeaderBox = profileLabel!.parentElement!.getBoundingClientRect();
 
     expect(Math.round(terminalBox.top - agentBox.bottom)).toBe(4);
-    expect(Math.round(decisionBox.top - browserBox.bottom)).toBe(4);
+    expect(Math.round(todoBox.top - browserBox.bottom)).toBe(4);
+    expect(Math.round(decisionBox.top - todoBox.bottom)).toBe(4);
     expect(Math.round(profileHeaderBox.top - decisionBox.bottom)).toBe(32);
     expect(Math.round(firstProfileBox.top - profileHeaderBox.bottom)).toBe(4);
   });

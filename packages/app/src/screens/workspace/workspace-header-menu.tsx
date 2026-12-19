@@ -332,11 +332,11 @@ export function WorkspaceHeaderMenuMobile({
     () => (reopenShortcutKeys ? <Shortcut chord={reopenShortcutKeys} /> : undefined),
     [reopenShortcutKeys],
   );
-  const chatDisplayMenu = useAgentChatDisplayMenuPage(normalizedServerId, chatDisplayAgentId);
+  const chatDisplayMenu = useAgentChatDisplayMenuPage(serverId, chatDisplayAgentId);
   // Fork: a phone has no Cmd/Ctrl+F, so the menu opens the chat's find bar.
   const handleFindInChat = useCallback(() => {
-    if (chatDisplayAgentId !== null) requestChatFind(normalizedServerId, chatDisplayAgentId);
-  }, [chatDisplayAgentId, normalizedServerId]);
+    if (chatDisplayAgentId !== null) requestChatFind(serverId, chatDisplayAgentId);
+  }, [chatDisplayAgentId, serverId]);
   const pages = useMemo(
     () => [
       ...scriptsMenu.pages,

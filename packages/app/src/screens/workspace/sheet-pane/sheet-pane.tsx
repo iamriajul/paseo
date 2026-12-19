@@ -91,11 +91,7 @@ export function SheetPane({ sheet, onClose, onBack, opener = null, isTop }: Shee
   const filePath = tab.target.kind === "file" ? tab.target.path : null;
   // Fork: moving a tab remounts its panel, and the file editor keeps unsaved text in the mounted
   // view, so a sheet offers Open as tab only once its edits are saved.
-  const { modified } = usePanelInstanceAttributes({
-    serverId: host.serverId,
-    workspaceId: host.workspaceId,
-    tabId: tab.tabId,
-  });
+  const { modified } = attributes;
   const canOpenAsTab = sheet.policy.openAsTab && !modified;
   const header = useMemo<SheetHeader>(
     () => ({

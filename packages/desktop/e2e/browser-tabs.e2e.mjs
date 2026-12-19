@@ -1934,7 +1934,8 @@ async function main() {
       await workspaceRow.click();
       const loadingClient = await connectBrowserToolClient(
         daemonPort,
-        await createCallerAgent(daemonPort),
+        paseoHome,
+        await createCallerAgent(daemonPort, paseoHome),
       );
       try {
         return await runBrowserLoadingRegression({

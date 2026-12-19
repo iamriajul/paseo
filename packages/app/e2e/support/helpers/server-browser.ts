@@ -1,7 +1,7 @@
 import http from "node:http";
 import { expect } from "@playwright/test";
 import { connectDaemonClient } from "./daemon-client-loader";
-import { getE2EDaemonPort } from "./daemon-port";
+import { getE2EDaemonPort, getE2EMcpRequestInit } from "./daemon-port";
 import { seedWorkspace, type SeededWorkspace } from "./seed-client";
 
 type DaemonClient = import("@getpaseo/client/internal/daemon-client").DaemonClient;
@@ -63,7 +63,10 @@ export async function startServerBrowserScenario(
   const mcp = new Client({ name: "server-browser-agent", version: "1" });
   await mcp.connect(
     new StreamableHTTPClientTransport(
-      new URL(`http://127.0.0.1:${getE2EDaemonPort()}/mcp/agents?callerAgentId=${agent.id}`),
+      new URL(
+        `http://127.0.0.1:${getE2EDaemonPort()}/_internal/mcp/agents?callerAgentId=${agent.id}`,
+      ),
+      { requestInit: getE2EMcpRequestInit() },
     ),
   );
   const tool = async (name: string, args: Record<string, unknown> = {}) => {

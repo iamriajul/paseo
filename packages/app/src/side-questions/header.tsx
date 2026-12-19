@@ -1,7 +1,10 @@
 import { memo, useCallback } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Archive, Ellipsis, GitFork, Lock } from "lucide-react-native";
+import Archive from "lucide-react-native/icons/archive";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
+import GitFork from "lucide-react-native/icons/git-fork";
+import Lock from "lucide-react-native/icons/lock";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/ui/status-badge";

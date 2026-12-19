@@ -60,6 +60,7 @@ function buildContent(tab: WorkspaceTabDescriptor) {
     onCloseCurrentTab: vi.fn(),
     onRetargetCurrentTab: vi.fn(),
     onSetCurrentTabState: vi.fn(),
+    onOpenUrlInBrowserTab: () => false,
     onOpenWorkspaceFile: vi.fn(),
     onOpenImportSheet: vi.fn(),
   });

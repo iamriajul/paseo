@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import invariant from "tiny-invariant";
-import { SquareTerminal } from "lucide-react-native";
+import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import { usePaneContext, usePaneFocus } from "@/panels/pane-context";
 import { definePanel, type PanelDescriptor } from "@/panels/panel-registry";
 import { useSessionStore } from "@/stores/session-store";

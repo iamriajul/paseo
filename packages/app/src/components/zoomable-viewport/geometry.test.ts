@@ -119,7 +119,6 @@ describe("zoomable viewport geometry", () => {
     expect(canPanContent(1.25, { width: 400, height: 500 }, viewport)).toBe(true);
     expect(canPanContent(0.5, fittedContent, viewport)).toBe(false);
   });
-});
 
   describe("one-finger drag while fitted", () => {
     // The native viewport turns its pan off unless the content is zoomed in, so a gallery around

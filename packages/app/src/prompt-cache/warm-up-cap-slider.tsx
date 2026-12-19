@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useMemo, type ReactElement } from "react";
 import { Text, View, type AccessibilityActionEvent } from "react-native";
-import { Minus, Plus } from "lucide-react-native";
+import Minus from "lucide-react-native/icons/minus";
+import Plus from "lucide-react-native/icons/plus";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { Theme } from "@/styles/theme";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";

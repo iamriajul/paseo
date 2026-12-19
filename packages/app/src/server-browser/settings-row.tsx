@@ -1,3 +1,4 @@
+import { SettingsRow, SettingsHint } from "@/components/settings";
 import { useCallback, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -90,18 +91,24 @@ function NewTabTargetRow({ serverId }: { serverId: string }) {
   const error = mutation.error instanceof Error ? mutation.error.message : null;
 
   return (
-    <View style={[settingsStyles.row, settingsStyles.rowBorder]} testID="host-page-new-tab-target">
-      <View style={settingsStyles.rowContent}>
-        <Text style={settingsStyles.rowTitle}>{NEW_TAB_TARGET_TITLE}</Text>
-        <Text style={settingsStyles.rowHint}>{hint}</Text>
-        {error ? <Text style={settingsStyles.rowError}>{error}</Text> : null}
-      </View>
-      <SegmentedControl
-        options={options}
-        value={target}
-        onValueChange={handleChange}
-        testID="host-page-new-tab-target-control"
-      />
+    <View style={settingsStyles.rowBorder}>
+      <SettingsRow
+        testID="host-page-new-tab-target"
+        label={NEW_TAB_TARGET_TITLE}
+        hint={
+          <>
+            <SettingsHint>{hint}</SettingsHint>
+            {error ? <Text style={settingsStyles.rowError}>{error}</Text> : null}
+          </>
+        }
+      >
+        <SegmentedControl
+          options={options}
+          value={target}
+          onValueChange={handleChange}
+          testID="host-page-new-tab-target-control"
+        />
+      </SettingsRow>
     </View>
   );
 }
@@ -161,15 +168,18 @@ function ServerBrowserEngineRow({ serverId }: { serverId: string }) {
 
   return (
     <View style={settingsStyles.rowBorder}>
-      <View style={settingsStyles.row}>
-        <View style={settingsStyles.rowContent}>
-          <Text style={settingsStyles.rowTitle}>{SERVER_BROWSER_TITLE}</Text>
-          <Text style={settingsStyles.rowHint}>{selected.description}</Text>
-          {mode !== "off" && status?.unavailableReason ? (
-            <Text style={settingsStyles.rowError}>{status.unavailableReason}</Text>
-          ) : null}
-          {error ? <Text style={settingsStyles.rowError}>{error}</Text> : null}
-        </View>
+      <SettingsRow
+        label={SERVER_BROWSER_TITLE}
+        hint={
+          <>
+            <SettingsHint>{selected.description}</SettingsHint>
+            {mode !== "off" && status?.unavailableReason ? (
+              <Text style={settingsStyles.rowError}>{status.unavailableReason}</Text>
+            ) : null}
+            {error ? <Text style={settingsStyles.rowError}>{error}</Text> : null}
+          </>
+        }
+      >
         <View style={styles.select}>
           <SelectField
             label="Server-side browser"
@@ -186,7 +196,7 @@ function ServerBrowserEngineRow({ serverId }: { serverId: string }) {
             triggerTestID="host-page-server-browser-mode-trigger"
           />
         </View>
-      </View>
+      </SettingsRow>
       {mode === "managed-chrome" ? (
         <View style={styles.fields}>
           {chromeHeadlessOnly ? null : (
@@ -197,9 +207,9 @@ function ServerBrowserEngineRow({ serverId }: { serverId: string }) {
               testID="host-page-server-browser-chrome-mode"
             />
           )}
-          <Text style={settingsStyles.rowHint} testID="host-page-server-browser-chrome-mode-hint">
+          <SettingsHint testID="host-page-server-browser-chrome-mode-hint">
             {chromeModeDescription}
-          </Text>
+          </SettingsHint>
         </View>
       ) : null}
       {mode === "existing" ? (
@@ -249,22 +259,27 @@ function ServerBrowserSwitchRow({ serverId }: { serverId: string }) {
   const error = mutation.error instanceof Error ? mutation.error.message : null;
 
   return (
-    <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-      <View style={settingsStyles.rowContent}>
-        <Text style={settingsStyles.rowTitle}>{SERVER_BROWSER_TITLE}</Text>
-        <Text style={settingsStyles.rowHint}>{SERVER_BROWSER_HINT}</Text>
-        {enabled && status?.unavailableReason ? (
-          <Text style={settingsStyles.rowError}>{status.unavailableReason}</Text>
-        ) : null}
-        {error ? <Text style={settingsStyles.rowError}>{error}</Text> : null}
-      </View>
-      <Switch
-        value={enabled}
-        onValueChange={handleValueChange}
-        disabled={mutation.isPending}
-        accessibilityLabel="Enable the server-side browser"
-        testID="host-page-server-browser-switch"
-      />
+    <View style={settingsStyles.rowBorder}>
+      <SettingsRow
+        label={SERVER_BROWSER_TITLE}
+        hint={
+          <>
+            <SettingsHint>{SERVER_BROWSER_HINT}</SettingsHint>
+            {enabled && status?.unavailableReason ? (
+              <Text style={settingsStyles.rowError}>{status.unavailableReason}</Text>
+            ) : null}
+            {error ? <Text style={settingsStyles.rowError}>{error}</Text> : null}
+          </>
+        }
+      >
+        <Switch
+          value={enabled}
+          onValueChange={handleValueChange}
+          disabled={mutation.isPending}
+          accessibilityLabel="Enable the server-side browser"
+          testID="host-page-server-browser-switch"
+        />
+      </SettingsRow>
     </View>
   );
 }

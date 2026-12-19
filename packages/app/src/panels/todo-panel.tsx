@@ -1,5 +1,5 @@
 import React from "react";
-import { ListTodo } from "lucide-react-native";
+import ListTodo from "lucide-react-native/icons/list-todo";
 import { withUnistyles } from "react-native-unistyles";
 import invariant from "tiny-invariant";
 import { usePaneContext } from "@/panels/pane-context";

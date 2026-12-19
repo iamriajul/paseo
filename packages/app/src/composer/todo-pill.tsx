@@ -1,10 +1,10 @@
 import React from "react";
 import { memo, useCallback, useMemo, useState, type ReactElement } from "react";
 import { Pressable, Text, View } from "react-native";
-import { ListTodo } from "lucide-react-native";
+import ListTodo from "lucide-react-native/icons/list-todo";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import { composerPillStyles } from "@/composer/pill-styles";
+import { pillStyles as composerPillStyles } from "@/components/ui/pill";
 import { useWorkspaceTodoSummary } from "@/todos/workspace-todo-store";
 import type { Theme } from "@/styles/theme";
 

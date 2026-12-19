@@ -1,6 +1,9 @@
 import { useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { Code2, Globe, SquarePen, SquareTerminal } from "lucide-react-native";
+import Code2 from "lucide-react-native/icons/code-xml";
+import Globe from "lucide-react-native/icons/globe";
+import SquarePen from "lucide-react-native/icons/square-pen";
+import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import { withUnistyles } from "react-native-unistyles";
 import {
   getTerminalProfileIcon,

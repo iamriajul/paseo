@@ -3259,6 +3259,7 @@ function WorkspaceScreenContent({
       </AdaptiveWorkspaceChrome>
     );
   }, [
+    handleOpenAgentSettings,
     centerColumnChromeState.headerMode,
     compactHeaderLayout.header,
     centerColumnCompactHeader,

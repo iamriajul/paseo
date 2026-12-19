@@ -1,7 +1,7 @@
 import { useMemo, type ComponentType } from "react";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
-import { Server } from "lucide-react-native";
+import Server from "lucide-react-native/icons/server";
 import { PlatformImage } from "@/components/zoomable-viewport/platform-image";
 import type { PanelIconProps } from "@/panels/panel-registry";
 

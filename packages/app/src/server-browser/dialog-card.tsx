@@ -4,12 +4,13 @@ import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { Button } from "@/components/ui/button";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import type { ServerBrowserTab } from "./store";
 
 type PageDialog = NonNullable<ServerBrowserTab["dialog"]>;
 
-const ThemedTextInput = withUnistyles(EditingTextInput, (theme) => ({
+const ThemedTextInput = withUnistyles(FormTextInput, (theme) => ({
   placeholderTextColor: theme.colors.foregroundMuted,
 }));
 

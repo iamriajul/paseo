@@ -1883,8 +1883,6 @@ export const zhCN: TranslationResources = {
         select: "选择",
         archive: "归档",
         archiveWorkspace: "归档工作区",
-        markAsRead: "标记为已读",
-        markAsUnread: "标记为未读",
         hideFromSidebar: "从侧边栏隐藏",
         archiving: "正在归档...",
         hiding: "正在隐藏...",
@@ -3438,6 +3436,7 @@ export const zhCN: TranslationResources = {
         resetSuccess: "已重置外部应用链接授权",
         loadFailed: "无法加载已允许的外部应用链接",
         resetFailed: "无法重置已允许的外部应用链接",
+      },
       display: "显示",
       keepAwake: {
         label: "保持屏幕常亮",

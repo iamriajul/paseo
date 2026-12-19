@@ -2,18 +2,16 @@ import { useCallback, useMemo, useRef, useState, type ReactElement } from "react
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Camera,
-  Keyboard,
-  Moon,
-  MoreHorizontal,
-  MousePointer2,
-  RotateCw,
-  Server,
-  X,
-} from "lucide-react-native";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import Camera from "lucide-react-native/icons/camera";
+import Keyboard from "lucide-react-native/icons/keyboard";
+import Moon from "lucide-react-native/icons/moon";
+import MoreHorizontal from "lucide-react-native/icons/ellipsis";
+import MousePointer2 from "lucide-react-native/icons/mouse-pointer-2";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
+import Server from "lucide-react-native/icons/server";
+import X from "lucide-react-native/icons/x";
 import invariant from "tiny-invariant";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import {
@@ -24,7 +22,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useIconButtonChromeStyle } from "@/components/ui/icon-button-chrome";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { isNative } from "@/constants/platform";
 import { usePaneContext } from "@/panels/pane-context";
 import { definePanel, type PanelDescriptor, type PanelIconProps } from "@/panels/panel-registry";
@@ -73,7 +72,7 @@ const ThemedMore = withUnistyles(MoreHorizontal);
 const ThemedKeyboard = withUnistyles(Keyboard);
 const ThemedMousePointer2 = withUnistyles(MousePointer2);
 const ThemedCamera = withUnistyles(Camera);
-const ThemedUrlInput = withUnistyles(EditingTextInput, (theme) => ({
+const ThemedUrlInput = withUnistyles(FormTextInput, (theme) => ({
   placeholderTextColor: theme.colors.foregroundMuted,
 }));
 const muted = (theme: { colors: { foregroundMuted: string } }) => ({

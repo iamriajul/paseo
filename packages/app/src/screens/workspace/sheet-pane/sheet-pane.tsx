@@ -13,7 +13,6 @@ import {
   type SheetHeader,
 } from "@/components/adaptive-modal-sheet";
 import { DropdownMenu, DropdownMenuContent } from "@/components/ui/dropdown-menu";
-import { usePanelInstanceAttributes } from "@/panels/panel-instance-attributes";
 import type { PanelIconProps } from "@/panels/panel-registry";
 import { getPanelRegistration } from "@/panels/panel-registry";
 import { usePanelInstanceAttributes } from "@/panels/panel-instance-attributes";

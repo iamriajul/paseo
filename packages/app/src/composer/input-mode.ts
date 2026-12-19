@@ -54,6 +54,8 @@ const PRESENTATION_BY_MODE: Record<ComposerInputMode, ComposerInputModePresentat
   // Text, quotes and images only: no model, mode or thinking controls, no voice, and no slash or @
   // commands, because a side question reads and answers and changes nothing.
   side_question: {
+    showUsage: false,
+    runsClientCommands: false,
     showAttachments: true,
     showVoice: false,
     showAutocomplete: false,

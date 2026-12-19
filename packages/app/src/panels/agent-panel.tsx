@@ -1218,35 +1218,6 @@ function ChatAgentContent({
   );
 }
 
-function resolveChatAgentReadyFlags(input: {
-  draft: DraftConversation | null;
-  paneHost: string;
-  sideQuestionMainId: string | null;
-  archivedAt: Date | null | undefined;
-  isArchivingCurrentAgent: boolean;
-  routeBottomAnchorRequest: RouteBottomAnchorRequest;
-  hasCachedHistory: boolean;
-  showHistorySyncError: boolean;
-}) {
-  const showsComposer =
-    input.draft !== null || input.paneHost !== "sheet" || input.sideQuestionMainId !== null;
-  const hasActiveComposer = !input.archivedAt && !input.isArchivingCurrentAgent;
-  const hasAgentComposer = showsComposer && hasActiveComposer && !input.draft;
-  const showAgentTracks = hasActiveComposer && !input.draft && !input.sideQuestionMainId;
-  const isInitialHistoryLoading =
-    input.routeBottomAnchorRequest?.reason === "initial-entry" &&
-    !input.hasCachedHistory &&
-    !input.showHistorySyncError;
-  return {
-    showsComposer,
-    hasActiveComposer,
-    hasAgentComposer,
-    showAgentTracks,
-    isInitialHistoryLoading,
-    revealInitialHistory: input.hasCachedHistory || input.showHistorySyncError,
-  };
-}
-
 const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   serverId,
   workspace,
@@ -1316,7 +1287,8 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     rows: sideQuestionRows,
     wiring,
   } = useSideQuestionSurface({ serverId, agentId, workspaceId, scrollTarget: streamViewRef });
-  const showsComposer = draft !== null || surfaceShowsComposer(surface) || sideQuestionMainId !== null;
+  const showsComposer =
+    draft !== null || surfaceShowsComposer(surface) || sideQuestionMainId !== null;
   // The dock lays out fullscreen for the same session the composer edits in.
   const composerEditingSession = useComposerEditingSession("chat");
   const isComposerFullscreen = useComposerFullscreen(composerEditingSession);
@@ -1326,6 +1298,12 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   });
   const hasActiveComposer = !agentState.archivedAt && !isArchivingCurrentAgent;
   const showsTrack = surfaceShowsTrack(surface, hasActiveComposer);
+  const hasAgentComposer = showsComposer && hasActiveComposer && !draft;
+  const isInitialHistoryLoading = shouldWaitForInitialHistory(
+    routeBottomAnchorRequest,
+    hasCachedHistory,
+    showHistorySyncError,
+  );
   const focusRestoredComposer = useStableEvent(() => {
     if (isPaneFocused && showsComposer && hasActiveComposer) {
       composerEditingSession.focus();
@@ -1989,7 +1967,8 @@ const AgentComposerSection = memo(function AgentComposerSection({
     return null;
   }
 
-  const composer: AgentComposerProps = { sideQuestion,
+  const composer: AgentComposerProps = {
+    sideQuestion,
     agentId,
     serverId,
     isPaneFocused,
@@ -2036,7 +2015,8 @@ interface AgentComposerSurfaceProps {
   placeholder?: string;
 }
 
-function AgentComposer({ sideQuestion,
+function AgentComposer({
+  sideQuestion,
   agentId,
   serverId,
   isPaneFocused,
@@ -2072,7 +2052,9 @@ function AgentComposer({ sideQuestion,
   );
   return (
     <View style={animatedStaticStyles.inputAreaWrapper} onLayout={onInputAreaLayout}>
-      {sideQuestion ? <SideQuestionBlockedCallout serverId={serverId} sideAgentId={agentId} /> : null}
+      {sideQuestion ? (
+        <SideQuestionBlockedCallout serverId={serverId} sideAgentId={agentId} />
+      ) : null}
       <Composer
         submitLabel={sideQuestion && costLine.confirm ? t("sideQuestion.askAnyway") : undefined}
         readOnly={interactionLocked}
@@ -2104,7 +2086,11 @@ function AgentComposer({ sideQuestion,
         placeholder={sideQuestion ? t("sideQuestion.placeholder") : placeholder}
         isCompactLayout={isCompactComposerLayout}
       />
-      {sideQuestion ? <View style={animatedStaticStyles.costLine}><SideQuestionCost line={costLine} /></View> : null}
+      {sideQuestion ? (
+        <View style={animatedStaticStyles.costLine}>
+          <SideQuestionCost line={costLine} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -2484,3 +2470,11 @@ const styles = StyleSheet.create((theme) => ({
     textAlign: "center",
   },
 }));
+
+function shouldWaitForInitialHistory(
+  request: RouteBottomAnchorRequest,
+  cached: boolean,
+  failed: boolean,
+) {
+  return request?.reason === "initial-entry" && !cached && !failed;
+}

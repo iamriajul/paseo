@@ -1922,8 +1922,6 @@ export const ptBR: TranslationResources = {
         select: "Selecionar",
         archive: "Arquivar",
         archiveWorkspace: "Arquivar workspace",
-        markAsRead: "Marcar como lido",
-        markAsUnread: "Marcar como não lido",
         hideFromSidebar: "Ocultar da barra lateral",
         archiving: "Arquivando...",
         hiding: "Ocultando...",
@@ -3520,6 +3518,7 @@ export const ptBR: TranslationResources = {
         resetSuccess: "Aprovações de links de aplicativos externos redefinidas",
         loadFailed: "Não foi possível carregar os links de aplicativos externos aprovados",
         resetFailed: "Não foi possível redefinir os links de aplicativos externos aprovados",
+      },
       display: "Tela",
       keepAwake: {
         label: "Manter a tela ligada",

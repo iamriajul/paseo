@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { ListTodo, Plus } from "lucide-react-native";
+import ListTodo from "lucide-react-native/icons/list-todo";
+import Plus from "lucide-react-native/icons/plus";
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePathname } from "expo-router";

@@ -1,4 +1,4 @@
-import { Code2 } from "lucide-react-native";
+import Code2 from "lucide-react-native/icons/code-xml";
 import { Text, View } from "react-native";
 import invariant from "tiny-invariant";
 import { BrowserPane } from "@/desktop/browser/pane";

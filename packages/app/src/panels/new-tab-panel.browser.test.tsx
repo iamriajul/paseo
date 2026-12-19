@@ -206,6 +206,7 @@ const PANE_VALUE = {
   closeCurrentTab: noop,
   retargetCurrentTab: noop,
   setCurrentTabState: noop,
+  openUrlInBrowserTab: () => false,
   openFileInWorkspace: noop,
   openImportSheet: noop,
 };
@@ -213,6 +214,8 @@ const PANE_VALUE = {
 const LAUNCHER_VALUE = {
   showChanges: true,
   showPullRequest: false,
+  showServerBrowser: false,
+  showCodeServer: false,
   showBrowser: true,
   terminalDisabled: false,
   launch: noop,

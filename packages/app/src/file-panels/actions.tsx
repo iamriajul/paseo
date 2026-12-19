@@ -2,7 +2,9 @@ import { createContext, useContext, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import { Download, FileDiff, Share } from "lucide-react-native";
+import Download from "lucide-react-native/icons/download";
+import FileDiff from "lucide-react-native/icons/file-diff";
+import Share from "lucide-react-native/icons/share";
 import { DiffStat } from "@/components/diff-stat";
 import {
   PaneContentToolbar,

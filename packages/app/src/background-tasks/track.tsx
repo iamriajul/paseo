@@ -1,7 +1,7 @@
 import { useCallback, type ReactElement } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Square } from "lucide-react-native";
+import Square from "lucide-react-native/icons/square";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { BackgroundTaskDescriptorPayload } from "@getpaseo/protocol/messages";
 import { ComposerTrackPill, ComposerTrackRow } from "@/composer/tracks";

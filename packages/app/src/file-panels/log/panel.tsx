@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import type { PluginFilePanelProps } from "@getpaseo/plugin/client";
+import type { BuiltinFilePanelProps } from "../panels";
 import { isWeb } from "@/constants/platform";
 import { useByteRangeAccess } from "../byte-range";
 import { TextFilePanel } from "../source/panel";
@@ -18,7 +18,7 @@ const READ_AHEAD = { sliceBytes: 256 * 1024, depth: 1 };
  * at once over any connection. Source shows the whole file when it fits Source's budget, and opens
  * for a line target, whose line the tail cannot place.
  */
-export function LogPanel(props: PluginFilePanelProps) {
+export function LogPanel(props: BuiltinFilePanelProps) {
   const { t } = useTranslation();
   const { file, params, host, workspaceId } = props;
   const access = useByteRangeAccess({

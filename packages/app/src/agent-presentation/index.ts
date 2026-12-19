@@ -113,7 +113,10 @@ export function buildAgentDescriptor(input: {
   return {
     label: label ?? "",
     subtitle:
-      cooldownTitle ?? (statusBucket === "waiting" ? describeWaiting(input.backgroundWork) : `${providerLabel} agent`),
+      cooldownTitle ??
+      (statusBucket === "waiting"
+        ? describeWaiting(input.backgroundWork)
+        : `${providerLabel} agent`),
     tooltip: cooldownTitle
       ? `${label ?? providerLabel} · ${cooldownTitle}`
       : (label ?? `${providerLabel} agent`),

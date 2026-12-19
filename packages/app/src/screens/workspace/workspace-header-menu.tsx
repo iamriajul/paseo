@@ -338,7 +338,12 @@ export function WorkspaceHeaderMenuMobile({
     if (chatDisplayAgentId !== null) requestChatFind(normalizedServerId, chatDisplayAgentId);
   }, [chatDisplayAgentId, normalizedServerId]);
   const pages = useMemo(
-    () => [...scriptsMenu.pages, ...pluginMenu.pages, ...archivedAgents.pages, ...chatDisplayMenu.pages],
+    () => [
+      ...scriptsMenu.pages,
+      ...pluginMenu.pages,
+      ...archivedAgents.pages,
+      ...chatDisplayMenu.pages,
+    ],
     [scriptsMenu.pages, pluginMenu.pages, archivedAgents.pages, chatDisplayMenu.pages],
   );
   const reopenClosedTabItem = useMemo(

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { APP_PRIVILEGED_SCHEME, APP_SCHEME, createAppProtocolHandler } from "./app-scheme.js";
 
 describe("app-scheme", () => {
-  it("registers the paseo scheme with standard, secure, fetch, and codeCache privileges", () => {
+  it("registers the paseo scheme with standard, secure, fetch, codeCache, and service worker privileges", () => {
     expect(APP_SCHEME).toBe("paseo");
     expect(APP_PRIVILEGED_SCHEME).toEqual({
       scheme: "paseo",
@@ -14,6 +14,7 @@ describe("app-scheme", () => {
         secure: true,
         supportFetchAPI: true,
         codeCache: true,
+        allowServiceWorkers: true,
       },
     });
   });

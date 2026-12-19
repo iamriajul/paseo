@@ -3155,7 +3155,7 @@ export class AgentManager {
       launchEnv,
       persistence,
       restoring: true,
-      importMissingHistory: true,
+      importMissingHistory: options?.importMissingHistory ?? true,
       publishWhenReady: input.requestedPurpose === "history",
     };
   }

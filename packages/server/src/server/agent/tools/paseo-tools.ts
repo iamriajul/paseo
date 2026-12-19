@@ -2062,8 +2062,13 @@ function createToolCatalog(
       return {
         content: [],
         structuredContent: ensureValidJson({
-          workspaces: result.workspaces.map((entry) =>
-            toWorkspaceMcpListItem(entry, options.serverId),
+          workspaces: await Promise.all(
+            result.workspaces.map(async (entry) => {
+              if (!options.serverId || !workspaceScripts)
+                return toWorkspaceMcpListItem(entry, options.serverId);
+              const scripts = await workspaceScripts.list(entry.id).catch(() => entry.scripts);
+              return toWorkspaceMcpListItem({ ...entry, scripts }, options.serverId);
+            }),
           ),
           totalCount: result.totalCount,
           hasMore: result.hasMore,

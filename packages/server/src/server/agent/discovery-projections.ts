@@ -24,6 +24,10 @@ import { agentQueryMatchClass, matchesAgentSnapshotFilters } from "./directory.j
 import { AgentStatusEnum } from "./mcp-shared.js";
 
 export const WorkspaceDiscoveryItemSchema = z.object({
+  link: z.string().optional(),
+  url: z.string().optional(),
+  previewLink: z.string().optional(),
+  previewUrl: z.string().optional(),
   workspaceId: z.string(),
   projectId: z.string().nullable(),
   project: z.string().nullable(),

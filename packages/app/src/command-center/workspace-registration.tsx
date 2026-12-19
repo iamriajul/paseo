@@ -26,7 +26,6 @@ import Rows2 from "lucide-react-native/icons/rows-2";
 import SquarePen from "lucide-react-native/icons/square-pen";
 import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import X from "lucide-react-native/icons/x";
-import { getIsElectron } from "@/constants/platform";
 import { supportsDesktopPaneSplits, useIsCompactFormFactor } from "@/constants/layout";
 import { useWorkspaceBrowserAvailability } from "@/desktop/browser/workspace-browser-availability";
 import { GIT_ACTION_ICONS } from "@/git/action-icons";

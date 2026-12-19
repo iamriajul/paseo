@@ -399,7 +399,9 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       }
       return (
         <>
-          {!isCompactLayout ? <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} /> : null}
+          {!isCompactLayout ? (
+            <DesktopSidebarNavRows hasNavRows={hasDesktopNavRows} onBeforeNavigate={closeSidebar} />
+          ) : null}
 
           <SidebarListTopScrimProvider height={desktopTopScrimHeight}>
             <SidebarWorkspaceBody
@@ -501,7 +503,14 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
 
 type SidebarWorkspaceListProps = React.ComponentProps<typeof SidebarWorkspaceList>;
 
-function DesktopSidebarNavRows({ onBeforeNavigate }: { onBeforeNavigate: () => void }) {
+function DesktopSidebarNavRows({
+  hasNavRows,
+  onBeforeNavigate,
+}: {
+  hasNavRows: boolean;
+  onBeforeNavigate: () => void;
+}) {
+  if (!hasNavRows) return <SidebarBacklogRow onBeforeNavigate={onBeforeNavigate} />;
   return (
     <SidebarNavScroll>
       <SidebarNavRows style={styles.sidebarHeaderGroup} onBeforeNavigate={onBeforeNavigate} />

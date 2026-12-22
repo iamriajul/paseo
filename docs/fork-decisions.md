@@ -2272,3 +2272,13 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npm test --workspace=@getpaseo/app -- src/agent-profiles/internal/profile-form-model.test.ts --bail=1
 grep -q "agent-profile-feature-row-auto_compact_window" packages/app/src/agent-profiles/settings/agent-profile-form-fields.tsx
 ```
+
+## rewind-e2e-short-chat
+
+**the rewind e2e scrolls a chat of any length**
+
+The official test scrolls more than 300 px up from the bottom before it rewinds. Its mock agent streams for ten seconds of wall time, so a slow machine writes fewer words, and the chat could have only 230 to 293 px to scroll. It failed 2 of 6 runs on `main` and once in CI. The test now shortens the window to 480 px before it scrolls, which adds 240 px of range. The shortest chat seen in six runs had 251 px at full height and 491 px after.
+
+```bash
+grep -q "setViewportSize({ width: 1280, height: 480 })" packages/app/e2e/browser/agent-message-rewind.spec.ts
+```

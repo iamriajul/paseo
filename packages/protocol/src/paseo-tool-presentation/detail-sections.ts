@@ -1,5 +1,6 @@
 import type { McpToolIdentity } from "../agent-types.js";
 import { getPaseoToolLeafName } from "../tool-name-normalization.js";
+import { unwrapMcpResult } from "./mcp-result.js";
 import { getPaseoToolEntry, type PaseoToolDetailSpec } from "./catalog.js";
 
 export interface PaseoToolDetailField {
@@ -148,32 +149,6 @@ function fieldsFromValue(
     label: humanizeKey(key),
     value: formatValue(child),
   }));
-}
-
-function parseJsonText(value: unknown): unknown {
-  if (typeof value !== "string") return undefined;
-  try {
-    return JSON.parse(value) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-function unwrapMcpResult(output: unknown): unknown {
-  if (!isRecord(output)) return output;
-
-  if (output.structuredContent !== undefined) {
-    return output.structuredContent;
-  }
-
-  if (Array.isArray(output.content) && output.content.length === 1) {
-    const item = output.content[0];
-    if (isRecord(item) && item.type === "text") {
-      return parseJsonText(item.text) ?? item.text;
-    }
-  }
-
-  return output;
 }
 
 export function buildPaseoToolDetailSections(

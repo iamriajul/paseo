@@ -482,7 +482,6 @@ export const ru: TranslationResources = {
     jumpToSource: "Перейти к цитируемому сообщению",
     quoteMessage: "Цитировать сообщение",
     quote: "Цитировать",
-    askAside: "Спросить отдельно",
     quoteInMainChat: "Цитировать в основном чате",
   },
   sideQuestion: {
@@ -543,6 +542,7 @@ export const ru: TranslationResources = {
       forkUnavailable: "Обновите хост, чтобы использовать эту функцию.",
       forkMissingWorkspace: "Этот агент не связан с рабочим пространством.",
       forkFailed: "Не удалось создать форк чата",
+      openAgent: "Открыть агента",
       openFile: "Открыть файл",
       copied: "Скопировано",
     },
@@ -1718,6 +1718,7 @@ export const ru: TranslationResources = {
     display: {
       showBackground: "Показать фоновые пространства",
       warmCacheOnly: "Только с тёплым кэшем",
+      cooldownOnly: "Только ожидающие снятия лимита",
       trigger: "Настройки отображения",
       heading: "Отображение",
       sort: {

@@ -495,6 +495,14 @@ export function SidebarDisplayPreferencesMenu({
           >
             {t("sidebar.display.warmCacheOnly")}
           </MenuItem>
+          <MenuItem
+            selected={preferences.cooldownOnly}
+            closeOnSelect={false}
+            onSelect={preferences.toggleCooldownOnly}
+            testID="sidebar-display-cooldown-only"
+          >
+            {t("sidebar.display.cooldownOnly")}
+          </MenuItem>
         </MenuSurface>
       </MenuRoot>
       <WorkspaceLabelManagerModal visible={managerOpen} onClose={closeManager} />

@@ -145,6 +145,7 @@ describe("legacy agent notifications", () => {
       expect(call).toEqual({
         name,
         detail: { type: "plain_text", label: "QA messenger", text: "Done.", icon: "bot" },
+        metadata: { paseoSenderAgent: { agentId: "srv::agt_1" } },
       });
       expect(buildToolCallDisplayModel({ ...call!, status: "completed", error: null })).toEqual({
         displayName: label,

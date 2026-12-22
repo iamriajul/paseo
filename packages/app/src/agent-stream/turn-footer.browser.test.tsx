@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { FloatingPanelPortalHost } from "@/components/ui/floating-panel-portal";
 import { i18n } from "@/i18n/i18next";
+import { ChatQuoteProvider } from "@/quotes/chat-quote-context";
+import { SideQuestionActionsProvider } from "@/side-questions/actions-context";
 import type { TurnTiming } from "@/timeline/turn-time";
 import type { StreamItem } from "@/types/stream";
 import { createNativeStreamStrategy } from "./strategy-native";
@@ -100,6 +102,9 @@ it.each([
 
 const COMPLETED_TIMING: TurnTiming = { completedAt: FRIDAY_NIGHT, durationMs: 26_000 };
 
+const QUOTE_ACTIONS = { addQuote: vi.fn(), scrollToMessage: vi.fn() };
+const SIDE_QUESTION_ACTIONS = { open: vi.fn() };
+
 describe("turn stats", () => {
   const metrics: AgentMetric[] = [
     { label: "Model", value: "opus" },
@@ -123,6 +128,35 @@ describe("turn stats", () => {
       ),
     );
   }
+
+  it.each([
+    { turnMetrics: metrics, shown: 1 },
+    { turnMetrics: undefined, shown: 0 },
+  ])("shows Quote and Ask a side question only beside stats ($shown)", ({ turnMetrics, shown }) => {
+    act(() =>
+      root.render(
+        <PortalProvider>
+          <ChatQuoteProvider value={QUOTE_ACTIONS}>
+            <SideQuestionActionsProvider value={SIDE_QUESTION_ACTIONS}>
+              <CompletedTurnFooterRow
+                strategy={createNativeStreamStrategy()}
+                items={[reply]}
+                timing={COMPLETED_TIMING}
+                startIndex={0}
+                supportsTimelineCursor={false}
+                turnMetrics={turnMetrics}
+              />
+            </SideQuestionActionsProvider>
+          </ChatQuoteProvider>
+        </PortalProvider>,
+      ),
+    );
+
+    expect(page.getByRole("button", { name: "Quote message" }).elements()).toHaveLength(shown);
+    expect(page.getByRole("button", { name: "Ask a side question" }).elements()).toHaveLength(
+      shown,
+    );
+  });
 
   it("has no trigger when the provider reported nothing for the turn", () => {
     renderFooterWithMetrics(undefined);

@@ -190,7 +190,10 @@ for (const viewport of [
 test.describe("desktop width", () => {
   test.use({ viewport: DESKTOP });
 
-  test("quote: a selection offers Quote and Ask aside above it", async ({ page, claudeStub }) => {
+  test("quote: a selection offers Quote and Ask a side question above it", async ({
+    page,
+    claudeStub,
+  }) => {
     const chat = await seedChat(claudeStub);
     try {
       await openAgentRoute(page, { workspaceId: chat.workspaceId, agentId: chat.agentId });

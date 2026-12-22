@@ -11,17 +11,17 @@ Both ship on web, Electron, iOS and Android. Quote needs nothing from the host. 
 
 ### Where the action lives
 
-| Surface                         | Web and desktop                                                | iOS and Android                                    |
-| ------------------------------- | -------------------------------------------------------------- | -------------------------------------------------- |
-| Assistant turn footer           | Quote button beside Copy and Fork                              | Same button, always visible                        |
-| User message actions            | Quote button beside Rewind and Copy, on hover                  | Same button, always visible                        |
-| Text selection inside a message | Floating toolbar above the selection: **Quote**, **Ask aside** | Two items in the native selection menu, after Copy |
+| Surface                         | Web and desktop                                                          | iOS and Android                                    |
+| ------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------- |
+| Assistant turn footer           | Quote button beside Copy and Fork, on turns with Turn stats              | Same button, always visible                        |
+| User message actions            | Quote button beside Rewind and Copy, on hover                            | Same button, always visible                        |
+| Text selection inside a message | Floating toolbar above the selection: **Quote**, **Ask a side question** | Two items in the native selection menu, after Copy |
 
-The footer button quotes the whole message. The selection actions quote the selected text. On native, `quotes/native-selection-items.ts` passes `contextMenuItems` to the Markdown library's text view. Code blocks and tables are separate native views without those items, so quote them with the footer button. The web toolbar (`quotes/selection-toolbar.web.tsx`) reads the selection through the same code that builds the copy clipboard, so a quoted selection is the Markdown a copy would produce.
+The footer button quotes the whole message. The selection actions quote the selected text. On native, `quotes/native-selection-items.ts` passes `contextMenuItems` to the Markdown library's text view. Code blocks and tables are separate native views without those items, so quote them with the footer button. The web toolbar (`quotes/selection-toolbar.web.tsx`) reads the selection through the same code that builds the copy clipboard, so a quoted selection is the Markdown a copy would produce. It scrolls with the selection and hides once the selection leaves the chat's viewport.
 
 ### In the composer
 
-A quote is a card above the input: a source line ("Agent" or "You", plus "selection" for a partial quote), the text clamped to two lines, and a remove button. Several quotes stack in the order added; the same passage twice keeps one card. Pressing the source line scrolls the chat to the quoted message. A quote is a composer attachment of kind `quote`, so it persists with the draft, and a prompt may consist of quotes alone.
+A quote is a card above the input: a source line ("Agent" or "You", plus "selection" for a partial quote), the text clamped to two lines without its Markdown marks (`quotePreview`; the agent still receives it as written), and a remove button. Several quotes stack in the order added; the same passage twice keeps one card. Pressing the source line scrolls the chat to the quoted message. A quote is a composer attachment of kind `quote`, so it persists with the draft, and a prompt may consist of quotes alone.
 
 ### What the agent receives
 
@@ -50,14 +50,14 @@ A quote from the same conversation is capped at 4,000 characters; a longer one k
 
 ### Where the action lives
 
-| Entry point                                       | Opens                                                                                          |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Button in the composer's trailing controls        | An empty side question at the latest point                                                     |
-| `/btw <question>` typed in the composer           | The same, with the question sent                                                               |
-| **Ask aside** on a text selection                 | A side question at the latest point with the selection quoted                                  |
-| Side-question button on the latest assistant turn | An empty side question at the latest point                                                     |
-| The same button on an earlier assistant turn      | A menu: **Ask about this reply** (latest point, that reply quoted) and **Ask from this point** |
-| **Side questions** pill above the composer        | The list of this chat's side questions; pressing one reopens it                                |
+| Entry point                                                               | Opens                                                                                          |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Button in the composer's trailing controls                                | An empty side question at the latest point                                                     |
+| `/btw <question>` typed in the composer                                   | The same, with the question sent                                                               |
+| **Ask a side question** on a text selection                               | A side question at the latest point with the selection quoted                                  |
+| Side-question button on the latest assistant turn, when it has Turn stats | An empty side question at the latest point                                                     |
+| The same button on an earlier assistant turn                              | A menu: **Ask about this reply** (latest point, that reply quoted) and **Ask from this point** |
+| **Side questions** pill above the composer                                | The list of this chat's side questions; pressing one reopens it                                |
 
 "Ask about this reply" is the default for earlier turns because it reads the whole prompt cache. "Ask from this point" is for the case where the agent must not know what came later, and it costs more: see [Cache](#cache).
 

@@ -474,7 +474,6 @@ export const zhCN: TranslationResources = {
     jumpToSource: "滚动到被引用的消息",
     quoteMessage: "引用消息",
     quote: "引用",
-    askAside: "另问",
     quoteInMainChat: "引用到主对话",
   },
   sideQuestion: {
@@ -535,6 +534,7 @@ export const zhCN: TranslationResources = {
       forkUnavailable: "请更新主机以使用此功能。",
       forkMissingWorkspace: "此 Agent 不在工作区中。",
       forkFailed: "分叉聊天失败",
+      openAgent: "打开 Agent",
       openFile: "打开文件",
       copied: "已复制",
     },
@@ -1684,6 +1684,7 @@ export const zhCN: TranslationResources = {
     display: {
       showBackground: "显示后台工作区",
       warmCacheOnly: "仅显示缓存未过期的",
+      cooldownOnly: "仅显示冷却中的",
       trigger: "显示偏好",
       heading: "显示",
       sort: {
@@ -3086,7 +3087,7 @@ export const zhCN: TranslationResources = {
       sending: "正在发送反馈 ({{count}})",
       chooseAgent: "选择智能体",
       sent: "已向 {{recipient}} 发送反馈",
-      "no-agents": "请在此工作区打开智能体标签页以发送反馈。",
+      "no-agents": "请在此工作区打开 Agent标签页以发送反馈。",
       disconnected: "请连接到主机以发送反馈。",
       "no-context": "保存的评论不再匹配此差异。",
       failed: "发送反馈失败。请重试。",

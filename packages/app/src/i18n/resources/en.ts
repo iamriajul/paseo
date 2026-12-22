@@ -473,7 +473,6 @@ export const en = {
     jumpToSource: "Scroll to the quoted message",
     quoteMessage: "Quote message",
     quote: "Quote",
-    askAside: "Ask aside",
     quoteInMainChat: "Quote in main chat",
   },
   sideQuestion: {
@@ -534,6 +533,7 @@ export const en = {
       forkUnavailable: "Update the host to use this.",
       forkMissingWorkspace: "This agent is not in a workspace.",
       forkFailed: "Failed to fork chat",
+      openAgent: "Open agent",
       openFile: "Open file",
       copied: "Copied",
     },
@@ -1709,6 +1709,7 @@ export const en = {
     display: {
       showBackground: "Show background",
       warmCacheOnly: "Warm cache only",
+      cooldownOnly: "Cooldown only",
       trigger: "Display preferences",
       heading: "Display",
       sort: {

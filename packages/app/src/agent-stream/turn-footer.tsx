@@ -226,6 +226,9 @@ function CompletedTurnFooter({
     },
     [boundary, onForkAssistantTurn],
   );
+  // Quote and Ask a side question sit beside Turn stats and follow it: a footer without stats keeps
+  // only Copy and Fork.
+  const hasTurnStats = turnMetrics !== undefined && turnMetrics.length > 0;
   const quoteActions = useChatQuoteActions();
   const addQuote = quoteActions?.addQuote;
   const quoteMessageId = items[startIndex]?.id;
@@ -239,6 +242,7 @@ function CompletedTurnFooter({
     boundary,
     messageId: quoteMessageId,
     timing,
+    canAsk: hasTurnStats,
   });
   const money = usePromptCacheMoney();
   const completedAtMs = timing?.completedAt.getTime();
@@ -262,7 +266,7 @@ function CompletedTurnFooter({
         metrics={turnMetrics}
         showNativeForkOption={supportsNativeFork}
         costLabel={sideQuestionActions.usageLabel ?? costLabel}
-        onQuote={addQuote && turnText.trim() ? handleQuote : undefined}
+        onQuote={addQuote && hasTurnStats && turnText.trim() ? handleQuote : undefined}
         sideQuestionActions={sideQuestionActions.node}
       />
     </View>

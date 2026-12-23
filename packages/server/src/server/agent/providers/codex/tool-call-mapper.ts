@@ -644,7 +644,13 @@ export function splitCodexMcpToolResultImages(result: unknown): CodexMcpToolResu
   }
 
   const images: CodexMcpToolResultImage[] = [];
+  let hasAudio = false;
   const content = result.content.map((block) => {
+    // The model already has the sound; keeping its data would put megabytes into the timeline.
+    if (isRecord(block) && block.type === "audio") {
+      hasAudio = true;
+      return { type: "text", text: "[audio]" };
+    }
     const image = readMcpImageContent(block);
     if (!image) {
       return block;
@@ -653,7 +659,7 @@ export function splitCodexMcpToolResultImages(result: unknown): CodexMcpToolResu
     return { type: "text", text: "[image]" };
   });
 
-  if (images.length === 0) {
+  if (images.length === 0 && !hasAudio) {
     return { images, output: result };
   }
 

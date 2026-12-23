@@ -1280,6 +1280,35 @@ describe("codex tool-call mapper", () => {
     expect(JSON.stringify(item)).not.toContain("iVBORw0KGgo=");
   });
 
+  it("keeps mcp sound data out of tool output", () => {
+    const item = expectMapped(
+      mapCodexToolCallFromThreadItem({
+        type: "mcpToolCall",
+        id: "codex-view-video",
+        status: "completed",
+        server: "paseo",
+        tool: "view_video",
+        arguments: { path: "clip.mp4" },
+        result: {
+          content: [
+            { type: "text", text: "clip.mp4: 6s" },
+            { type: "audio", data: "UklGRg==", mimeType: "audio/wav" },
+          ],
+        },
+      }),
+    );
+
+    expect(item.detail).toMatchObject({
+      output: {
+        content: [
+          { type: "text", text: "clip.mp4: 6s" },
+          { type: "text", text: "[audio]" },
+        ],
+      },
+    });
+    expect(JSON.stringify(item)).not.toContain("UklGRg==");
+  });
+
   it("normalizes codex paseo_voice.speak mcp calls and extracts spoken text", () => {
     const item = expectMapped(
       mapCodexToolCallFromThreadItem({

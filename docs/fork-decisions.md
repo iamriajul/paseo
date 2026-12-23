@@ -2306,3 +2306,21 @@ The official test scrolls more than 300 px up from the bottom before it rewinds.
 ```bash
 grep -q "setViewportSize({ width: 1280, height: 480 })" packages/app/e2e/browser/agent-message-rewind.spec.ts
 ```
+
+## view-video
+
+**every harness can watch a video file**
+
+Codex has no video code of its own. OpenAI's hosted `codex_apps` MCP server gives it `video_view`, which returns frames and sound for the interval the model asks for, and only ChatGPT sign-ins get it. `view_video` has the same shape as a Paseo tool, with `ffmpeg` on the host, so it works for every provider and does not upload the file.
+
+- Frames come back as one labelled sheet, because provider adapters put every tool-result image into the chat.
+- Only Codex gets the sound itself. Codex 0.180 passes MCP audio to models that accept it and drops it for the rest; other providers get a transcript from CLIProxyAPI. The Codex adapter keeps the audio data out of the timeline.
+- The demuxer comes from the file's own bytes. Left to guess, `ffmpeg` accepts playlists, which can read other local files.
+- Labels are drawn with photon, because many `ffmpeg` builds lack `drawtext`.
+
+The tests that decode video skip on a machine without `ffmpeg`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/tools/video-tools.test.ts --bail=1
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex/tool-call-mapper.test.ts --bail=1 -t "keeps mcp sound data out of tool output"
+```

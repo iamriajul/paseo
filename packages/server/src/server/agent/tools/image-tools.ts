@@ -15,6 +15,7 @@ import {
   materializeProviderImage,
   renderProviderImageOutputAsAssistantMarkdown,
 } from "../providers/provider-image-output.js";
+import { withProgress } from "./progress.js";
 import type { BuiltInToolName } from "./tool-metadata.js";
 import {
   PaseoToolInputError,
@@ -23,7 +24,6 @@ import {
   type PaseoToolResult,
 } from "./types.js";
 
-const PROGRESS_INTERVAL_MS = 10_000;
 const MAX_INPUT_IMAGES = 8;
 const MAX_INPUT_IMAGE_BYTES = 20 * 1024 * 1024;
 const EDITABLE_MIME_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -85,21 +85,6 @@ async function readInputImage(filePath: string, cwd: string | undefined): Promis
     throw new PaseoToolInputError(`Not a PNG, JPEG or WebP image: ${filePath}`);
   }
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
-}
-
-async function withProgress<T>(
-  context: PaseoToolExecutionContext,
-  run: () => Promise<T>,
-): Promise<T> {
-  // MCP clients give up on a silent call after their tool timeout, and an image can take minutes.
-  const timer = context.notifyProgress
-    ? setInterval(context.notifyProgress, PROGRESS_INTERVAL_MS)
-    : undefined;
-  try {
-    return await run();
-  } finally {
-    clearInterval(timer);
-  }
 }
 
 export function registerImageTools(options: ImageToolsOptions): void {

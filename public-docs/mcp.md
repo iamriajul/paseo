@@ -272,6 +272,14 @@ Omit absent optional settings. If no profile fits, use provider discovery to cho
 
 Available to agents when CLIProxyAPI is set up on the host. Without a `model`, it uses the newest GPT image model the Gateway lists. The result includes the path of the full-size file.
 
+### Video
+
+| Tool         | Function                                                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `view_video` | Look at an MP4, MOV, WebM, MKV, AVI or GIF file: labelled frames from the chosen part of the video, with its sound or a transcript. |
+
+Available to agents. The host needs `ffmpeg`. The file stays on the host; only the chosen frames and sound go to the agent's model, and to CLIProxyAPI for the transcript when it is set up. Codex models that accept audio hear the sound for up to 60 seconds at a time. Other agents get the transcript, so they miss music and sound effects.
+
 ### Permissions
 
 | Tool                       | Function                                          |

@@ -152,6 +152,10 @@ Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look f
 
 **`generate_image`** generates an image, or edits image files, through the user's CLIProxyAPI Gateway. It is listed only when CLIProxyAPI is set up. Omit `model` for the newest GPT image model. Copy the returned file into the workspace when the project needs it.
 
+## Video
+
+**`view_video`** shows a video file as one image of labelled frames, plus its sound or a transcript. View the whole video first, then call again with a shorter `start` to `end` window, or fewer `frames`, to look closer. The host needs `ffmpeg`.
+
 ## Schedules and heartbeats
 
 **`create_schedule`** — starts a new agent on a cron cadence. Required: `prompt`, `cron`, `provider`. Optional: `timezone`, `name`, `cwd`, `archiveOnFinish`, `maxRuns`, `skipWhileActive` (skip a trigger while an earlier run's agent is running or unarchived), `expiresIn`. Use when the recurring work should live in fresh agents. Runs archive their workspace when they end; pass `archiveOnFinish: false` when someone reads or answers the run afterward.

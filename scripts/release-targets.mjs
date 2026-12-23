@@ -64,14 +64,16 @@ export function resolveReleaseTargets({ input, variable, scope = "all" }) {
 
 // macosRunner: vars.MACOS_RUNNER, the label of the Apple Silicon machine. Empty means GitHub's own.
 export function formatGithubOutput(enabled, { macosRunner = "" } = {}) {
-  const arm64Runner = macosRunner.trim() || MACOS_RUNNERS["desktop-macos-arm64"].runner;
+  const runners = {
+    ...MACOS_RUNNERS,
+    "desktop-macos-arm64": {
+      ...MACOS_RUNNERS["desktop-macos-arm64"],
+      runner: macosRunner.trim() || MACOS_RUNNERS["desktop-macos-arm64"].runner,
+    },
+  };
   const macosMatrix = enabled
-    .filter((target) => target in MACOS_RUNNERS)
-    .map((target) =>
-      target === "desktop-macos-arm64"
-        ? { ...MACOS_RUNNERS[target], runner: arm64Runner }
-        : MACOS_RUNNERS[target],
-    );
+    .filter((target) => target in runners)
+    .map((target) => runners[target]);
   return [
     `targets=${enabled.join(",")}`,
     ...RELEASE_TARGETS.map((target) => `${target}=${enabled.includes(target)}`),

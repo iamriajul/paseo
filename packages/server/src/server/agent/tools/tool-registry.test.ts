@@ -43,6 +43,7 @@ function createMinimalDeps(
   } as unknown as AgentStorage;
   const providerSnapshotManager = {
     getSnapshot: () => [],
+    getGatewayConfig: () => ({ baseUrl: "http://127.0.0.1:1", apiKey: "test-key" }),
   } as unknown as ProviderSnapshotManager;
   const browserToolsBroker = {
     listBrowserHosts: () => [],

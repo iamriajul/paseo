@@ -158,6 +158,7 @@ import {
   registerBacklogTools,
   resolveBacklogLinkForAgentCreate,
 } from "./backlog-tools.js";
+import { registerImageTools } from "./image-tools.js";
 import type { TaskStore } from "../../tasks/task-store.js";
 import type { BrowserToolsBroker } from "../../browser-tools/broker.js";
 import {
@@ -273,6 +274,14 @@ interface ProviderSummary {
 
 // MCP clients time out a silent tool call after 60 s, so progress goes out well inside that.
 const SPEAK_PROGRESS_INTERVAL_MS = 10_000;
+/** Providers whose adapter puts images from tool results into the chat. ACP and plugin ones do not. */
+const TOOL_IMAGE_PROVIDERS: ReadonlySet<string> = new Set([
+  "claude",
+  "codex",
+  "opencode",
+  "pi",
+  "omp",
+]);
 
 const FULL_AGENT_UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -1688,6 +1697,22 @@ function createToolCatalog(
       workspaceRegistry: options.workspaceRegistry,
       callerAgentId,
       resolveCallerAgent,
+    });
+  }
+
+  if (providerSnapshotManager.getGatewayConfig()) {
+    registerImageTools({
+      registerTool,
+      getGateway: () => providerSnapshotManager.getGatewayConfig(),
+      resolveCallerCwd: () => resolveCallerAgent()?.cwd,
+      showsToolImages: () => {
+        const caller = resolveCallerAgent();
+        return (
+          caller !== null &&
+          TOOL_IMAGE_PROVIDERS.has(providerSnapshotManager.getBaseProviderId(caller.provider))
+        );
+      },
+      logger: childLogger,
     });
   }
 

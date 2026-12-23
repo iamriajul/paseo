@@ -137,6 +137,7 @@ import {
   CodexThreadHistoryTooLargeError,
   readCodexThreadHistory,
 } from "./codex/thread-history.js";
+import { PASEO_MCP_SERVER_NAME } from "../runtime-mcp-config.js";
 import {
   materializeProviderImage,
   renderProviderImageOutputAsAssistantMarkdown,
@@ -1072,6 +1073,17 @@ interface CodexMcpServerConfig {
   args?: string[];
   env?: Record<string, string>;
   tool_timeout_sec?: number;
+}
+
+/** Codex ends a tool call at this limit whether or not the tool reports progress. */
+const CODEX_PASEO_TOOL_TIMEOUT_SEC = 330;
+
+/** Paseo's own server gets a longer tool timeout, because generating an image can take minutes. */
+function toNamedCodexMcpConfig(name: string, config: McpServerConfig): CodexMcpServerConfig {
+  const server = toCodexMcpConfig(config);
+  return name === PASEO_MCP_SERVER_NAME
+    ? { ...server, tool_timeout_sec: CODEX_PASEO_TOOL_TIMEOUT_SEC }
+    : server;
 }
 
 function toCodexMcpConfig(config: McpServerConfig): CodexMcpServerConfig {
@@ -6947,12 +6959,12 @@ export class CodexAppServerAgentSession implements AgentSession {
       if (hasDottedServerName) {
         const mcpServers: Record<string, CodexMcpServerConfig> = {};
         for (const [name, serverConfig] of mcpEntries) {
-          mcpServers[name] = toCodexMcpConfig(serverConfig);
+          mcpServers[name] = toNamedCodexMcpConfig(name, serverConfig);
         }
         innerConfig.mcp_servers = mcpServers;
       } else {
         for (const [name, serverConfig] of mcpEntries) {
-          innerConfig[`mcp_servers.${name}`] = toCodexMcpConfig(serverConfig);
+          innerConfig[`mcp_servers.${name}`] = toNamedCodexMcpConfig(name, serverConfig);
         }
       }
     }

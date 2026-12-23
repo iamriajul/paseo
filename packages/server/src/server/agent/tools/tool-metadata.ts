@@ -94,6 +94,9 @@ export const BUILTIN_TOOL_METADATA = {
   capture_terminal: { group: "orchestration", scope: "both", permission: "workspace.read" },
   send_terminal_keys: { group: "orchestration", scope: "both", permission: "workspace.write" },
 
+  // Images through CLIProxyAPI, offered only when it is set up
+  generate_image: { group: "orchestration", scope: "agent", permission: "workspace.write" },
+
   // Schedules & agent-scoped heartbeats
   create_schedule: { group: "schedules", scope: "both", permission: "automation.manage" },
   create_heartbeat: { group: "schedules", scope: "agent", permission: "automation.manage" },

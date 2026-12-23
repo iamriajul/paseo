@@ -296,6 +296,8 @@ export function createProviderSnapshotManagerStub(): {
   const destroy = vi.fn<ProviderSnapshotManager["destroy"]>();
   const stub = {
     supportsConfigRequiredProvider: () => false,
+    getGatewayConfig: () => null,
+    getBaseProviderId: (provider: string) => provider,
     getSnapshot,
     refreshSnapshotForCwd,
     refreshSettingsSnapshot,

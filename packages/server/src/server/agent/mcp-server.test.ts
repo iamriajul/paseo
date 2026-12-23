@@ -704,6 +704,10 @@ class BoundaryAgentStorageFake {
 }
 
 class BoundaryProviderSnapshotManagerFake {
+  getGatewayConfig() {
+    return { baseUrl: "http://127.0.0.1:1", apiKey: "test-key" };
+  }
+
   public listRegisteredProviderIds(): AgentProvider[] {
     return [];
   }

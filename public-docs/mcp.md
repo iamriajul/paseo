@@ -274,11 +274,11 @@ Available to agents when CLIProxyAPI is set up on the host. Without a `model`, i
 
 ### Video
 
-| Tool         | Function                                                                                                                            |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `view_video` | Look at an MP4, MOV, WebM, MKV, AVI or GIF file: labelled frames from the chosen part of the video, with its sound or a transcript. |
+| Tool         | Function                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `view_video` | Watch an MP4, MOV, WebM, MKV, AVI or GIF file: timed frames from any part of it, with its sound or a transcript. |
 
-Available to agents. The host needs `ffmpeg`. The file stays on the host; only the chosen frames and sound go to the agent's model, and to CLIProxyAPI for the transcript when it is set up. Codex models that accept audio hear the sound for up to 60 seconds at a time. Other agents get the transcript, so they miss music and sound effects.
+Available to agents. The host needs `ffmpeg`. The agent chooses the window, frame rate and resolution, and gets 12 frames per page. Codex agents receive separate frames and the sound itself, which models that accept audio can hear. Other agents receive one labelled sheet of frames and a transcript, so they miss music and sound effects. The file stays on the host; only the requested frames and sound go to the agent's model, and to CLIProxyAPI for a transcript.
 
 ### Permissions
 

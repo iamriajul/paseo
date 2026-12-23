@@ -154,7 +154,7 @@ Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look f
 
 ## Video
 
-**`view_video`** shows a video file as one image of labelled frames, plus its sound or a transcript. View the whole video first, then call again with a shorter `start` to `end` window, or fewer `frames`, to look closer. The host needs `ffmpeg`.
+**`view_video`** shows a video file on the host as timed frames, with its sound or a transcript. Start with a sparse overview of about 8 to 12 frames (`fps` 0.2 for a minute), then look at short windows: a higher `fps` for fast action, or one frame at a higher `resolution` for small text. A page holds 12 frames; pass `next_cursor` as `cursor` for the next. The host needs `ffmpeg`.
 
 ## Schedules and heartbeats
 

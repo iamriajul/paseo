@@ -11,6 +11,8 @@ export interface VideoFile {
   /** The one demuxer ffmpeg may use, chosen from the file's own bytes. */
   demuxer: string;
   duration: number;
+  /** The timestamp the file starts at. Times in this module count from there. */
+  startTime: number;
   width: number;
   height: number;
   fps: number;
@@ -18,7 +20,12 @@ export interface VideoFile {
 }
 
 const ProbeSchema = z.object({
-  format: z.object({ duration: z.coerce.number().optional() }).optional(),
+  format: z
+    .object({
+      duration: z.coerce.number().optional(),
+      start_time: z.coerce.number().optional(),
+    })
+    .optional(),
   streams: z.array(
     z.object({
       codec_type: z.string().optional(),
@@ -71,11 +78,11 @@ function parseFrameRate(rate: string | undefined): number {
   return Number.isFinite(fps) && fps > 0 ? fps : 25;
 }
 
-/** Browser recordings are written as they stream, so their header has no duration. */
-async function measureDuration(
+async function readPacketTimes(
   input: Pick<VideoFile, "path" | "demuxer">,
+  interval: string | null,
   signal?: AbortSignal,
-): Promise<number> {
+): Promise<number[]> {
   const packets = await runVideoCommand(
     "ffprobe",
     [
@@ -85,13 +92,38 @@ async function measureDuration(
       "packet=pts_time",
       "-of",
       "csv=p=0",
+      ...(interval ? ["-read_intervals", interval] : []),
       ...videoInputArgs(input),
     ],
     signal,
   );
-  let last = 0;
-  for (const line of packets.split("\n")) last = Math.max(last, Number.parseFloat(line) || 0);
-  return last;
+  return packets
+    .split("\n")
+    .map((line) => Number.parseFloat(line))
+    .filter((time) => Number.isFinite(time))
+    .toSorted((a, b) => a - b);
+}
+
+/** When each frame around a stretch of the video appears. Recordings often have uneven frame rates. */
+export async function readFrameTimes(
+  video: VideoFile,
+  start: number,
+  end: number,
+  signal?: AbortSignal,
+): Promise<number[]> {
+  // The frame on screen at `start` may have appeared well before it in a still recording.
+  const from = Math.max(0, start - 2) + video.startTime;
+  let times = await readPacketTimes(video, `${from}%${end + 1 + video.startTime}`, signal);
+  if (times.length === 0) times = await readPacketTimes(video, null, signal);
+  return times.map((time) => time - video.startTime);
+}
+
+/** Browser recordings are written as they stream, so their header has no duration. */
+async function measureDuration(
+  input: Pick<VideoFile, "path" | "demuxer">,
+  signal?: AbortSignal,
+): Promise<number> {
+  return (await readPacketTimes(input, null, signal)).at(-1) ?? 0;
 }
 
 /** Reads a video's facts, or returns null when the file is not a supported video. */
@@ -124,6 +156,7 @@ export async function openVideoFile(path: string, signal?: AbortSignal): Promise
   return {
     ...input,
     duration: probe.format?.duration || (await measureDuration(input, signal)) + 1 / fps,
+    startTime: probe.format?.start_time ?? 0,
     width: isSideways ? stream.height : stream.width,
     height: isSideways ? stream.width : stream.height,
     fps,

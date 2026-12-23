@@ -1722,7 +1722,7 @@ function createToolCatalog(
     getGateway: () => providerSnapshotManager.getGatewayConfig(),
     resolveCallerCwd: () => resolveCallerAgent()?.cwd,
     // Codex hands MCP sound to models that can hear and drops it for the rest.
-    forwardsSound: () => {
+    forwardsMedia: () => {
       const caller = resolveCallerAgent();
       return (
         caller !== null && providerSnapshotManager.getBaseProviderId(caller.provider) === "codex"

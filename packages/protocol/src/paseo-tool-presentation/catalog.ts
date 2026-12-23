@@ -477,7 +477,7 @@ export const PASEO_TOOL_CATALOG = {
     label: "View video",
     completedLabel: "Viewed video",
     context: field("path"),
-    detail: { inputOrder: ["path", "start", "end", "frames", "audio"] },
+    detail: { inputOrder: ["path", "start", "end", "fps", "modalities", "resolution"] },
   },
 
   // Browser

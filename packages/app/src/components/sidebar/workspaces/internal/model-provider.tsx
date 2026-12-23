@@ -1,7 +1,6 @@
-import {
-  useWarmCacheWorkspaces,
-  warmCacheWorkspaceKey,
-} from "@/prompt-cache/warm-cache-workspaces";
+import { WARM_CACHE_WORKSPACES } from "@/prompt-cache/warm-cache-workspaces";
+import { COOLDOWN_WORKSPACES } from "@/rate-limit-cooldown/cooldown-workspaces";
+import { useActiveWorkspaces, workspaceDeadlineKey } from "@/workspace-deadlines";
 import { useAppSettings } from "@/hooks/use-settings";
 import React, {
   createContext,
@@ -443,7 +442,9 @@ function useSidebarFilteredData(options: {
   const list = useSidebarWorkspacesList({ enabled: true, demandEnabled: options.demandEnabled });
   const showBackground = useSidebarViewStore((state) => state.showBackground);
   const warmCacheOnly = useSidebarViewStore((state) => state.warmCacheOnly);
-  const warmCache = useWarmCacheWorkspaces(warmCacheOnly);
+  const warmCache = useActiveWorkspaces(WARM_CACHE_WORKSPACES, warmCacheOnly);
+  const cooldownOnly = useSidebarViewStore((state) => state.cooldownOnly);
+  const cooldown = useActiveWorkspaces(COOLDOWN_WORKSPACES, cooldownOnly);
   const groupMode = useSidebarViewStore((state) => state.groupMode);
   const workspaceSort = useSidebarViewStore((state) => state.workspaceSort);
   const labelFilter = useSidebarViewStore((state) => state.labelFilter);
@@ -474,7 +475,8 @@ function useSidebarFilteredData(options: {
     reconcileLabelFilter(availableLabelNames);
   }, [availableLabelNames, hasAuthoritativeLabelCatalog, reconcileLabelFilter]);
 
-  const hasActiveLabelFilter = warmCacheOnly || hasActiveSidebarLabelFilter(labelFilter);
+  const hasActiveLabelFilter =
+    warmCacheOnly || cooldownOnly || hasActiveSidebarLabelFilter(labelFilter);
   const hasActiveHostFilter = hostFilters.length > 0;
   const resolvedProjectFilters = useMemo(
     () =>
@@ -504,18 +506,22 @@ function useSidebarFilteredData(options: {
       projectFilters: resolvedProjectFilters,
     });
     const filtered = filterWorkspacesByLabels({
-      workspaces: byProject.filter(
-        (workspace) =>
+      workspaces: byProject.filter((workspace) => {
+        const key = workspaceDeadlineKey(workspace.serverId, workspace.workspaceId);
+        return (
           (showBackground || !workspace.background) &&
-          (!warmCacheOnly ||
-            warmCache.keys.has(warmCacheWorkspaceKey(workspace.serverId, workspace.workspaceId))),
-      ),
+          (!warmCacheOnly || warmCache.keys.has(key)) &&
+          (!cooldownOnly || cooldown.keys.has(key))
+        );
+      }),
       ...labelFilter,
     });
     return new Map(filtered.map((workspace) => [workspace.workspaceKey, workspace]));
   }, [
     warmCacheOnly,
     warmCache,
+    cooldownOnly,
+    cooldown,
     hasActiveLabelFilter,
     hasActiveProjectFilter,
     labelFilter,

@@ -253,6 +253,7 @@ MCP heartbeat 是临时的：只能创建或删除。要修改一个 heartbeat�
 | ------------------ | ------------------------------------------- |
 | `list_providers`   | 列出已配置的 Agent Provider、可用性和模式。 |
 | `list_models`      | 列出某个 Agent Provider 的模型。            |
+| `get_model_quota`  | 查看模型所用账号的剩余额度和重置时间。      |
 | `inspect_provider` | 查看精简的 Provider 能力和草稿功能设置。    |
 
 ### 权限 {#permissions}

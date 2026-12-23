@@ -30,6 +30,9 @@ import {
 } from "@getpaseo/protocol/workspace-link";
 import { ensureValidJson } from "../../json-utils.js";
 import { CompactUsageReportSchema, projectCompactUsageReport } from "./usage-projection.js";
+import { buildModelQuota, ModelQuotaSchema } from "./model-quota.js";
+import { getCachedGatewayQuota, type GatewayQuotaResult } from "../gateway/quota.js";
+import { resolveGatewayModelSlug } from "../gateway/slug.js";
 import type { TargetUsageReport } from "../../plugins/usage-sources/index.js";
 import { applyRecordPatch } from "../../record-patch.js";
 import type { Logger } from "pino";
@@ -4196,6 +4199,87 @@ function createToolCatalog(
     },
   );
 
+  /** Null when CLIProxyAPI does not route the model; a routed one never falls back to null. */
+  async function readGatewayQuota(
+    provider: string,
+    model: string,
+  ): Promise<GatewayQuotaResult | null> {
+    const gateway = providerSnapshotManager.getGatewayConfig();
+    const slug = resolveGatewayModelSlug(provider, model);
+    if (!gateway || !slug || !providerSnapshotManager.isGatewayRoutedModel(provider, model)) {
+      return null;
+    }
+    return getCachedGatewayQuota({
+      baseUrl: gateway.baseUrl,
+      token: gateway.apiKey,
+      model: slug,
+    });
+  }
+
+  async function readUsageReports(
+    targets: { provider: string; model: string }[],
+  ): Promise<TargetUsageReport[][]> {
+    try {
+      return (await options.resolveTargetUsageReports?.(targets)) ?? [];
+    } catch (error) {
+      childLogger.warn({ err: error }, "Failed to resolve model usage");
+      return [];
+    }
+  }
+
+  registerTool(
+    "get_model_quota",
+    {
+      title: "Get model quota",
+      description:
+        "Show how much quota is left for specific models before you pick one: every account that " +
+        "can serve each model, its type and plan, the share of each limit used and left, and when " +
+        "it resets. Combines CLIProxyAPI's accounts with the usage this host reads from its own " +
+        "logins. Accounts with `servesModel: false` are not spent by launching that model. " +
+        "`limited` means one of the login's limits is used up and may cover other models only: " +
+        "read its windows. `unknown` means there is no reading, not that there is room. Pass " +
+        "several models to compare them in one call.",
+      inputSchema: {
+        models: z
+          .array(z.string().trim().min(1))
+          .min(1)
+          .max(20)
+          .describe("Models as `provider/model`, the form create_agent takes."),
+      },
+      outputSchema: {
+        checkedAt: z.string(),
+        models: z.array(ModelQuotaSchema),
+      },
+    },
+    async ({ models }: { models: string[] }) => {
+      const targets = models.map((entry) => {
+        const { provider, model } = resolveScheduleProviderAndModel({
+          provider: entry,
+          defaultProvider: entry,
+        });
+        if (!model) throw new PaseoToolInputError(`'${entry}' must be <provider>/<model>`);
+        return { provider, model };
+      });
+      const [gatewayQuotas, reports] = await Promise.all([
+        Promise.all(targets.map(({ provider, model }) => readGatewayQuota(provider, model))),
+        readUsageReports(targets),
+      ]);
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          checkedAt: new Date().toISOString(),
+          models: targets.map(({ provider, model }, index) =>
+            buildModelQuota({
+              model: `${provider}/${model}`,
+              gateway: gatewayQuotas[index] ?? null,
+              reports: reports[index] ?? [],
+            }),
+          ),
+        }),
+      };
+    },
+  );
+
   registerTool(
     "list_profiles",
     {
@@ -4208,7 +4292,8 @@ function createToolCatalog(
         "into create_agent (there is no `profile` parameter). " +
         "Returns an empty list if none are configured. When host usage reporting is enabled, " +
         "usage is keyed by report ID and matching profiles reference it in usageReportIds. " +
-        "Factor usage, exhaustion, reset times and staleness into profile choice alongside notes.",
+        "Factor usage, exhaustion, reset times and staleness into profile choice alongside notes. " +
+        "It covers this host's logins only; get_model_quota adds CLIProxyAPI's accounts.",
       inputSchema: {},
       outputSchema: {
         usage: z.record(z.string(), CompactUsageReportSchema).optional(),

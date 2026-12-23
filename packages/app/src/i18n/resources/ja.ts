@@ -480,7 +480,6 @@ export const ja: TranslationResources = {
     jumpToSource: "引用元のメッセージへ移動",
     quoteMessage: "メッセージを引用",
     quote: "引用",
-    askAside: "別に質問",
     quoteInMainChat: "メインのチャットに引用",
   },
   sideQuestion: {
@@ -542,6 +541,7 @@ export const ja: TranslationResources = {
       forkUnavailable: "これを使用するにはホストを更新してください。",
       forkMissingWorkspace: "このエージェントはワークスペース内にありません。",
       forkFailed: "チャットのフォークに失敗しました",
+      openAgent: "エージェントを開く",
       openFile: "ファイルを開く",
       copied: "コピーしました",
     },
@@ -1710,6 +1710,7 @@ export const ja: TranslationResources = {
     display: {
       showBackground: "バックグラウンドを表示",
       warmCacheOnly: "キャッシュが有効なものだけ",
+      cooldownOnly: "クールダウン中のものだけ",
       trigger: "表示設定",
       heading: "表示",
       sort: {

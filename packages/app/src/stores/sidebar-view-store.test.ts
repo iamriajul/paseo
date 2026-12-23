@@ -35,6 +35,7 @@ describe("sidebar view store", () => {
       workspaceSort: "created",
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "project",
       hostFilters: [],
       projectFilters: [],
@@ -90,6 +91,7 @@ describe("sidebar view store", () => {
       workspaceSort: "created",
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "status",
       hostFilters: [],
       projectFilters: [],
@@ -102,6 +104,11 @@ describe("sidebar view store", () => {
     expect(migrateSidebarViewState({ groupMode: "status" }).warmCacheOnly).toBe(false);
   });
 
+  it("keeps the cooldown filter across a reload, and starts with it off", () => {
+    expect(migrateSidebarViewState({ cooldownOnly: true }).cooldownOnly).toBe(true);
+    expect(migrateSidebarViewState({ warmCacheOnly: true }).cooldownOnly).toBe(false);
+  });
+
   it("migrates a pre-v2 single host filter to the multi-host list", () => {
     expect(
       migrateSidebarViewState({
@@ -112,6 +119,7 @@ describe("sidebar view store", () => {
       workspaceSort: "created",
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "status",
       hostFilters: ["host-a"],
       projectFilters: [],
@@ -129,6 +137,7 @@ describe("sidebar view store", () => {
       workspaceSort: "created",
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "status",
       hostFilters: ["host-a", "host-b"],
       projectFilters: [],
@@ -242,6 +251,7 @@ describe("sidebar view store", () => {
       workspaceSort: "created",
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "project",
       hostFilters: ["host-a"],
       projectFilters: ["project-a", "project-b"],
@@ -254,6 +264,7 @@ describe("sidebar view store", () => {
       workspaceSort: "created",
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "project",
       hostFilters: [],
       projectFilters: [],

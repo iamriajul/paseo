@@ -53,6 +53,8 @@ interface SidebarViewStoreState {
   showBackground: boolean;
   /** Only workspaces with an agent whose prompt cache is still inside its window. */
   warmCacheOnly: boolean;
+  /** Only workspaces with an agent that resumes by itself when its rate-limit cooldown ends. */
+  cooldownOnly: boolean;
   // Empty means "all hosts". A non-empty list pins the sidebar to those hosts.
   hostFilters: string[];
   /**
@@ -69,7 +71,9 @@ interface SidebarViewStoreState {
   labelFilter: SidebarLabelFilter;
   toggleBackground: () => void;
   toggleWarmCacheOnly: () => void;
+  toggleCooldownOnly: () => void;
   clearWarmCacheOnly: () => void;
+  clearCooldownOnly: () => void;
   setGroupMode: (mode: SidebarGroupMode) => void;
   setWorkspaceSort: (sort: SidebarSort) => void;
   toggleHostFilter: (serverId: string) => void;
@@ -88,6 +92,7 @@ interface SidebarViewPersistedState {
   workspaceSort: SidebarSort;
   showBackground: boolean;
   warmCacheOnly: boolean;
+  cooldownOnly: boolean;
   hostFilters: string[];
   projectFilters: string[];
   labelFilter: SidebarLabelFilter;
@@ -103,6 +108,7 @@ const SidebarViewPersistedStateSchema = z.object({
   workspaceSort: z.enum(SIDEBAR_SORTS).optional(),
   showBackground: z.boolean().optional(),
   warmCacheOnly: z.boolean().optional(),
+  cooldownOnly: z.boolean().optional(),
   groupMode: PersistedSidebarGroupModeSchema.optional(),
   hostFilters: z.array(z.string()).optional(),
   hostFilter: z.string().nullable().optional(),
@@ -148,6 +154,7 @@ export function migrateSidebarViewState(persistedState: unknown): SidebarViewPer
     return {
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "project",
       workspaceSort: "created",
       hostFilters: [],
@@ -162,6 +169,7 @@ export function migrateSidebarViewState(persistedState: unknown): SidebarViewPer
     return {
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: legacyGroupMode,
       workspaceSort: "created",
       hostFilters: [],
@@ -173,6 +181,7 @@ export function migrateSidebarViewState(persistedState: unknown): SidebarViewPer
   return {
     showBackground: state.showBackground ?? false,
     warmCacheOnly: state.warmCacheOnly ?? false,
+    cooldownOnly: state.cooldownOnly ?? false,
     groupMode: readGroupMode(state.groupMode),
     workspaceSort: state.workspaceSort ?? "created",
     hostFilters: readHostFilters(state),
@@ -213,6 +222,7 @@ export const useSidebarViewStore = create<SidebarViewStoreState>()(
     (set) => ({
       showBackground: false,
       warmCacheOnly: false,
+      cooldownOnly: false,
       groupMode: "project",
       workspaceSort: "created",
       hostFilters: [],
@@ -220,7 +230,9 @@ export const useSidebarViewStore = create<SidebarViewStoreState>()(
       labelFilter: emptyLabelFilter(),
       toggleBackground: () => set((state) => ({ showBackground: !state.showBackground })),
       toggleWarmCacheOnly: () => set((state) => ({ warmCacheOnly: !state.warmCacheOnly })),
+      toggleCooldownOnly: () => set((state) => ({ cooldownOnly: !state.cooldownOnly })),
       clearWarmCacheOnly: () => set({ warmCacheOnly: false }),
+      clearCooldownOnly: () => set({ cooldownOnly: false }),
       setGroupMode: (mode) => set({ groupMode: mode }),
       setWorkspaceSort: (workspaceSort) => set({ workspaceSort }),
       toggleHostFilter: (serverId) =>
@@ -273,6 +285,7 @@ export const useSidebarViewStore = create<SidebarViewStoreState>()(
       partialize: (state) => ({
         showBackground: state.showBackground ?? false,
         warmCacheOnly: state.warmCacheOnly,
+        cooldownOnly: state.cooldownOnly,
         groupMode: state.groupMode,
         workspaceSort: state.workspaceSort,
         hostFilters: state.hostFilters,

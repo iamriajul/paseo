@@ -482,7 +482,6 @@ export const ar: TranslationResources = {
     jumpToSource: "انتقل إلى الرسالة المقتبسة",
     quoteMessage: "اقتباس الرسالة",
     quote: "اقتباس",
-    askAside: "اسأل جانبيًا",
     quoteInMainChat: "اقتبس في المحادثة الرئيسية",
   },
   sideQuestion: {
@@ -544,6 +543,7 @@ export const ar: TranslationResources = {
       forkUnavailable: "حدّث المضيف لاستخدام هذا.",
       forkMissingWorkspace: "هذا الوكيل ليس في مساحة عمل.",
       forkFailed: "فشل تفريع المحادثة",
+      openAgent: "افتح الوكيل",
       openFile: "افتح الملف",
       copied: "منقول",
     },
@@ -1708,6 +1708,7 @@ export const ar: TranslationResources = {
     display: {
       showBackground: "إظهار مساحات العمل في الخلفية",
       warmCacheOnly: "ذاكرة التخزين المؤقت النشطة فقط",
+      cooldownOnly: "فترة التبريد فقط",
       trigger: "تفضيلات العرض",
       heading: "العرض",
       sort: {

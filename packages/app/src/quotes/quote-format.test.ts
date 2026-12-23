@@ -3,6 +3,7 @@ import {
   parseQuotedPrompt,
   QUOTE_HEADERS,
   QUOTE_MAX_CHARS,
+  quotePreview,
   serializeQuotedPrompt,
 } from "./quote-format";
 
@@ -88,5 +89,19 @@ describe("parseQuotedPrompt", () => {
     const parsed = parseQuotedPrompt(first);
     expect(parsed.quotes).toHaveLength(1);
     expect(parsed.text).toBe("> [Quoted from somebody else]\n> hi");
+  });
+});
+
+describe("quotePreview", () => {
+  it("reads as one run of words across blocks", () => {
+    expect(
+      quotePreview(
+        "## Done\n\nThe threshold is `relay.wakeDriftMs`.\n\n- **min** 5000\n- max 9000",
+      ),
+    ).toBe("Done The threshold is relay.wakeDriftMs. min 5000 max 9000");
+  });
+
+  it("keeps the content of a code block and names with underscores", () => {
+    expect(quotePreview("```ts\nconst __dirname = 1;\n```")).toBe("const __dirname = 1;");
   });
 });

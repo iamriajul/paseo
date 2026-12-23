@@ -204,6 +204,7 @@ describe("projection", () => {
       status: "completed",
       error: null,
       detail: { type: "plain_text", label: "Child", text, icon: "bot" },
+      metadata: { paseoSenderAgent: { agentId: "child" } },
     });
     // The existing wire shape carries it whole, and every client renders it from these fields.
     expect(AgentTimelineItemPayloadSchema.parse(item)).toEqual(item);

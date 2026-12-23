@@ -480,7 +480,6 @@ export const fr: TranslationResources = {
     jumpToSource: "Aller au message cité",
     quoteMessage: "Citer le message",
     quote: "Citer",
-    askAside: "Poser à part",
     quoteInMainChat: "Citer dans la discussion principale",
   },
   sideQuestion: {
@@ -543,6 +542,7 @@ export const fr: TranslationResources = {
       forkUnavailable: "Mettez à jour l’hôte pour utiliser cette fonction.",
       forkMissingWorkspace: "Cet agent n’est dans aucun espace de travail.",
       forkFailed: "Impossible de forker la conversation",
+      openAgent: "Ouvrir l’agent",
       openFile: "Ouvrir le fichier",
       copied: "Copié",
     },
@@ -1728,6 +1728,7 @@ export const fr: TranslationResources = {
     display: {
       showBackground: "Afficher les espaces en arrière-plan",
       warmCacheOnly: "Cache chaud uniquement",
+      cooldownOnly: "En refroidissement uniquement",
       trigger: "Préférences d’affichage",
       heading: "Affichage",
       sort: {

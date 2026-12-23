@@ -142,6 +142,8 @@ If no profile fits, or no profiles are configured, use the provider discovery to
 
 **`list_models`** — full model list for one provider. Use only when you need model IDs or thinking options; the list can be large.
 
+**`get_model_quota`** — quota left per model, across every account that can serve it. Required: `models`, an array of `provider/model`. Call it before launching several agents or a costly one, and when an agent stops on a limit. Prefer models whose `status` is `available`; when one is `exhausted`, `availableAt` says when the first account is back. Read `windows` for a `limited` one, because the used-up limit may cover other models only. `unknown` means there is no reading, not that there is room.
+
 **`inspect_provider`** — compact provider capability and feature inspection. Required: `provider`; pass `cwd` when you are not in an agent-scoped session. Optional: `settings` with draft `model`, `modeId`, `thinkingOptionId`, and `features`.
 
 Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `fast_mode` and pass `settings: { features: { "fast_mode": true } }` to `create_agent` or `update_agent`.

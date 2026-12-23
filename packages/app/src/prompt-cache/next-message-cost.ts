@@ -17,12 +17,10 @@ export type NextMessageCache =
   /** Automatic window with no write seen yet: the expiry is not known. */
   | { kind: "unknown" };
 
-/** What sending the next message would cost, so a stopped or idle agent can be judged. */
+/** What sending the next message would cost, so an idle agent can be judged. */
 export interface NextMessageCost {
   contextTokens: number;
   cache: NextMessageCache;
-  /** Claude Code is running; false once the process stopped, so the next message starts it. */
-  runtimeActive: boolean | null;
   warmUsd: number;
   coldUsd: number;
   ttl: PromptCacheTtl;
@@ -76,7 +74,6 @@ export function resolveNextMessageCost(input: {
   return {
     contextTokens,
     cache: resolveCache(view),
-    runtimeActive: typeof agent.runtimeActive === "boolean" ? agent.runtimeActive : null,
     warmUsd: cost.warmUsd,
     coldUsd: cost.coldUsd,
     ttl,

@@ -47,7 +47,7 @@ describe("money stats", () => {
 
   it("estimates a prompt as the context the cache holds plus the prompt written at the TTL", () => {
     const prices = resolveClaudeTokenPrices("claude-opus-5-5")!;
-    const base = { contextTokens: 100_000, runtimeActive: true, ttl: "5m" as const };
+    const base = { contextTokens: 100_000, ttl: "5m" as const };
     // Opus 5.5: $4/MTok input, reads at 0.05×, 5m writes at 1.25×.
     const warm = estimatePromptSendUsd({
       cost: { ...base, cache: { kind: "warm", remainingMs: 1 }, warmUsd: 0.02, coldUsd: 0.5 },

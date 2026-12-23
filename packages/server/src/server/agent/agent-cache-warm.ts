@@ -18,7 +18,7 @@ import {
   isCacheWarmReply,
   isClaudeModel,
   isQuestionPermission,
-  isWarmUpPausedAtIdleCap,
+  lastTurnWasCompaction,
   type CacheWarmStop,
   type CacheWarmStopReason,
   type PromptCacheTtl,
@@ -66,8 +66,8 @@ interface CacheWarmView {
   forkWarm: boolean;
   /** Host setting `childReportExpiredCache` is keep-warm and a child can still report to it. */
   warmPastCap: boolean;
-  /** Warm-up compacted at the idle cap; it resumes when the agent makes a request of its own. */
-  pausedAtIdleCap: boolean;
+  /** The session was just compacted, so nothing is cached; the agent's next request resumes it. */
+  pausedAfterCompaction: boolean;
   /** The serving account could not take a warm-up; it resumes on the agent's next request. */
   pausedForAccount: boolean;
   /** The account check went unanswered; no warm-up goes out before it reads again at this time. */
@@ -134,7 +134,7 @@ function viewLiveAgent(
     contextTokens: readContextTokens(agent.promptCache),
     forkWarm: input.forkWarm,
     warmPastCap: input.warmPastCap,
-    pausedAtIdleCap: input.compactedAtCap || isWarmUpPausedAtIdleCap(agent.promptCache),
+    pausedAfterCompaction: input.compactedAtCap || lastTurnWasCompaction(agent.promptCache),
     pausedForAccount: input.pausedForAccount,
     accountRetryAtMs: input.accountRetryAtMs,
   };
@@ -162,7 +162,7 @@ function viewDormantRecord(record: StoredAgentRecord, input: ViewInput): CacheWa
     // Loading the record gives it a session that can fork; a crashed run is restart recovery's.
     forkWarm: input.forkWarm && !wasRunning,
     warmPastCap: input.warmPastCap,
-    pausedAtIdleCap: input.compactedAtCap || isWarmUpPausedAtIdleCap(record.promptCache),
+    pausedAfterCompaction: input.compactedAtCap || lastTurnWasCompaction(record.promptCache),
     pausedForAccount: input.pausedForAccount,
     accountRetryAtMs: input.accountRetryAtMs,
   };
@@ -232,8 +232,8 @@ function resolveWarmable(view: CacheWarmView): Warmable {
   if (!windows) {
     return { kind: "skip", reason: "warm-up is off or the cache window is Automatic" };
   }
-  if (view.pausedAtIdleCap) {
-    return { kind: "skip", reason: "paused after the idle-cap compaction until the next message" };
+  if (view.pausedAfterCompaction) {
+    return { kind: "skip", reason: "paused after a compaction until the next message" };
   }
   if (view.pausedForAccount) {
     return { kind: "skip", reason: "paused while the serving account is blocked" };

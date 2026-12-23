@@ -35,6 +35,7 @@ import { getDefaultMarkdownClipboardEnvironment } from "@/utils/rich-clipboard-d
 import { formatDuration, formatMessageTimestamp } from "@/utils/time";
 import { resolveToolCallIcon } from "@/utils/tool-call-icon";
 import { useToolCallExpanded } from "@/tool-calls/expansion-context";
+import { useOpenAgentTrailing } from "@/tool-calls/use-open-agent";
 import { useTargetAgentTitle } from "@/tool-calls/use-target-agent-title";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
@@ -2336,6 +2337,13 @@ export const ToolCall = memo(function ToolCall({
     mcp,
     detail: effectiveDetail,
   });
+  const renderOpenAgent = useOpenAgentTrailing({
+    serverId,
+    toolName,
+    mcp,
+    detail: effectiveDetail,
+    metadata,
+  });
   const presentation = useMemo(
     () =>
       buildToolCallPresentation({
@@ -2458,6 +2466,7 @@ export const ToolCall = memo(function ToolCall({
       onToggle={presentation.canOpenDetails ? handleToggle : undefined}
       onOpenFile={handleOpenFile}
       renderDetails={presentation.canOpenDetails && shouldRenderInline ? renderDetails : undefined}
+      renderTrailing={renderOpenAgent}
       isLoading={status === "running" || status === "executing"}
       isError={status === "failed"}
       isLastInSequence={isLastInSequence}

@@ -56,6 +56,17 @@ Every release workflow creates the release through `node scripts/github-release.
 
 Main pushes and pull requests still run the Docker build check and the path-filtered Android Browser native check; the variable only governs release tags.
 
+## Mac runner
+
+The `MACOS_RUNNER` repository variable is the `runs-on` label for every Apple Silicon job: the macOS desktop build, the macOS server tests in CI, and the Nix macOS build. When it is unset they use GitHub's `macos-latest`. The next run picks up a change; a run that already exists keeps the runner it started with.
+
+```bash
+gh variable set MACOS_RUNNER --repo iamriajul/paseo --body "namespace-profile-mac"   # a Namespace profile
+gh variable delete MACOS_RUNNER --repo iamriajul/paseo                               # back to GitHub's
+```
+
+GitHub cancels a job that gets no runner within about 15 minutes ("The job was not acquired by Runner of type hosted"), and it said in December 2026 that Apple Silicon capacity for public repositories would stay short into early 2027. The Intel build keeps GitHub's `macos-26-intel`.
+
 ## What The Fork Publishes
 
 - Desktop installers and updater manifests are published to the fork's GitHub Releases.

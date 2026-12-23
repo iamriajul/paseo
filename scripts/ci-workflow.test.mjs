@@ -1218,7 +1218,7 @@ test("macOS jobs use latest runners while preserving release architectures", () 
   ]) {
     assert.match(
       jobBlocks(readFileSync(workflow, "utf8")).get(jobId).join("\n"),
-      /^    runs-on: macos-latest$/m,
+      /^    runs-on: \$\{\{ vars\.MACOS_RUNNER \|\| 'macos-latest' \}\}$/m,
     );
   }
   const { include } = releaseTargetOutputs(RELEASE_TARGETS)["macos-matrix"];
@@ -1230,6 +1230,22 @@ test("macOS jobs use latest runners while preserving release architectures", () 
       ["macos-26-intel", "x64"],
     ],
   );
+});
+
+test("MACOS_RUNNER moves only the Apple Silicon release build", () => {
+  const runners = (macosRunner) =>
+    JSON.parse(
+      /^macos-matrix=(.*)$/m.exec(formatGithubOutput(RELEASE_TARGETS, { macosRunner }))[1],
+    ).include.map(({ runner, electron_arch }) => [runner, electron_arch]);
+  assert.deepEqual(runners("namespace-profile-mac"), [
+    ["namespace-profile-mac", "arm64"],
+    ["macos-26-intel", "x64"],
+  ]);
+  for (const unset of [undefined, "", "  "]) {
+    assert.deepEqual(runners(unset)[0], ["macos-latest", "arm64"]);
+  }
+  const resolve = jobBlocks(readFileSync(desktopReleasePath, "utf8")).get("release-targets");
+  assert.match(resolve.join("\n"), /^          MACOS_RUNNER: \$\{\{ vars\.MACOS_RUNNER \}\}$/m);
 });
 
 test("Nix desktop packaging resolves the workspace-local builder", () => {

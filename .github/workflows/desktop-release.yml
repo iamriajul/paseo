@@ -93,6 +93,7 @@ jobs:
         env:
           RELEASE_TARGETS_INPUT: ${{ github.event.inputs.targets }}
           RELEASE_TARGETS_VARIABLE: ${{ vars.RELEASE_TARGETS }}
+          MACOS_RUNNER: ${{ vars.MACOS_RUNNER }}
           RELEASE_TARGETS_SCOPE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.platform || startsWith(github.ref_name, 'desktop-macos-v') && 'macos' || startsWith(github.ref_name, 'desktop-linux-v') && 'linux' || startsWith(github.ref_name, 'desktop-windows-v') && 'windows' || startsWith(github.ref_name, 'desktop-v') && 'desktop' || 'all' }}
         run: node scripts/release-targets.mjs >> "$GITHUB_OUTPUT"
 

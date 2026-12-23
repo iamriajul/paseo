@@ -263,6 +263,14 @@ Omit absent optional settings. If no profile fits, use provider discovery to cho
 | `list_models`      | List models for an agent provider.                                |
 | `inspect_provider` | Inspect compact provider capabilities and draft feature settings. |
 
+### Images
+
+| Tool             | Function                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `generate_image` | Generate an image from a prompt, or edit PNG, JPEG or WebP files, with the image models on your CLIProxyAPI Gateway. |
+
+Available to agents when CLIProxyAPI is set up on the host. Without a `model`, it uses the newest GPT image model the Gateway lists. The result includes the path of the full-size file.
+
 ### Permissions
 
 | Tool                       | Function                                          |

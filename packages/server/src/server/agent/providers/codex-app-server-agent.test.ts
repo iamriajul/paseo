@@ -2660,6 +2660,7 @@ describe("Codex app-server provider", () => {
       expect(startConfig).toEqual({
         "mcp_servers.paseo": {
           url: "http://127.0.0.1:6767/_internal/mcp/agents?callerAgentId=agent-1",
+          tool_timeout_sec: 330,
         },
         "mcp_servers.plugin-tool": {
           command: "node",
@@ -2714,6 +2715,7 @@ describe("Codex app-server provider", () => {
         mcp_servers: {
           paseo: {
             url: "http://127.0.0.1:6767/_internal/mcp/agents?callerAgentId=agent-1",
+            tool_timeout_sec: 330,
           },
           "my.dotted": {
             url: "http://127.0.0.1:8080/mcp",
@@ -2750,6 +2752,7 @@ describe("Codex app-server provider", () => {
       expect(startConfig).toEqual({
         "mcp_servers.paseo": {
           url: "http://127.0.0.1:6767/_internal/mcp/agents?callerAgentId=agent-1",
+          tool_timeout_sec: 330,
           tools: { speak: { approval_mode: "approve" } },
         },
       });

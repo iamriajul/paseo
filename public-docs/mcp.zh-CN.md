@@ -255,6 +255,14 @@ MCP heartbeat 是临时的：只能创建或删除。要修改一个 heartbeat�
 | `list_models`      | 列出某个 Agent Provider 的模型。            |
 | `inspect_provider` | 查看精简的 Provider 能力和草稿功能设置。    |
 
+### 图像 {#images}
+
+| 工具             | 功能                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `generate_image` | 使用你的 CLIProxyAPI Gateway 上的图像模型，根据提示词生成图像，或编辑 PNG、JPEG、WebP 文件。 |
+
+主机设置好 CLIProxyAPI 后，agent 即可使用此工具。未指定 `model` 时，使用 Gateway 列出的最新 GPT 图像模型。结果包含原尺寸文件的路径。
+
 ### 权限 {#permissions}
 
 | 工具                       | 功能                                |

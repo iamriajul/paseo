@@ -2238,3 +2238,14 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npm test --workspace=@getpaseo/app -- src/agent-profiles/internal/profile-form-model.test.ts --bail=1
 grep -q "agent-profile-feature-row-auto_compact_window" packages/app/src/agent-profiles/settings/agent-profile-form-fields.tsx
 ```
+
+## gateway-image-generation
+
+**every harness can generate images through CLIProxyAPI**
+
+`generate_image` is a Paseo tool, not a per-harness integration, so any agent with Paseo tools can use the Gateway's image models. It is registered only while CLIProxyAPI is set up. It defaults to the newest GPT image model the Gateway lists, keeps the Gateway key in the daemon, and accepts only files that are PNG, JPEG or WebP by content. Codex gets a longer tool timeout for Paseo's server because it cuts a slow call off regardless of progress.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/tools/image-tools.test.ts --bail=1
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1 -t "injects MCP servers as per-server dotted overrides"
+```

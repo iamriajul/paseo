@@ -146,6 +146,10 @@ If no profile fits, or no profiles are configured, use the provider discovery to
 
 Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `fast_mode` and pass `settings: { features: { "fast_mode": true } }` to `create_agent` or `update_agent`.
 
+## Images
+
+**`generate_image`** generates an image, or edits image files, through the user's CLIProxyAPI Gateway. It is listed only when CLIProxyAPI is set up. Omit `model` for the newest GPT image model. Copy the returned file into the workspace when the project needs it.
+
 ## Schedules and heartbeats
 
 **`create_schedule`** — starts a new agent on a cron cadence. Required: `prompt`, `cron`, `provider`. Optional: `timezone`, `name`, `cwd`, `archiveOnFinish`, `maxRuns`, `skipWhileActive` (skip a trigger while an earlier run's agent is running or unarchived), `expiresIn`. Use when the recurring work should live in fresh agents. Runs archive their workspace when they end; pass `archiveOnFinish: false` when someone reads or answers the run afterward.

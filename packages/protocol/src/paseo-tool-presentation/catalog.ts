@@ -460,6 +460,14 @@ export const PASEO_TOOL_CATALOG = {
     detail: { inputOrder: ["provider", "cwd", "settings"] },
   },
 
+  // Images
+  generate_image: {
+    label: "Generate image",
+    completedLabel: "Generated image",
+    context: field("prompt"),
+    detail: { inputOrder: ["prompt", "images", "model", "size", "quality", "background"] },
+  },
+
   // Browser
   browser_list_hosts: browser("List browser hosts", "Listed browser hosts"),
   browser_list_tabs: browser("List browser tabs", "Listed browser tabs"),

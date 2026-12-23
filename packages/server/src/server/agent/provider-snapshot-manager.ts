@@ -589,6 +589,11 @@ export class ProviderSnapshotManager {
     return this.gateway;
   }
 
+  /** The built-in provider a derived one extends, or the provider itself. */
+  getBaseProviderId(provider: AgentProvider): AgentProvider {
+    return this.generation.definitions[provider]?.derivedFromProviderId ?? provider;
+  }
+
   /** True when the base provider currently routes through the Gateway. */
   isGatewayRouted(provider: AgentProvider): boolean {
     return (

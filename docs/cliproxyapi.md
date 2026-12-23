@@ -155,6 +155,15 @@ The shim registers the provider with an empty `models` map. The agent path popul
 
 Resolving routing writes the shims to disk, so it can fail — an unwritable `$PASEO_HOME`, a full disk. Terminal creation catches that and opens the terminal without routing, logging a warning. A terminal that loses its gateway is recoverable; a terminal that will not open is not.
 
+## Image generation
+
+Every agent with Paseo tools gets `generate_image` while CLIProxyAPI is set up, whatever its provider or model. The daemon calls `/v1/images/generations`, or `/v1/images/edits` when the agent passes input images, so the agent never sees the Gateway key.
+
+- With no `model`, it picks the newest `gpt-image-*` from `/v1/models`, and the plain id over a variant such as `-flare`. An explicit `model` is passed through, so any image model the Gateway serves works.
+- The full-size file goes to `$PASEO_HOME/paseo-attachments`. The agent gets a copy within provider image limits.
+- Claude, Codex, OpenCode, Pi and OMP adapters already put tool-result images into the chat. ACP and plugin providers do not, so their agents get a Markdown line to include in the reply.
+- One request may take 290 s. Codex ends a tool call at its own limit whatever progress the tool reports, so Paseo's server entry sets `tool_timeout_sec`.
+
 ## Speech-to-text (dictation)
 
 Voice typing (`features.dictation.stt`) and Voice mode listening (`features.voiceMode.stt`) can use `provider: "cliproxyapi"` in Settings → Voice or `config.json` (or `PASEO_DICTATION_STT_PROVIDER=cliproxyapi`). Paseo sends recordings to `${baseUrl}/v1/audio/transcriptions` using the configured `agents.cliproxyapi` gateway credentials and defaults the model to `chatgpt-transcribe` (override with `model` or `PASEO_CLIPROXYAPI_STT_MODEL` for any OpenAI-compatible transcription model CLIProxyAPI serves).

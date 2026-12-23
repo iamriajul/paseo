@@ -66,6 +66,10 @@ export const DAEMON_SETTING_ENV_KEYS = [
 ] as const;
 
 const CONFIG_CONTEXT_ENV_KEYS = [
+  // Voice and dictation resolve the Gateway from this environment.
+  "PASEO_CLIPROXYAPI_API_KEY",
+  "PASEO_CLIPROXYAPI_BASE_URL",
+  "PASEO_CLIPROXYAPI_STT_MODEL",
   "PASEO_NODE_ENV",
   "PASEO_DESKTOP_MANAGED",
   "OPENAI_API_KEY",

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { PersistedConfig } from "../persisted-config.js";
 import type { PaseoOpenAIConfig, PaseoSpeechConfig } from "../bootstrap.js";
+import { resolveGatewayConfig } from "../agent/gateway/config.js";
 import { resolveLocalSpeechConfig } from "./providers/local/config.js";
 import { resolveOpenAiSpeechConfig } from "./providers/openai/config.js";
 import {
@@ -157,6 +158,15 @@ export function resolveRequestedSpeechProviders(params: {
   };
 }
 
+function withoutVoiceProviders(requested: RequestedSpeechProviders): RequestedSpeechProviders {
+  return {
+    ...requested,
+    voiceTurnDetection: { ...requested.voiceTurnDetection, enabled: false },
+    voiceStt: { ...requested.voiceStt, enabled: false },
+    voiceTts: { ...requested.voiceTts, enabled: false },
+  };
+}
+
 export function resolveSpeechConfig(params: {
   paseoHome: string;
   env: NodeJS.ProcessEnv;
@@ -165,10 +175,15 @@ export function resolveSpeechConfig(params: {
   openai: PaseoOpenAIConfig | undefined;
   speech: PaseoSpeechConfig;
 } {
-  const providers = resolveRequestedSpeechProviders({
+  const requested = resolveRequestedSpeechProviders({
     env: params.env,
     persisted: params.persisted,
   });
+  const useLiveVoice =
+    requested.voiceStt.enabled !== false &&
+    params.persisted.features?.voiceMode?.live?.enabled === true;
+  // The live model hears and speaks by itself, so no voice models are downloaded or loaded.
+  const providers = useLiveVoice ? withoutVoiceProviders(requested) : requested;
 
   const local = resolveLocalSpeechConfig({
     paseoHome: params.paseoHome,
@@ -190,6 +205,13 @@ export function resolveSpeechConfig(params: {
       localModelsDir: local.modelsDir,
       sttLanguages: local.sttLanguages,
       ...(local.local ? { local: local.local } : {}),
+      ...(useLiveVoice
+        ? {
+            liveVoice: {
+              gateway: resolveGatewayConfig(params.persisted.agents?.cliproxyapi, params.env),
+            },
+          }
+        : {}),
     },
   };
 }

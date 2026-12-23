@@ -123,6 +123,26 @@ Paseo uses these paths under the configured OpenAI base URL:
 - voice mode STT: `/v1/audio/transcriptions`
 - voice mode TTS: `/v1/audio/speech`
 
+## Live voice
+
+Live voice is a call with OpenAI's GPT Live. It hears you while it speaks, so you can cut in at any time, and it passes your requests to the agent and tells you the outcome. It needs a [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) Gateway with a ChatGPT sign-in, and counts against that plan's voice limit.
+
+Turn it on in **Settings > Voice**, or in `config.json`:
+
+```json
+{
+  "version": 1,
+  "agents": {
+    "cliproxyapi": { "enabled": true, "baseUrl": "http://127.0.0.1:8317", "apiKey": "..." }
+  },
+  "features": {
+    "voiceMode": { "enabled": true, "live": { "enabled": true } }
+  }
+}
+```
+
+While it is on, voice mode does not use the `stt` and `tts` settings. When GPT Live is used up or cannot connect, the call uses GPT Realtime. Approvals stay in the app: the voice tells you when the agent needs one, and you tap to answer.
+
 ## Environment Variables
 
 Provider, enablement, model, language, voice and tuning env vars override config.

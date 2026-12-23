@@ -3547,6 +3547,12 @@ export const fr: TranslationResources = {
         baseUrl: "URL de base",
         baseUrlHint: "Pour les serveurs compatibles OpenAI. Laissez vide pour utiliser OpenAI.",
       },
+      live: {
+        enabled: "Voix en direct",
+        enabledHint:
+          "Parlez avec GPT Live et coupez-lui la parole à tout moment. Utilise votre forfait ChatGPT via CLIProxyAPI.",
+        gatewayMissing: "Configurez CLIProxyAPI sur cet hôte pour utiliser la voix en direct.",
+      },
       cliproxyapi: {
         modelHint:
           "Utilise votre passerelle CLIProxyAPI configurée (/v1/audio/transcriptions). Laissez vide pour chatgpt-transcribe.",

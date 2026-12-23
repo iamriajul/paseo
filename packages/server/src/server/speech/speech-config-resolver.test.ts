@@ -320,3 +320,34 @@ describe("resolveSpeechConfig", () => {
     });
   });
 });
+
+describe("live voice", () => {
+  const gateway = { enabled: true, baseUrl: "http://gateway.local", apiKey: "key" };
+  const resolve = (voiceMode: { enabled: boolean; live: { enabled: boolean } }) =>
+    resolveSpeechConfig({
+      paseoHome: "/tmp/paseo-home",
+      env: {} as NodeJS.ProcessEnv,
+      persisted: PersistedConfigSchema.parse({
+        agents: { cliproxyapi: gateway },
+        features: { voiceMode },
+      }),
+    }).speech;
+
+  test("replaces the voice providers, so their models are not downloaded", () => {
+    const speech = resolve({ enabled: true, live: { enabled: true } });
+    expect(speech.liveVoice).toEqual({
+      gateway: { baseUrl: "http://gateway.local", apiKey: "key" },
+    });
+    expect(speech.providers.voiceStt.enabled).toBe(false);
+    expect(speech.providers.voiceTts.enabled).toBe(false);
+    expect(speech.providers.voiceTurnDetection.enabled).toBe(false);
+    expect(speech.providers.dictationStt.enabled).toBe(true);
+  });
+
+  test("stays off with voice mode, and by default", () => {
+    expect(resolve({ enabled: false, live: { enabled: true } }).liveVoice).toBeUndefined();
+    const on = resolve({ enabled: true, live: { enabled: false } });
+    expect(on.liveVoice).toBeUndefined();
+    expect(on.providers.voiceStt.enabled).toBe(true);
+  });
+});

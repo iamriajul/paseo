@@ -3519,6 +3519,12 @@ export const ru: TranslationResources = {
         baseUrlHint:
           "Для серверов, совместимых с OpenAI. Оставьте пустым, чтобы использовать OpenAI.",
       },
+      live: {
+        enabled: "Живой голос",
+        enabledHint:
+          "Говорите с GPT Live и перебивайте в любой момент. Использует ваш план ChatGPT через CLIProxyAPI.",
+        gatewayMissing: "Чтобы использовать живой голос, настройте CLIProxyAPI на этом хосте.",
+      },
       cliproxyapi: {
         modelHint:
           "Использует настроенный шлюз CLIProxyAPI (/v1/audio/transcriptions). Оставьте пустым для chatgpt-transcribe.",

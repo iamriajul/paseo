@@ -1134,6 +1134,16 @@
                   "additionalProperties": false
                 }
               ]
+            },
+            "live": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "description": "Talk to GPT Live or GPT Realtime through CLIProxyAPI. Replaces stt and tts."
             }
           },
           "additionalProperties": false

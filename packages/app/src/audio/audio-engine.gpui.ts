@@ -13,6 +13,9 @@ export function createAudioEngine(
     initialize: unavailable,
     startCapture: unavailable,
     play: unavailable,
+    openPcmStream() {
+      throw new Error("Voice playback is not available in the GPUI build yet.");
+    },
     async destroy() {},
     async stopCapture() {},
     stop() {},

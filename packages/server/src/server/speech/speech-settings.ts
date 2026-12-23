@@ -127,6 +127,10 @@ export function readSpeechSettings(persisted: PersistedConfig, env: NodeJS.Proce
       },
       voiceMode: {
         enabled: providers.voiceStt.enabled !== false,
+        live: {
+          enabled: voiceMode?.live?.enabled === true,
+          gatewayConfigured: resolveGatewayConfig(persisted.agents?.cliproxyapi, env) !== null,
+        },
         ...(voiceMode?.llm ? { llm: voiceMode.llm } : {}),
         ...(voiceMode?.turnDetection
           ? {
@@ -201,10 +205,11 @@ export function mergeSpeechSettingsPatch(
     features.dictation = PersistedConfigSchema.shape.features.unwrap().shape.dictation.parse(next);
   }
   if (patch.voiceMode) {
-    const { stt, tts, llm, turnDetection, ...rest } = patch.voiceMode;
+    const { stt, tts, llm, turnDetection, live, ...rest } = patch.voiceMode;
     const next = mergeFields(features.voiceMode, rest);
     if (stt) next.stt = mergeSite(features.voiceMode?.stt, stt, "stt");
     if (tts) next.tts = mergeSite(features.voiceMode?.tts, tts, "tts");
+    if (live) next.live = mergeFields(features.voiceMode?.live, live);
     if (llm) next.llm = mergeFields(features.voiceMode?.llm, llm);
     if (turnDetection)
       next.turnDetection = mergeFields(features.voiceMode?.turnDetection, turnDetection);

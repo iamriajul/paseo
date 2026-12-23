@@ -3449,6 +3449,12 @@ export const ja: TranslationResources = {
         baseUrl: "ベース URL",
         baseUrlHint: "OpenAI 互換サーバー用です。OpenAI を使う場合は空欄のままにします。",
       },
+      live: {
+        enabled: "ライブ音声",
+        enabledHint:
+          "GPT Live と会話し、いつでも割り込めます。CLIProxyAPI 経由で ChatGPT プランを使用します。",
+        gatewayMissing: "ライブ音声を使うには、このホストで CLIProxyAPI を設定してください。",
+      },
       cliproxyapi: {
         modelHint:
           "設定済みの CLIProxyAPI ゲートウェイ（/v1/audio/transcriptions）を使用します。空にすると chatgpt-transcribe を使用します。",

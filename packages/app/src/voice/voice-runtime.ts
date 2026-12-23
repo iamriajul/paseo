@@ -2,11 +2,14 @@ import { Buffer } from "buffer";
 import type { AgentStreamEventPayload, SessionOutboundMessage } from "@getpaseo/protocol/messages";
 import { resolveVoiceUnavailableMessage } from "@/utils/server-info-capabilities";
 import type { DaemonServerInfo } from "@/stores/session-store";
-import type { AudioEngine } from "@/audio";
+import type { AudioEngine, PcmStream } from "@/audio";
 import type { ThinkingCue } from "@/voice/thinking-cue";
 
 import type { VoiceInputMode } from "@/voice/voice-input-mode";
 const PCM_MIME_TYPE = "audio/pcm;rate=16000;bits=16";
+// A live voice call: chunks of one reply that arrive while it is spoken.
+const LIVE_AUDIO_FORMAT = "pcm-stream";
+const LIVE_AUDIO_SAMPLE_RATE = 24000;
 const KEEP_AWAKE_TAG = "paseo:voice";
 const THINKING_TONE_REPEAT_GAP_MS = 350;
 /**
@@ -218,6 +221,7 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
     controller: null,
     timeout: null,
   };
+  let liveReply: { groupId: string; stream: PcmStream } | null = null;
   let cueLoad: Promise<ThinkingCue> | null = null;
   function loadCue(): Promise<ThinkingCue> {
     cueLoad ??= deps.loadThinkingCue().catch((error) => {
@@ -295,7 +299,32 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
     };
   }
 
+  function stopLiveReply(): void {
+    liveReply?.stream.stop();
+    liveReply = null;
+  }
+
+  function handleLiveAudio(serverId: string, payload: AudioOutputPayload): void {
+    if (!api.shouldPlayVoiceAudio(serverId)) return;
+    const groupId = payload.groupId ?? payload.id;
+    if (liveReply?.groupId !== groupId) {
+      // A reply can start while the end of the one before is still playing.
+      const stream = liveReply?.stream ?? deps.engine.openPcmStream(LIVE_AUDIO_SAMPLE_RATE);
+      liveReply = { groupId, stream };
+      api.onAssistantAudioStarted(serverId);
+    }
+    const reply = liveReply;
+    reply.stream.write(decodeAudioChunk(payload.audio));
+    if (!payload.isLastChunk) return;
+    void reply.stream.finish().then(() => {
+      if (liveReply !== reply) return undefined;
+      liveReply = null;
+      return api.onAssistantAudioFinished(serverId);
+    });
+  }
+
   function resetPlaybackState(): void {
+    stopLiveReply();
     playback.generation += 1;
     playback.groups.clear();
     playback.orderedGroupIds = [];
@@ -672,6 +701,10 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       reconcileCue();
     },
     handleAudioOutput(serverId, payload) {
+      if (payload.format === LIVE_AUDIO_FORMAT) {
+        handleLiveAudio(serverId, payload);
+        return;
+      }
       const groupId = payload.groupId ?? payload.id;
       const chunkIndex = payload.chunkIndex ?? 0;
       const decoded = decodeAudioChunk(payload.audio);
@@ -952,6 +985,7 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       state.serverSpeechDetected = isSpeaking;
       state.serverSpeechStartedAt = isSpeaking ? (state.serverSpeechStartedAt ?? Date.now()) : null;
       if (isSpeaking) {
+        const interruptsLiveReply = liveReply !== null;
         const shouldInterruptPlayback =
           state.snapshot.phase === "playing" || playback.groups.size > 0;
         resetPlaybackState();
@@ -961,6 +995,10 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
           deps.engine.clearQueue();
         }
         getActiveSession()?.adapter.setAssistantAudioPlaying(false);
+        // No transcript follows on a live call, so nothing else would end "playing".
+        if (interruptsLiveReply) {
+          patchSnapshot({ phase: state.turnInProgress ? "waiting" : "listening" });
+        }
       }
       patchTelemetry((prev) => ({
         ...prev,

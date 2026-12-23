@@ -1,10 +1,11 @@
-import { parsePcmSampleRate, resampleToPcm16 } from "./pcm";
+import { parsePcmSampleRate, PCM_STREAM_LEAD_SECONDS, resampleToPcm16 } from "./pcm";
 import { isElectronRuntime } from "@/desktop/host";
 import type {
   AudioEngine,
   AudioEngineCallbacks,
   AudioEngineOptions,
   AudioPlaybackSource,
+  PcmStream,
 } from "./audio-engine-types";
 
 import { createPlaybackQueue } from "./playback";
@@ -166,6 +167,40 @@ export function createAudioEngine(
 
   const playback = createPlaybackQueue(playAudio);
 
+  function openPcmStream(sampleRate: number): PcmStream {
+    // `initialize` ran when voice mode started, so the context exists and is allowed to play.
+    const context = refs.playbackContext;
+    if (!context) throw new Error("Audio engine is not initialized");
+    const playing = new Set<AudioBufferSourceNode>();
+    let endsAt = 0;
+    return {
+      write(pcm) {
+        const buffer = pcm16LeToAudioBuffer(context, pcm, sampleRate);
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        source.addEventListener("ended", () => {
+          source.disconnect();
+          playing.delete(source);
+        });
+        playing.add(source);
+        const startsAt =
+          endsAt > context.currentTime ? endsAt : context.currentTime + PCM_STREAM_LEAD_SECONDS;
+        source.start(startsAt);
+        endsAt = startsAt + buffer.duration;
+      },
+      finish: () =>
+        new Promise((resolve) => {
+          setTimeout(resolve, Math.max(0, endsAt - context.currentTime) * 1000);
+        }),
+      stop() {
+        for (const source of playing) source.stop();
+        playing.clear();
+        endsAt = 0;
+      },
+    };
+  }
+
   async function stopCapture(): Promise<void> {
     refs.started = false;
 
@@ -313,6 +348,7 @@ export function createAudioEngine(
     },
 
     play: playback.play,
+    openPcmStream,
     stop: playback.stop,
     clearQueue: playback.clearQueue,
     isPlaying: playback.isPlaying,

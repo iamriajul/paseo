@@ -82,6 +82,9 @@ function createFakeHost(): FakeVoiceHost {
     sendSpokenInput: async (agentId, text) => {
       spokenInput.push({ agentId, text });
     },
+    sendLiveSpokenInput: async () => null,
+    observeAgent: () => () => {},
+    getLastAssistantMessage: async () => null,
     interruptAgentIfRunning: async () => {},
     hasActiveAgentRun: () => false,
   };
@@ -578,5 +581,84 @@ describe("VoiceSession streaming transcription", () => {
     await voiceSession.handleSetVoiceMode(false, VOICE_AGENT_ID, "req-off");
 
     expect(reloads[1]?.toolPolicy).toEqual(ownPolicy);
+  });
+});
+
+describe("live voice", () => {
+  test("a call that cannot open leaves the agent as it was and frees it for another try", async () => {
+    const host = createFakeHost();
+    const reload = vi.spyOn(host, "reloadAgentSession");
+    const claimed = new Set<string>();
+    const voiceSession = new VoiceSession({
+      host,
+      logger: pino({ level: "silent" }),
+      sessionId: "live-voice-test",
+      tts: null,
+      stt: null,
+      // Nothing listens on port 1.
+      liveVoice: { baseUrl: "http://127.0.0.1:1", apiKey: "key" },
+      voiceBridge: {
+        registerVoiceSpeakHandler: (id) => {
+          claimed.add(id);
+        },
+        unregisterVoiceSpeakHandler: (id) => {
+          claimed.delete(id);
+        },
+      },
+    });
+
+    await voiceSession.handleSetVoiceMode(true, VOICE_AGENT_ID, "request-1");
+
+    expect(host.emitted).toMatchObject([
+      {
+        type: "set_voice_mode_response",
+        payload: { requestId: "request-1", accepted: false, enabled: false },
+      },
+    ]);
+    expect(reload).not.toHaveBeenCalled();
+    expect(claimed).toEqual(new Set());
+    await voiceSession.cleanup();
+  });
+
+  test("a missing dictation model does not hold a live call back", async () => {
+    const readiness = { enabled: true, retryable: false, missingModelIds: [] };
+    const ready = { ...readiness, available: true, reasonCode: "ready" as const, message: "" };
+    const missing = {
+      ...readiness,
+      available: false,
+      reasonCode: "models_missing" as const,
+      message: "Dictation model is missing",
+    };
+    const start = async (liveVoice: { baseUrl: string; apiKey: string } | null) => {
+      const host = createFakeHost();
+      const voiceSession = new VoiceSession({
+        host,
+        logger: pino({ level: "silent" }),
+        sessionId: "live-voice-readiness-test",
+        tts: null,
+        stt: null,
+        liveVoice,
+        dictation: {
+          getSpeechReadiness: () => ({
+            generatedAt: "2026-12-23T00:00:00.000Z",
+            requiredLocalModelIds: [],
+            missingLocalModelIds: [],
+            download: { inProgress: false, error: null },
+            realtimeVoice: ready,
+            dictation: missing,
+            voiceFeature: missing,
+          }),
+        },
+      });
+      await voiceSession.handleSetVoiceMode(true, VOICE_AGENT_ID, "request-1");
+      await voiceSession.cleanup();
+      return host.emitted[0];
+    };
+
+    // It gets as far as calling the Gateway, where nothing listens.
+    expect(await start({ baseUrl: "http://127.0.0.1:1", apiKey: "key" })).not.toMatchObject({
+      payload: { reasonCode: "models_missing" },
+    });
+    expect(await start(null)).toMatchObject({ payload: { reasonCode: "models_missing" } });
   });
 });

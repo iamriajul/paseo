@@ -8,7 +8,7 @@ import type {
 import { AudioCaptureStartError } from "./audio-engine-types";
 import { createNativeEngineLease, type NativeEngineLease } from "./native-engine-lease";
 import { createPlaybackQueue } from "./playback";
-import { playPcm16 } from "./pcm";
+import { openNativePcmStream, playPcm16 } from "./pcm";
 
 interface NativeSubscription {
   remove(): void;
@@ -285,6 +285,7 @@ export function createNativeAudioEngine(
     },
 
     play: playback.play,
+    openPcmStream: (sampleRate) => openNativePcmStream(sampleRate, native),
     stop: playback.stop,
     clearQueue: playback.clearQueue,
     isPlaying: playback.isPlaying,

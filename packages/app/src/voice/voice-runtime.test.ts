@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonServerInfo } from "@/stores/session-store";
-import type { AudioEngine } from "@/audio";
+import type { AudioEngine, PcmStream } from "@/audio";
 import { createVoiceRuntime, type VoiceSessionAdapter } from "@/voice/voice-runtime";
 import { loadThinkingCue } from "@/voice/thinking-cue";
 import { REALTIME_VOICE_VAD_CONFIG } from "@/voice/realtime-voice-config";
@@ -22,6 +22,7 @@ function createAudioEngineMock(): AudioEngine {
     toggleMute: vi.fn().mockReturnValue(true),
     isMuted: vi.fn().mockReturnValue(false),
     play: vi.fn().mockResolvedValue(0.1),
+    openPcmStream: vi.fn(),
     stop: vi.fn(),
     clearQueue: vi.fn(),
     isPlaying: vi.fn().mockReturnValue(false),
@@ -652,5 +653,66 @@ describe("voice runtime", () => {
     vi.useFakeTimers();
     expect(runtime.getTelemetrySnapshot().volume).toBe(0);
     vi.useRealTimers();
+  });
+
+  describe("live voice", () => {
+    function createLiveRuntime() {
+      const engine = createAudioEngineMock();
+      let finishStream: () => void = () => {};
+      const stream = {
+        write: vi.fn(),
+        finish: vi.fn(
+          () =>
+            new Promise<void>((resolve) => {
+              finishStream = resolve;
+            }),
+        ),
+        stop: vi.fn(),
+      } satisfies PcmStream;
+      vi.mocked(engine.openPcmStream).mockReturnValue(stream);
+      const { runtime } = createRuntime({ engine });
+      runtime.registerSession(createSessionAdapter());
+      const receive = (groupId: string, chunkIndex: number, isLastChunk = false) =>
+        runtime.handleAudioOutput("server-1", {
+          ...createAudioPayload({
+            id: `${groupId}:${chunkIndex}`,
+            groupId,
+            chunkIndex,
+            isLastChunk,
+          }),
+          format: "pcm-stream",
+        });
+      return { runtime, engine, stream, receive, finishStream: () => finishStream() };
+    }
+
+    it("joins the chunks of a reply in one stream and listens again once it has played", async () => {
+      const { runtime, engine, stream, receive, finishStream } = createLiveRuntime();
+      await runtime.startVoice("server-1", "agent-1");
+
+      receive("reply-1", 0);
+      receive("reply-1", 1, true);
+      expect(engine.openPcmStream).toHaveBeenCalledExactlyOnceWith(24000);
+      expect(stream.write).toHaveBeenCalledTimes(2);
+      expect(engine.play).not.toHaveBeenCalled();
+      expect(runtime.getSnapshot().phase).toBe("playing");
+
+      finishStream();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runtime.getSnapshot().phase).toBe("listening");
+    });
+
+    it("cuts the reply when the user speaks, and plays what the model says next", async () => {
+      const { runtime, engine, stream, receive } = createLiveRuntime();
+      await runtime.startVoice("server-1", "agent-1");
+      receive("reply-1", 0);
+
+      runtime.onServerSpeechStateChanged("server-1", true);
+      expect(stream.stop).toHaveBeenCalledTimes(1);
+      expect(runtime.getSnapshot().phase).toBe("listening");
+
+      receive("reply-2", 0);
+      expect(engine.openPcmStream).toHaveBeenCalledTimes(2);
+      expect(runtime.getSnapshot().phase).toBe("playing");
+    });
   });
 });

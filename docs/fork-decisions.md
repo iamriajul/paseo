@@ -1842,7 +1842,7 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ter
 
 **a Send message row names the agent it went to, then what it said**
 
-An orchestrator's `send_agent_prompt` row read "Send message [agent 137b1363-… · DeepCycle PA] The founder ruled…": the bracketed header names the sender, which is the orchestrator itself, so the user could not see who received the message. The row now reads "Send message Postiz hosted app · The founder ruled…", the way Respond to permission already names its agent. The receiver comes from the call's `agentId` through the same `useTargetAgentTitle` lookup that row uses; an agent this host does not know reads as the first 8 characters of its ID. The preview drops the `[agent … · role]` header with `stripAgentMessageHeader`, which the [agent message fold](#agent-messages-collapse) rows use as well. The expanded detail's Agent field reads "Postiz hosted app (<id>)", inline and in the phone sheet. Grouped summaries ("Sent message ×2") keep the catalog's completed label. The mock provider's `call send_agent_prompt to <agentId>: <prompt>` prompt draws the row for `agent-message-fold.spec.ts`.
+An orchestrator's `send_agent_prompt` row read "Send message [agent 137b1363-… · Release lead] The founder ruled…": the bracketed header names the sender, which is the orchestrator itself, so the user could not see who received the message. The row now reads "Send message Postiz hosted app · The founder ruled…", the way Respond to permission already names its agent. The receiver comes from the call's `agentId` through the same `useTargetAgentTitle` lookup that row uses; an agent this host does not know reads as the first 8 characters of its ID. The preview drops the `[agent … · role]` header with `stripAgentMessageHeader`, which the [agent message fold](#agent-messages-collapse) rows use as well. The expanded detail's Agent field reads "Postiz hosted app (<id>)", inline and in the phone sheet. Grouped summaries ("Sent message ×2") keep the catalog's completed label. The mock provider's `call send_agent_prompt to <agentId>: <prompt>` prompt draws the row for `agent-message-fold.spec.ts`.
 
 ```bash
 npx vitest run packages/protocol/src/paseo-tool-presentation/index.test.ts --bail=1 -t "names the receiver"
@@ -2327,4 +2327,41 @@ The tests that decode video skip on a machine without `ffmpeg`.
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/tools/video-tools.test.ts --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex/tool-call-mapper.test.ts --bail=1 -t "keeps mcp sound data out of tool output"
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1 -t "keeps the video frames of"
+```
+
+## live-voice
+
+**voice mode can be a call with GPT Live, with GPT Realtime behind it**
+
+Official voice mode transcribes a finished sentence, waits for the agent, and reads its `speak` calls aloud, so every reply waits for the slowest part and starting it reloads the agent. With `features.voiceMode.live` a live model does the talking through CLIProxyAPI and hands work to the agent as a message. [cliproxyapi.md](cliproxyapi.md#live-voice) has the protocol facts. It is off by default, and official voice mode is unchanged when it is off.
+
+- The daemon is the WebRTC peer (`werift` and `opusscript`, both plain JavaScript and loaded on the first call), so the Gateway key stays on the host and the app keeps its one audio path.
+- Live audio uses the format `pcm-stream`. The app joins those chunks without gaps, where official playback waits for each chunk to end. An older app plays the same chunks as PCM, with gaps.
+- The agent keeps its session: no voice prompt, no `speak` tool.
+- `config-environment.ts` lets `PASEO_CLIPROXYAPI_*` through to the config loader. Without that, voice and dictation do not see a Gateway set by environment variables.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/voice-live --bail=1
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/voice/voice-session.test.ts packages/server/src/server/speech/speech-config-resolver.test.ts packages/server/src/server/config.test.ts --bail=1 -t "live voice"
+npm test --workspace=@getpaseo/app -- src/voice/voice-runtime.test.ts src/audio/pcm/native-stream.test.ts --bail=1
+```
+
+## git-trace-pid-same-tick
+
+**the git trace records the process id even when a command starts and ends in the same tick**
+
+`runGitCommand` saved the id in a promise that followed the `spawn` event. The proxy process launcher can deliver `spawn` and `close` together, so on a busy machine the trace settled first with `pid: null`, and `run-git-command-trace.integration.test.ts` failed in CI. The id is now saved in the `spawn` listener. Only the diagnostic trace was affected.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/utils/run-git-command-trace.integration.test.ts --bail=1
+```
+
+## fetch-agent-reads-no-history
+
+**the test that fetching one agent reads no full history ignores the cache warm-up's own read**
+
+`agent-rpc-durability.e2e.test.ts` counts every `agentStorage.listAll()` in the daemon while it fetches one agent. The fork's cache warm-up lists the agents once after boot, in the background, and on a slow Windows runner that read landed inside the count. Holding the read back until that moment fails the official test every time. The test now leaves out reads that come from `agent-cache-warm`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/daemon-e2e/agent-rpc-durability.e2e.test.ts --bail=1 -t "project record is gone"
 ```

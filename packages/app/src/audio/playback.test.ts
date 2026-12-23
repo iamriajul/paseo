@@ -95,6 +95,9 @@ test("ending the voice waiting cue leaves a plugin's active audio playing", asyn
       return output.play(source, signal);
     },
     stop: output.stop,
+    openPcmStream: () => {
+      throw new Error("Not used in this test");
+    },
     clearQueue: output.clearQueue,
     isPlaying: output.isPlaying,
   };

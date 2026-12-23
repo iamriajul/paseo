@@ -49,6 +49,11 @@ export const SpeechSettingsSchema = z
           .passthrough()
           .optional(),
         turnDetection: z.object({ provider: z.string().optional() }).passthrough().optional(),
+        // Hosts that cannot hold live voice calls leave this out.
+        live: z
+          .object({ enabled: z.boolean(), gatewayConfigured: z.boolean() })
+          .passthrough()
+          .optional(),
       })
       .passthrough(),
   })
@@ -133,6 +138,7 @@ export const SpeechSettingsPatchSchema = z
           .object({ provider: z.string().nullable().optional() })
           .passthrough()
           .optional(),
+        live: z.object({ enabled: z.boolean().nullable().optional() }).passthrough().optional(),
       })
       .passthrough()
       .optional(),

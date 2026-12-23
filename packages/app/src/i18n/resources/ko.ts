@@ -3496,6 +3496,12 @@ export const ko: TranslationResources = {
         baseUrl: "기본 URL",
         baseUrlHint: "OpenAI 호환 서버용입니다. OpenAI를 사용하려면 비워 두세요.",
       },
+      live: {
+        enabled: "실시간 음성",
+        enabledHint:
+          "GPT Live와 대화하고 언제든지 끼어들 수 있습니다. CLIProxyAPI를 통해 ChatGPT 요금제를 사용합니다.",
+        gatewayMissing: "실시간 음성을 사용하려면 이 호스트에 CLIProxyAPI를 설정하세요.",
+      },
       cliproxyapi: {
         modelHint:
           "설정된 CLIProxyAPI 게이트웨이(/v1/audio/transcriptions)를 사용합니다. 비워 두면 chatgpt-transcribe를 사용합니다.",

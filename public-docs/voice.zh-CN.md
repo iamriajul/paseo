@@ -109,6 +109,26 @@ Paseo 在配置的 OpenAI base URL 下使用以下路径：
 - 语音模式 STT：`/v1/audio/transcriptions`
 - 语音模式 TTS：`/v1/audio/speech`
 
+## 实时语音 {#live-voice}
+
+实时语音是与 OpenAI GPT Live 的通话。它说话时也在听，你随时可以打断。它会把你的请求交给智能体，并告诉你结果。使用它需要一个已登录 ChatGPT 的 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 网关，并会占用该套餐的语音额度。
+
+在 **Settings > Voice** 中开启，或写入 `config.json`：
+
+```json
+{
+  "version": 1,
+  "agents": {
+    "cliproxyapi": { "enabled": true, "baseUrl": "http://127.0.0.1:8317", "apiKey": "..." }
+  },
+  "features": {
+    "voiceMode": { "enabled": true, "live": { "enabled": true } }
+  }
+}
+```
+
+开启后，语音模式不再使用 `stt` 和 `tts` 设置。GPT Live 额度用完或无法连接时，通话改用 GPT Realtime。审批仍在应用中完成：智能体需要审批时语音会提醒你，由你点按处理。
+
 ## 环境变量 {#environment-variables}
 
 - `PASEO_VOICE_LLM_PROVIDER`：覆盖语音 Agent 的 Provider

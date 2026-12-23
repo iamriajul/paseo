@@ -82,6 +82,9 @@ function createFakeHost(): FakeVoiceHost {
     sendSpokenInput: async (agentId, text) => {
       spokenInput.push({ agentId, text });
     },
+    sendLiveSpokenInput: async () => null,
+    observeAgent: () => () => {},
+    getLastAssistantMessage: async () => null,
     interruptAgentIfRunning: async () => {},
     hasActiveAgentRun: () => false,
   };
@@ -578,5 +581,42 @@ describe("VoiceSession streaming transcription", () => {
     await voiceSession.handleSetVoiceMode(false, VOICE_AGENT_ID, "req-off");
 
     expect(reloads[1]?.toolPolicy).toEqual(ownPolicy);
+  });
+});
+
+describe("live voice", () => {
+  test("a call that cannot open leaves the agent as it was and frees it for another try", async () => {
+    const host = createFakeHost();
+    const reload = vi.spyOn(host, "reloadAgentSession");
+    const claimed = new Set<string>();
+    const voiceSession = new VoiceSession({
+      host,
+      logger: pino({ level: "silent" }),
+      sessionId: "live-voice-test",
+      tts: null,
+      stt: null,
+      // Nothing listens on port 1.
+      liveVoice: { baseUrl: "http://127.0.0.1:1", apiKey: "key" },
+      voiceBridge: {
+        registerVoiceSpeakHandler: (id) => {
+          claimed.add(id);
+        },
+        unregisterVoiceSpeakHandler: (id) => {
+          claimed.delete(id);
+        },
+      },
+    });
+
+    await voiceSession.handleSetVoiceMode(true, VOICE_AGENT_ID, "request-1");
+
+    expect(host.emitted).toMatchObject([
+      {
+        type: "set_voice_mode_response",
+        payload: { requestId: "request-1", accepted: false, enabled: false },
+      },
+    ]);
+    expect(reload).not.toHaveBeenCalled();
+    expect(claimed).toEqual(new Set());
+    await voiceSession.cleanup();
   });
 });

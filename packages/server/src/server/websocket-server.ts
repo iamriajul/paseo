@@ -2320,6 +2320,7 @@ export class VoiceAssistantWebSocketServer {
       voice: {
         turnDetection: () => this.speech?.resolveTurnDetection() ?? null,
       },
+      liveVoice: () => this.speech?.resolveLiveVoice() ?? null,
       voiceBridge: {
         registerVoiceSpeakHandler: (agentId, handler) => {
           if (this.voiceSpeakHandlers.has(agentId))

@@ -1,3 +1,5 @@
+import type { PcmStream } from "../audio-engine-types";
+
 const floatToInt16 = (sample: number): number => {
   const clamped = Math.max(-1, Math.min(1, sample));
   return clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
@@ -121,4 +123,35 @@ export function playPcm16(
       reject(error);
     }
   });
+}
+
+/** Held back before a stream starts, or restarts after running dry, so late chunks do not cut it. */
+export const PCM_STREAM_LEAD_SECONDS = 0.12;
+const NATIVE_SAMPLE_RATE = 16000;
+const NATIVE_LEAD = new Uint8Array(PCM_STREAM_LEAD_SECONDS * NATIVE_SAMPLE_RATE * 2);
+
+/** The native engine plays what it is given back to back, so a stream only has to keep time. */
+export function openNativePcmStream(sampleRate: number, output: PcmOutput): PcmStream {
+  let endsAt = 0;
+  function play(pcm: Uint8Array): void {
+    output.playPCMData(pcm);
+    endsAt = Math.max(endsAt, Date.now()) + (pcm.length / 2 / NATIVE_SAMPLE_RATE) * 1000;
+  }
+  return {
+    write(pcm) {
+      if (endsAt <= Date.now()) {
+        output.resumePlayback();
+        play(NATIVE_LEAD);
+      }
+      play(resamplePcm16(pcm, sampleRate, NATIVE_SAMPLE_RATE));
+    },
+    finish: () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, Math.max(0, endsAt - Date.now()));
+      }),
+    stop() {
+      output.stopPlayback();
+      endsAt = 0;
+    },
+  };
 }

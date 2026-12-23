@@ -74,6 +74,10 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
     (enabled: boolean) => saveSwitch({ voiceMode: { enabled } }),
     [saveSwitch],
   );
+  const setLiveVoiceEnabled = useCallback(
+    (enabled: boolean) => saveSwitch({ voiceMode: { live: { enabled } } }),
+    [saveSwitch],
+  );
   const openSheet = useCallback((siteId: SpeechSiteId) => {
     setSheet((current) => ({
       siteId,
@@ -114,6 +118,7 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
       onOpen={openSheet}
     />
   );
+  const liveVoice = features.voiceMode.live;
   const sheetSite = sheet ? getSpeechSite(features, sheet.siteId) : null;
 
   return (
@@ -143,8 +148,30 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
             value={features.voiceMode.enabled}
             onChange={setVoiceModeEnabled}
           />
-          {siteRow("voiceMode.stt", t("settings.voice.sites.voiceModeStt"))}
-          {siteRow("voiceMode.tts", t("settings.voice.sites.voiceModeTts"))}
+          {liveVoice ? (
+            <SettingsRow
+              label={t("settings.voice.live.enabled")}
+              hint={t(
+                liveVoice.gatewayConfigured
+                  ? "settings.voice.live.enabledHint"
+                  : "settings.voice.live.gatewayMissing",
+              )}
+            >
+              <Switch
+                value={liveVoice.enabled}
+                onValueChange={setLiveVoiceEnabled}
+                disabled={!liveVoice.gatewayConfigured && !liveVoice.enabled}
+                accessibilityLabel={t("settings.voice.live.enabled")}
+                testID="voice-live-switch"
+              />
+            </SettingsRow>
+          ) : null}
+          {liveVoice?.enabled ? null : (
+            <>
+              {siteRow("voiceMode.stt", t("settings.voice.sites.voiceModeStt"))}
+              {siteRow("voiceMode.tts", t("settings.voice.sites.voiceModeTts"))}
+            </>
+          )}
         </SettingsCard>
       </SettingsSection>
       {sheet && sheetSite && sheetSite.provider !== "unknown" ? (

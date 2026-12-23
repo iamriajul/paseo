@@ -11,6 +11,14 @@ export interface AudioPlaybackSource {
   type: string;
 }
 
+/** PCM16 mono that arrives while it plays. Chunks join without a gap. */
+export interface PcmStream {
+  write(pcm: Uint8Array): void;
+  /** Resolves once everything written has played. */
+  finish(): Promise<void>;
+  stop(): void;
+}
+
 export interface AudioEngine {
   initialize(): Promise<void>;
   destroy(): Promise<void>;
@@ -21,6 +29,7 @@ export interface AudioEngine {
   isMuted(): boolean;
 
   play(audio: AudioPlaybackSource, signal?: AbortSignal): Promise<number>;
+  openPcmStream(sampleRate: number): PcmStream;
   stop(): void;
   clearQueue(): void;
   isPlaying(): boolean;

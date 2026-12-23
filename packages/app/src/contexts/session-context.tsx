@@ -609,6 +609,11 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
     const unsubActivity = client.on("activity_log", (message) => {
       if (message.type !== "activity_log") return;
       notifyVoiceAbortFailure(message.payload, toast.error);
+      if (message.payload.metadata?.liveVoiceEnded === true && voiceRuntime) {
+        voiceRuntime.stopVoice().catch((error: unknown) => {
+          console.error("[Session] Failed to stop voice mode after its call ended:", error);
+        });
+      }
     });
 
     const unsubTranscription = client.on("transcription_result", (message) => {

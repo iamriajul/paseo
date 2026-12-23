@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 
 import type { PaseoOpenAIConfig, PaseoSpeechConfig } from "../bootstrap.js";
+import type { ResolvedGatewayConfig } from "../agent/gateway/config.js";
 import type { LocalSpeechModelId } from "./providers/local/config.js";
 import {
   LocalSpeechModelLibrary,
@@ -26,7 +27,8 @@ export type SpeechReadinessReasonCode =
   | "model_download_failed"
   | "turn_detection_unavailable"
   | "stt_unavailable"
-  | "tts_unavailable";
+  | "tts_unavailable"
+  | "live_voice_unavailable";
 
 export interface SpeechReadinessState {
   enabled: boolean;
@@ -85,7 +87,21 @@ function buildRealtimeVoiceReadiness(params: {
   turnDetectionService: TurnDetectionProvider | null;
   sttService: SpeechToTextProvider | null;
   ttsService: TextToSpeechProvider | null;
+  liveVoice: PaseoSpeechConfig["liveVoice"];
 }): SpeechReadinessState {
+  if (params.liveVoice) {
+    const available = params.liveVoice.gateway !== null;
+    return {
+      enabled: true,
+      available,
+      reasonCode: available ? "ready" : "live_voice_unavailable",
+      message: available
+        ? "Live voice is ready."
+        : "Live voice needs CLIProxyAPI. Set it up on the host, or turn live voice off in Settings > Voice.",
+      retryable: false,
+      missingModelIds: [],
+    };
+  }
   const voiceTurnDetectionEnabled = params.providers.voiceTurnDetection.enabled !== false;
   const voiceSttEnabled = params.providers.voiceStt.enabled !== false;
   const voiceTtsEnabled = params.providers.voiceTts.enabled !== false;
@@ -316,6 +332,7 @@ export interface SpeechService {
   resolveStt: () => SpeechToTextProvider | null;
   resolveSttLanguage: () => string;
   resolveTts: () => TextToSpeechProvider | null;
+  resolveLiveVoice: () => ResolvedGatewayConfig | null;
   resolveTurnDetection: () => TurnDetectionProvider | null;
   resolveDictationStt: () => SpeechToTextProvider | null;
   resolveDictationSttLanguage: () => string | undefined;
@@ -401,6 +418,7 @@ export function createSpeechService(
       turnDetectionService,
       sttService,
       ttsService,
+      liveVoice: speechConfig?.liveVoice,
     });
     const dictation = buildDictationReadiness({
       providers,
@@ -742,6 +760,7 @@ export function createSpeechService(
     resolveStt: () => sttService,
     resolveSttLanguage: () => speechConfig?.sttLanguages?.voice ?? "en",
     resolveTts: () => ttsService,
+    resolveLiveVoice: () => speechConfig?.liveVoice?.gateway ?? null,
     resolveDictationStt: () => dictationSttService,
     resolveDictationSttLanguage: () => speechConfig?.sttLanguages?.dictation,
     getReadiness: () => lastPublishedReadinessSnapshot ?? computeReadinessSnapshot(),

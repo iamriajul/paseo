@@ -3386,6 +3386,11 @@ export const zhCN: TranslationResources = {
         baseUrl: "基础 URL",
         baseUrlHint: "用于兼容 OpenAI 的服务器。留空则使用 OpenAI。",
       },
+      live: {
+        enabled: "实时语音",
+        enabledHint: "与 GPT Live 对话，随时可以打断。通过 CLIProxyAPI 使用你的 ChatGPT 套餐。",
+        gatewayMissing: "要使用实时语音，请先在此主机上配置 CLIProxyAPI。",
+      },
       cliproxyapi: {
         modelHint:
           "使用已配置的 CLIProxyAPI 网关（/v1/audio/transcriptions）。留空默认使用 chatgpt-transcribe。",

@@ -25,6 +25,11 @@ import type { VoiceCallerContext, VoiceSpeakHandler } from "../../voice-types.js
 import type { ManagedAgent } from "../../agent/agent-manager.js";
 import type { AgentSessionConfig } from "../../agent/agent-sdk-types.js";
 import type { LocalSpeechModelId } from "../../speech/providers/local/models.js";
+import {
+  LiveVoiceConversation,
+  type LiveVoiceConversationOptions,
+  type LiveVoiceHost,
+} from "../../voice-live/live-voice-conversation.js";
 import { toResolver, type Resolvable } from "../../speech/provider-resolver.js";
 import type { SpeechReadinessSnapshot, SpeechReadinessState } from "../../speech/speech-runtime.js";
 
@@ -126,8 +131,7 @@ function convertPCMToWavBuffer(
  * seam only to deliver transcripts to the agent, drive TTS playback, and
  * abort/inspect the active agent run.
  */
-export interface VoiceSessionHost {
-  emit(msg: SessionOutboundMessage): void;
+export interface VoiceSessionHost extends LiveVoiceHost {
   loadAgent(agentId: string): Promise<ManagedAgent>;
   reloadAgentSession(
     agentId: string,
@@ -154,6 +158,8 @@ export interface VoiceSessionOptions {
   voice?: {
     turnDetection?: Resolvable<TurnDetectionProvider | null>;
   };
+  /** The Gateway to hold live voice calls through; null runs voice mode on speech-to-text and back. */
+  liveVoice?: Resolvable<LiveVoiceConversationOptions["gateway"] | null>;
   voiceBridge?: {
     registerVoiceSpeakHandler?: (agentId: string, handler: VoiceSpeakHandler) => void;
     unregisterVoiceSpeakHandler?: (agentId: string) => void;
@@ -194,6 +200,8 @@ export class VoiceSession {
   private readonly dictationStreamManager: DictationStreamManager;
   private readonly resolveVoiceTurnDetection: () => TurnDetectionProvider | null;
   private voiceTurnController: VoiceTurnController | null = null;
+  private readonly resolveLiveVoice: () => LiveVoiceConversationOptions["gateway"] | null;
+  private liveConversation: LiveVoiceConversation | null = null;
   private voiceInputChunkCount = 0;
   private voiceInputBytes = 0;
   private voiceInputWindowStartedAt = Date.now();
@@ -235,6 +243,7 @@ export class VoiceSession {
     this.abortController = new AbortController();
 
     this.resolveVoiceTurnDetection = toResolver(voice?.turnDetection ?? null);
+    this.resolveLiveVoice = toResolver(options.liveVoice ?? null);
     this.registerVoiceSpeakHandler = voiceBridge?.registerVoiceSpeakHandler;
     this.unregisterVoiceSpeakHandler = voiceBridge?.unregisterVoiceSpeakHandler;
     this.registerVoiceCallerContext = voiceBridge?.registerVoiceCallerContext;
@@ -401,7 +410,10 @@ export class VoiceSession {
             { agentId: normalizedAgentId, elapsedMs: Date.now() - startedAt },
             "set_voice_mode enabling voice for agent",
           );
-          const refreshedAgentId = await this.enableVoiceModeForAgent(normalizedAgentId);
+          const liveGateway = this.resolveLiveVoice();
+          const refreshedAgentId = liveGateway
+            ? await this.startLiveConversation(normalizedAgentId, liveGateway)
+            : await this.enableVoiceModeForAgent(normalizedAgentId);
           this.voiceModeAgentId = refreshedAgentId;
           if (this.closed) {
             await this.disableVoiceModeForActiveAgent(true);
@@ -417,7 +429,7 @@ export class VoiceSession {
           { agentId: this.voiceModeAgentId, elapsedMs: Date.now() - startedAt },
           "set_voice_mode starting voice turn controller",
         );
-        await this.startVoiceTurnController();
+        if (!this.liveConversation) await this.startVoiceTurnController();
         this.sessionLogger.info(
           { agentId: this.voiceModeAgentId, elapsedMs: Date.now() - startedAt },
           "set_voice_mode voice turn controller started",
@@ -545,7 +557,41 @@ export class VoiceSession {
     }
   }
 
+  /** The agent keeps its session as it is: the live model does the talking, so it needs no voice prompt or tool. */
+  private async startLiveConversation(
+    agentId: string,
+    gateway: LiveVoiceConversationOptions["gateway"],
+  ): Promise<string> {
+    const agent = await this.host.loadAgent(agentId);
+    if (this.closed) throw new Error("Voice source is closed");
+    const conversation = new LiveVoiceConversation({
+      agent: { id: agent.id, title: agent.config.title ?? null, cwd: agent.cwd },
+      gateway,
+      host: { ...this.host, emit: (message) => this.emit(message) },
+      logger: this.sessionLogger,
+    });
+    // Also claims the agent, so two devices cannot hold a call with it at once.
+    this.registerVoiceSpeakHandler?.(agent.id, async ({ text }) => conversation.say(text));
+    this.liveConversation = conversation;
+    try {
+      await conversation.start();
+    } catch (error) {
+      this.liveConversation = null;
+      this.unregisterVoiceSpeakHandler?.(agent.id);
+      await conversation.stop();
+      throw error;
+    }
+    return agent.id;
+  }
+
+  private async stopLiveConversation(): Promise<void> {
+    const conversation = this.liveConversation;
+    this.liveConversation = null;
+    await conversation?.stop();
+  }
+
   private async disableVoiceModeForActiveAgent(restoreAgentConfig: boolean): Promise<void> {
+    await this.stopLiveConversation();
     await this.stopVoiceTurnController();
 
     const agentId = this.voiceModeAgentId;
@@ -787,6 +833,10 @@ export class VoiceSession {
     msg: Extract<SessionInboundMessage, { type: "voice_audio_chunk" }>,
     chunkFormat: string,
   ): Promise<void> {
+    if (this.liveConversation) {
+      this.liveConversation.hear({ base64: msg.audio, format: chunkFormat });
+      return;
+    }
     await this.forwardAudioChunkToVoiceTurn(msg, chunkFormat);
     if (msg.isLast && this.voiceTurnController) {
       await this.voiceTurnController.commitUtterance();
@@ -1392,6 +1442,11 @@ export class VoiceSession {
     this.audioBuffer = null;
     const failures: unknown[] = [];
     for (const cleanup of [
+      () => {
+        void this.stopLiveConversation().catch((error) =>
+          this.sessionLogger.warn({ err: error }, "Closing the live voice call failed"),
+        );
+      },
       () => this.ttsManager.cleanup(),
       () => this.sttManager.cleanup(),
       () => this.dictationStreamManager.cleanupAll(),

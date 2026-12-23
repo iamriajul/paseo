@@ -168,6 +168,28 @@ Every agent with Paseo tools gets `generate_image` while CLIProxyAPI is set up, 
 
 Voice typing (`features.dictation.stt`) and Voice mode listening (`features.voiceMode.stt`) can use `provider: "cliproxyapi"` in Settings → Voice or `config.json` (or `PASEO_DICTATION_STT_PROVIDER=cliproxyapi`). Paseo sends recordings to `${baseUrl}/v1/audio/transcriptions` using the configured `agents.cliproxyapi` gateway credentials and defaults the model to `chatgpt-transcribe` (override with `model` or `PASEO_CLIPROXYAPI_STT_MODEL` for any OpenAI-compatible transcription model CLIProxyAPI serves).
 
+## Live voice
+
+With `features.voiceMode.live.enabled`, Voice mode is a call with a live voice model instead of speech-to-text, agent, text-to-speech. The code is in `packages/server/src/server/voice-live`.
+
+The model does the talking and hands work to the agent as an ordinary message, so starting a call does not reload the agent or change its prompt. When the agent's turn ends, its final message goes back to the model, which says it in a sentence or two. A request made while the agent works steers the running turn.
+
+GPT Live goes first and GPT Realtime takes over when it is used up or cannot connect. What each needs from CLIProxyAPI:
+
+| Model        | Routes                                                                   | Notes                                                           |
+| ------------ | ------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| GPT Live     | `POST /v1/live`, then a WebSocket at `/v1/live/{call}`, and WebRTC audio | Needs a ChatGPT sign-in with voice left                         |
+| GPT Realtime | WebSocket `/v1/realtime`                                                 | No WebRTC, so it also works where UDP to the Gateway is blocked |
+
+GPT Live constraints that shape the code, none of them documented by OpenAI:
+
+- The microphone must go over WebRTC, so the daemon is a WebRTC peer. The reply's sound comes back on the WebSocket and is played from there.
+- Instructions are fixed when the call opens. ChatGPT replaces `instructions` with its own persona but keeps a `developer` message in `initial_items`. A session that names a voice, a language or tools is dropped.
+- One context append holds at most 500 bytes. The model speaks what arrives as `speakable` by itself, and refuses `response.create`.
+- A plan's voice limit answers `429 usage_limit_reached`. CLIProxyAPI picks the next sign-in on each try, so the daemon tries three times.
+
+The WebRTC connection goes to the address in CLIProxyAPI's answer: ChatGPT's own, or CLIProxyAPI's when `live-media-relay` is on. The daemon needs outbound UDP to it.
+
 ## Out of scope
 
 - Pi: verified env-deaf. `OPENAI_BASE_URL`/`ANTHROPIC_BASE_URL` are ignored at inference (bogus endpoints still reach vendor APIs), the model list is a static bundled catalog, and custom endpoints require `models.json` in the agent dir — a config file. No `--config` overlay flag and no project-level `models.json` exist.

@@ -184,6 +184,11 @@ const FeatureVoiceModeSchema = z
       .strict()
       .optional(),
     tts: SpeechTtsConfigSchema.optional(),
+    live: z
+      .object({ enabled: z.boolean().optional() })
+      .strict()
+      .optional()
+      .describe("Talk to GPT Live or GPT Realtime through CLIProxyAPI. Replaces stt and tts."),
   })
   .strict();
 

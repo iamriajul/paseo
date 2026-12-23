@@ -1,0 +1,60 @@
+import type pino from "pino";
+import type { ResolvedGatewayConfig } from "../agent/gateway/config.js";
+
+/** Both live models take and give mono PCM16 at this rate. */
+export const LIVE_SAMPLE_RATE = 24_000;
+
+export interface SpokenTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface HandedOverRequest {
+  id: string;
+  /** The model's wording of the request; empty when it gave none. */
+  text: string;
+}
+
+export interface LiveCallEvents {
+  audio(pcm: Buffer): void;
+  userSpeaking(isSpeaking: boolean): void;
+  said(turn: SpokenTurn): void;
+  /** The model passed work on to the coding agent. */
+  handedOver(request: HandedOverRequest): void;
+  /** The call ended without `close()` being called. */
+  dropped(reason: string): void;
+}
+
+/** One open call to a live voice model. */
+export interface LiveCall {
+  readonly model: string;
+  /** The user's microphone, PCM16 at `LIVE_SAMPLE_RATE`. */
+  hear(pcm: Buffer): void;
+  /** Gives the model something to tell the user, once nobody is talking. */
+  say(text: string, requestId?: string): void;
+  /** Gives the model background it keeps to itself until asked. */
+  note(text: string): void;
+  close(): Promise<void>;
+}
+
+export interface OpenLiveCallOptions {
+  gateway: ResolvedGatewayConfig;
+  instructions: string;
+  history: SpokenTurn[];
+  events: LiveCallEvents;
+  signal: AbortSignal;
+  logger: pino.Logger;
+}
+
+export type OpenLiveCall = (options: OpenLiveCallOptions) => Promise<LiveCall>;
+
+/** The ChatGPT plan's live voice is used up. */
+export class LiveVoiceLimitError extends Error {
+  constructor(
+    message: string,
+    readonly resetsAt: Date | null,
+  ) {
+    super(message);
+    this.name = "LiveVoiceLimitError";
+  }
+}

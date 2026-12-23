@@ -250,7 +250,7 @@ import type {
   AgentProviderRuntimeSettingsMap,
   ProviderOverride,
 } from "./agent/provider-launch-config.js";
-import type { GatewayPersistedConfig } from "./agent/gateway/config.js";
+import type { GatewayPersistedConfig, ResolvedGatewayConfig } from "./agent/gateway/config.js";
 import { resolveGatewayConfig } from "./agent/gateway/config.js";
 import { type PersistedConfig } from "./persisted-config.js";
 import { createBrowserPreviewSubsystem } from "./browser-preview/index.js";
@@ -420,6 +420,8 @@ export interface PaseoSpeechConfig {
   localModelsDir: string;
   sttLanguages?: PaseoSpeechSttLanguages;
   local?: PaseoLocalSpeechConfig;
+  /** Set when voice mode talks to a live voice model instead of using the three voice providers. */
+  liveVoice?: { gateway: ResolvedGatewayConfig | null };
 }
 
 export type DaemonLifecycleIntent =

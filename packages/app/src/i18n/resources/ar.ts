@@ -3487,6 +3487,12 @@ export const ar: TranslationResources = {
         baseUrl: "عنوان URL الأساسي",
         baseUrlHint: "للخوادم المتوافقة مع OpenAI. اتركه فارغًا لاستخدام OpenAI.",
       },
+      live: {
+        enabled: "صوت مباشر",
+        enabledHint:
+          "تحدّث مع GPT Live وقاطعه في أي وقت. يستخدم خطة ChatGPT الخاصة بك عبر CLIProxyAPI.",
+        gatewayMissing: "أعدّ CLIProxyAPI على هذا المضيف لاستخدام الصوت المباشر.",
+      },
       cliproxyapi: {
         modelHint:
           "يستخدم بوابة CLIProxyAPI المُعدّة (/v1/audio/transcriptions). اتركه فارغًا لاستخدام chatgpt-transcribe.",

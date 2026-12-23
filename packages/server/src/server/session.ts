@@ -268,6 +268,8 @@ import {
   type WorkspaceRegistry,
 } from "./workspace-registry.js";
 import { wrapSpokenInput } from "./voice-config.js";
+import { wrapLiveSpokenInput } from "./voice-live/prompts.js";
+import type { VoiceSessionOptions } from "./session/voice/voice-session.js";
 import { ProjectIconReader, ProjectIconStore } from "../utils/project-custom-icon.js";
 import { VoiceSessions } from "./session/voice/index.js";
 import { CheckoutSession } from "./session/checkout/checkout-session.js";
@@ -838,6 +840,7 @@ export interface SessionOptions {
   voice?: {
     turnDetection?: Resolvable<TurnDetectionProvider | null>;
   };
+  liveVoice?: VoiceSessionOptions["liveVoice"];
   voiceBridge?: {
     registerVoiceSpeakHandler?: (agentId: string, handler: VoiceSpeakHandler) => void;
     unregisterVoiceSpeakHandler?: (agentId: string) => void;
@@ -1907,9 +1910,30 @@ export class Session {
               undefined,
               undefined,
               undefined,
-              { spokenInput: true },
+              { spokenInput: "speak" },
             );
           },
+          sendLiveSpokenInput: async (agentId, text) => {
+            const sent = await this.handleSendAgentMessage(
+              agentId,
+              text,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              { spokenInput: "live" },
+            );
+            return sent.ok ? null : sent.error;
+          },
+          observeAgent: (agentId, listener) =>
+            this.agentManager.subscribe(
+              (event) => {
+                if (event.type === "agent_stream") listener(event.event);
+              },
+              { agentId, replayState: false },
+            ),
+          getLastAssistantMessage: (agentId, turnId) =>
+            this.agentManager.getLastAssistantMessage(agentId, turnId),
           interruptAgentIfRunning: (agentId) => this.interruptAgentIfRunning(agentId),
           hasActiveAgentRun: (agentId) => this.hasActiveAgentRun(agentId),
         },
@@ -1919,6 +1943,7 @@ export class Session {
         tts,
         stt,
         voice,
+        liveVoice: options.liveVoice,
         voiceBridge,
         dictation,
       },
@@ -6367,7 +6392,7 @@ export class Session {
     images?: Array<{ data: string; mimeType: string }>,
     attachments?: AgentAttachment[],
     runOptions?: AgentRunOptions,
-    options?: { spokenInput?: boolean },
+    options?: { spokenInput?: "speak" | "live" },
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     this.sessionLogger.info(
       {
@@ -6385,7 +6410,9 @@ export class Session {
       }`,
     );
 
-    const promptText = options?.spokenInput ? wrapSpokenInput(text) : text;
+    let promptText = text;
+    if (options?.spokenInput === "speak") promptText = wrapSpokenInput(text);
+    else if (options?.spokenInput === "live") promptText = wrapLiveSpokenInput(text);
     const prompt = buildAgentPrompt(promptText, images, attachments);
 
     try {
@@ -6400,6 +6427,8 @@ export class Session {
         // A typed or spoken message from the human answers any permission the
         // agent is blocked on.
         clearPendingPermissions: true,
+        // On a live call the user talks while work runs, so a follow-up joins the running turn.
+        ...(options?.spokenInput === "live" ? { activeTurnBehavior: "steer" as const } : {}),
         logger: this.sessionLogger,
       });
       return { ok: true };

@@ -985,6 +985,7 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       state.serverSpeechDetected = isSpeaking;
       state.serverSpeechStartedAt = isSpeaking ? (state.serverSpeechStartedAt ?? Date.now()) : null;
       if (isSpeaking) {
+        const interruptsLiveReply = liveReply !== null;
         const shouldInterruptPlayback =
           state.snapshot.phase === "playing" || playback.groups.size > 0;
         resetPlaybackState();
@@ -994,6 +995,10 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
           deps.engine.clearQueue();
         }
         getActiveSession()?.adapter.setAssistantAudioPlaying(false);
+        // No transcript follows on a live call, so nothing else would end "playing".
+        if (interruptsLiveReply) {
+          patchSnapshot({ phase: state.turnInProgress ? "waiting" : "listening" });
+        }
       }
       patchTelemetry((prev) => ({
         ...prev,

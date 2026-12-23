@@ -708,6 +708,7 @@ describe("voice runtime", () => {
 
       runtime.onServerSpeechStateChanged("server-1", true);
       expect(stream.stop).toHaveBeenCalledTimes(1);
+      expect(runtime.getSnapshot().phase).toBe("listening");
 
       receive("reply-2", 0);
       expect(engine.openPcmStream).toHaveBeenCalledTimes(2);

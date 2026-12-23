@@ -24,7 +24,10 @@ async function createConversation(configure: (gateway: FakeLiveGateway) => void 
   let agentEvent: (event: AgentStreamEvent) => void = () => {};
   let lastMessage: string | null = "Earlier work.";
   let sendError: string | null = null;
+  const onEnded = vi.fn();
   const conversation = new LiveVoiceConversation({
+    onEnded,
+    reconnectBudgetMs: 0,
     agent: { id: "agent-1", title: "Fix login", cwd: "/repo" },
     gateway: { baseUrl, apiKey: API_KEY },
     logger: pino({ level: "silent" }),
@@ -47,6 +50,7 @@ async function createConversation(configure: (gateway: FakeLiveGateway) => void 
   return {
     gateway,
     conversation,
+    onEnded,
     emitted,
     sent,
     refuseRequests: (error: string) => {
@@ -206,6 +210,24 @@ describe("GPT Live", () => {
         { role: "assistant", content: [{ type: "output_text", text: "Hi!" }] },
       ],
     });
+  });
+
+  test("ends when the call cannot be opened again, and lets go of the agent", async () => {
+    const { gateway, conversation, emitted, onEnded, agentFinished } = await createConversation();
+    await conversation.start();
+    gateway.liveAnswers = ["broken"];
+    gateway.realtime = false;
+    gateway.send({ type: "session.closed" });
+
+    await vi.waitFor(() => expect(onEnded).toHaveBeenCalledTimes(1), TIMEOUT);
+    expect(emitted.at(-1)).toMatchObject({
+      type: "activity_log",
+      payload: { type: "error", metadata: { liveVoiceEnded: true, voiceAbortFailed: true } },
+    });
+    const before = emitted.length;
+    agentFinished("Too late.");
+    conversation.hear({ base64: tone(20, 16000).toString("base64"), format: "audio/pcm" });
+    expect(emitted).toHaveLength(before);
   });
 
   test("tries the next ChatGPT sign-in when one has used up its voice", async () => {

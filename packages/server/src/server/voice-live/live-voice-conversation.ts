@@ -51,6 +51,9 @@ export interface LiveVoiceConversationOptions {
   host: LiveVoiceHost;
   logger: pino.Logger;
   models?: OpenLiveCall[];
+  /** The call dropped and could not be opened again. */
+  onEnded?: () => void;
+  reconnectBudgetMs?: number;
 }
 
 /** Keeps the start, where the outcome usually is, and the end, where the question usually is. */
@@ -195,7 +198,7 @@ export class LiveVoiceConversation {
   }
 
   private async reconnect(): Promise<void> {
-    const giveUpAt = Date.now() + RECONNECT_BUDGET_MS;
+    const giveUpAt = Date.now() + (this.options.reconnectBudgetMs ?? RECONNECT_BUDGET_MS);
     const { signal } = this.lifetime;
     for (;;) {
       try {
@@ -204,6 +207,8 @@ export class LiveVoiceConversation {
         if (signal.aborted) return;
         if (Date.now() + RECONNECT_INTERVAL_MS > giveUpAt) {
           this.reportEnded(getErrorMessage(error));
+          await this.stop();
+          this.options.onEnded?.();
           return;
         }
       }

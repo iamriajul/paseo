@@ -362,6 +362,8 @@ export class VoiceSession {
     if (!modeReadiness.enabled) {
       return this.toVoiceFeatureUnavailableContext(modeReadiness);
     }
+    // A live call uses no local models, so one that dictation still misses does not hold it back.
+    if (mode === "voice_mode" && modeReadiness.available && this.resolveLiveVoice()) return null;
     if (!readiness.voiceFeature.available) {
       return this.toVoiceFeatureUnavailableContext(readiness.voiceFeature);
     }
@@ -410,6 +412,7 @@ export class VoiceSession {
             { agentId: normalizedAgentId, elapsedMs: Date.now() - startedAt },
             "set_voice_mode enabling voice for agent",
           );
+          await this.stopLiveConversation();
           const liveGateway = this.resolveLiveVoice();
           const refreshedAgentId = liveGateway
             ? await this.startLiveConversation(normalizedAgentId, liveGateway)
@@ -569,6 +572,7 @@ export class VoiceSession {
       gateway,
       host: { ...this.host, emit: (message) => this.emit(message) },
       logger: this.sessionLogger,
+      onEnded: () => this.releaseEndedLiveCall(agent.id),
     });
     // Also claims the agent, so two devices cannot hold a call with it at once.
     this.registerVoiceSpeakHandler?.(agent.id, async ({ text }) => conversation.say(text));
@@ -582,6 +586,15 @@ export class VoiceSession {
       throw error;
     }
     return agent.id;
+  }
+
+  /**
+   * Frees the agent for another call without waiting for the app to turn voice mode off. The ended
+   * conversation stays in place to swallow the microphone audio that still arrives.
+   */
+  private releaseEndedLiveCall(agentId: string): void {
+    this.unregisterVoiceSpeakHandler?.(agentId);
+    if (this.voiceModeAgentId === agentId) this.voiceModeAgentId = null;
   }
 
   private async stopLiveConversation(): Promise<void> {

@@ -21,7 +21,6 @@ function stoppedOpusAgent(lastRequestMinutesAgo: number, overrides: Partial<Agen
     provider: "claude",
     model: "claude-opus-5-5[1m]",
     status: "closed",
-    runtimeActive: false,
     labels: {},
     pendingPermissions: [],
     options: { prompt_cache_ttl: "5m" },
@@ -38,7 +37,6 @@ describe("resolveNextMessageCost", () => {
   it("prices waking a stopped agent whose cache expired as a full write", () => {
     const cost = costOf(stoppedOpusAgent(20));
     expect(cost).toMatchObject({ contextTokens: 450_000, cache: { kind: "cold" } });
-    expect(cost?.runtimeActive).toBe(false);
     expect(cost?.coldUsd).toBeCloseTo(2.25, 6);
     expect(describeNextMessage(cost!).headline).toBe("Writes 450k again ≈ $2.25");
   });

@@ -82,6 +82,7 @@ export const BUILTIN_TOOL_METADATA = {
   respond_to_permission: { group: "orchestration", scope: "both", permission: "workspace.write" },
   list_providers: { group: "orchestration", scope: "both", permission: "daemon.read" },
   list_models: { group: "orchestration", scope: "both", permission: "daemon.read" },
+  get_model_quota: { group: "orchestration", scope: "both", permission: "daemon.read" },
   list_profiles: { group: "orchestration", scope: "both", permission: "daemon.read" },
   inspect_provider: { group: "orchestration", scope: "both", permission: "daemon.read" },
   list_workspace_scripts: { group: "orchestration", scope: "both", permission: "workspace.read" },

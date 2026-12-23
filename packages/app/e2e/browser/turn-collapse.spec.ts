@@ -382,6 +382,10 @@ test("a delegated child holds its compact finish notice until its own delegate s
     await expect(page.getByText(/<agent-response>/)).toHaveCount(0);
     await finished.last().scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("child-notices.png") });
+    const notice = page.getByTestId("tool-call-badge").filter({ hasText: "Agent finished" });
+    await notice.getByTestId("tool-call-open-agent").click();
+    await expect(notice.filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByTestId(`workspace-tab-agent_${childId}`).first()).toBeVisible();
     // Notification events stay on the daemon: clients get only plain tool calls.
     expect(frames.filter((frame) => frame.includes('"agentMessage"'))).toEqual([]);
     expect(childNoticeFrames().some((frame) => frame.includes('"name":"agent_finished"'))).toBe(

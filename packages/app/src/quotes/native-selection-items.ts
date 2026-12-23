@@ -9,7 +9,7 @@ interface NativeMenuItem {
 }
 
 /**
- * Quote and Ask aside, after Copy, in the native selection menu of an assistant message's text.
+ * Quote and Ask a side question, after Copy, in the native selection menu of an assistant message's text.
  * Code blocks and tables are separate native views without this menu; the footer button quotes them.
  */
 export function useNativeQuoteMenuItems(
@@ -37,7 +37,7 @@ export function useNativeQuoteMenuItems(
     }
     if (askAside) {
       items.push({
-        text: t("quotes.askAside"),
+        text: t("sideQuestion.askAside"),
         onPress: ({ text }) => askAside({ origin: "assistant", text, partial: true, messageId }),
       });
     }

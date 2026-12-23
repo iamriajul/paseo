@@ -194,6 +194,8 @@ for (const viewport of [
       title: "Postiz hosted app",
     });
     try {
+      await receiver.client.sendAgentMessage(receiver.agentId, "The receiver's own chat");
+      await receiver.client.waitForFinish(receiver.agentId, 60_000);
       const orchestrator = await receiver.client.createAgent({
         provider: "mock",
         cwd: receiver.cwd,
@@ -214,11 +216,18 @@ for (const viewport of [
       );
       await expect(row).not.toContainText("[agent");
       await page.screenshot({ path: testInfo.outputPath(`send-row-${viewport.name}-dark.png`) });
-      await row.click();
+      await expect(row.getByTestId("tool-call-open-agent")).toBeVisible();
+      await row.getByRole("button", { name: /^Send message/ }).click();
       await expect(page.getByText(`Postiz hosted app (${receiver.agentId})`)).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath(`send-row-${viewport.name}-opened-dark.png`),
       });
+      if (viewport.name === "phone") await page.getByTestId("tool-call-sheet-close").click();
+      await row.getByTestId("tool-call-open-agent").click();
+      await expect(row.filter({ visible: true })).toHaveCount(0);
+      await expect(
+        page.getByTestId("user-message").filter({ hasText: "The receiver's own chat" }),
+      ).toBeVisible();
     } finally {
       await receiver.cleanup();
     }

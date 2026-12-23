@@ -480,7 +480,6 @@ export const es: TranslationResources = {
     jumpToSource: "Ir al mensaje citado",
     quoteMessage: "Citar mensaje",
     quote: "Citar",
-    askAside: "Preguntar aparte",
     quoteInMainChat: "Citar en el chat principal",
   },
   sideQuestion: {
@@ -544,6 +543,7 @@ export const es: TranslationResources = {
       forkUnavailable: "Actualiza el host para usar esto.",
       forkMissingWorkspace: "Este agente no está en un espacio de trabajo.",
       forkFailed: "No se pudo bifurcar el chat",
+      openAgent: "Abrir agente",
       openFile: "Abrir archivo",
       copied: "Copiado",
     },
@@ -1733,6 +1733,7 @@ export const es: TranslationResources = {
     display: {
       showBackground: "Mostrar espacios en segundo plano",
       warmCacheOnly: "Solo con caché activa",
+      cooldownOnly: "Solo en enfriamiento",
       trigger: "Preferencias de visualización",
       heading: "Visualización",
       sort: {

@@ -91,7 +91,7 @@ function pickWarmUpCost(source: { warmUpCostUsd?: number }): { warmUpCostUsd?: n
   return source.warmUpCostUsd === undefined ? {} : { warmUpCostUsd: source.warmUpCostUsd };
 }
 
-/** Live only, like runtimeActive: the daemon checks the account again after a restart. */
+/** Live only: the daemon checks the account again after a restart. */
 function pickCacheWarmPause(source: { cacheWarmPause?: AgentCacheWarmPause }): {
   cacheWarmPause?: AgentCacheWarmPause;
 } {
@@ -106,10 +106,6 @@ function pickWakeUpHold(source: { wakeUpHold?: AgentWakeUpHold }): {
 }
 
 /** Live only: never restored from the replica cache, where it would be stale. */
-function pickRuntimeActive(source: { runtimeActive?: boolean }): { runtimeActive?: boolean } {
-  return source.runtimeActive === undefined ? {} : { runtimeActive: source.runtimeActive };
-}
-
 function pickAgentRuntimeExtras(
   agent: Agent,
 ): Pick<
@@ -153,7 +149,6 @@ export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
     ...(agent.promptCache ? { promptCache: agent.promptCache } : {}),
     ...pickGatewayAccounts(agent),
     ...pickCacheAutoCompact(agent),
-    ...pickRuntimeActive(agent),
     ...pickCacheWarmPause(agent),
     ...pickWakeUpHold(agent),
     status: agent.status,
@@ -213,7 +208,6 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
     ...(snapshot.promptCache ? { promptCache: snapshot.promptCache } : {}),
     ...pickGatewayAccounts(snapshot),
     ...pickCacheAutoCompact(snapshot),
-    ...pickRuntimeActive(snapshot),
     ...pickCacheWarmPause(snapshot),
     ...pickWakeUpHold(snapshot),
     lastActivityAt: updatedAt,

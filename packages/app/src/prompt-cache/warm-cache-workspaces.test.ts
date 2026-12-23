@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useSessionStore, type Agent, type SessionState } from "@/stores/session-store";
 import {
-  indexWorkspaceCacheExpiry,
-  selectWarmCacheWorkspaces,
-  useWarmCacheWorkspaces,
-} from "./warm-cache-workspaces";
+  indexWorkspaceDeadlines,
+  selectActiveWorkspaces,
+  useActiveWorkspaces,
+} from "@/workspace-deadlines";
+import { WARM_CACHE_WORKSPACES } from "./warm-cache-workspaces";
 
 const NOW = new Date("2026-11-23T10:00:00.000Z").getTime();
 const MINUTE = 60_000;
@@ -43,7 +44,7 @@ function agent(input: {
 
 describe("warm-cache workspaces", () => {
   it("keeps a workspace while any of its agents' caches is inside its window", () => {
-    const expiry = indexWorkspaceCacheExpiry([
+    const expiry = indexWorkspaceDeadlines(WARM_CACHE_WORKSPACES, [
       {
         serverId: "a",
         agents: [
@@ -76,18 +77,18 @@ describe("warm-cache workspaces", () => {
       // The same workspace id on another host is another workspace.
       { serverId: "b", agents: [agent({ id: "other", workspaceId: "ws-cold", minutesAgo: 1 })] },
     ]);
-    const warm = selectWarmCacheWorkspaces(expiry, NOW);
+    const warm = selectActiveWorkspaces(expiry, NOW);
     expect([...warm.keys].sort()).toEqual(["a:ws-mixed", "a:ws-warm", "b:ws-cold"]);
     // ws-warm goes first: its request 2 minutes ago plus a 5-minute window.
-    expect(warm.nextExpiryMs).toBe(NOW + 3 * MINUTE);
-    expect(selectWarmCacheWorkspaces(expiry, NOW + 10 * MINUTE)).toEqual({
+    expect(warm.nextDeadlineMs).toBe(NOW + 3 * MINUTE);
+    expect(selectActiveWorkspaces(expiry, NOW + 10 * MINUTE)).toEqual({
       keys: new Set(["a:ws-mixed"]),
-      nextExpiryMs: NOW + 30 * MINUTE,
+      nextDeadlineMs: NOW + 30 * MINUTE,
     });
   });
 });
 
-describe("useWarmCacheWorkspaces", () => {
+describe("useActiveWorkspaces", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
@@ -108,7 +109,7 @@ describe("useWarmCacheWorkspaces", () => {
   });
 
   it("drops a workspace the moment its cache expires, with no per-second clock", () => {
-    const { result } = renderHook(() => useWarmCacheWorkspaces(true));
+    const { result } = renderHook(() => useActiveWorkspaces(WARM_CACHE_WORKSPACES, true));
     expect([...result.current.keys].sort()).toEqual(["server-1:ws-1", "server-1:ws-2"]);
     expect(vi.getTimerCount()).toBe(1);
     act(() => {
@@ -123,7 +124,7 @@ describe("useWarmCacheWorkspaces", () => {
   });
 
   it("indexes nothing while the filter is off", () => {
-    const { result } = renderHook(() => useWarmCacheWorkspaces(false));
-    expect(result.current).toEqual({ keys: new Set(), nextExpiryMs: null });
+    const { result } = renderHook(() => useActiveWorkspaces(WARM_CACHE_WORKSPACES, false));
+    expect(result.current).toEqual({ keys: new Set(), nextDeadlineMs: null });
   });
 });

@@ -127,11 +127,6 @@ import { isCacheWindowFeature } from "@/composer/agent-controls/utils";
 import { CacheWindowConfirmForAgent } from "@/composer/agent-controls/cache-window-confirm";
 import { CacheWindowLiveProvider } from "@/composer/agent-controls/cache-window-live";
 import { ModelSwitchConfirm } from "@/composer/agent-controls/model-switch-confirm";
-import {
-  RuntimeStatusDot,
-  resolveAgentRuntimeStatus,
-  type AgentRuntimeStatus,
-} from "@/composer/agent-controls/runtime-status-dot";
 import { resolveModelSwitchGuard } from "@/prompt-cache/cache-guards";
 import {
   pendingChangeForAgent,
@@ -152,9 +147,6 @@ const EMPTY_OPTIONS: ProviderOptions = {};
 
 interface ControlledAgentControlsProps {
   provider: string;
-  /** Set for an existing agent: whether its provider process is running. */
-  runtimeStatus?: AgentRuntimeStatus;
-  runtimeProviderLabel?: string;
   modelOptions?: AgentControlOption[];
   selectedModelId?: string;
   onSelectModel?: (modelId: string) => void;
@@ -489,8 +481,6 @@ function resolveControlsCompactMode(input: {
 
 function ControlledAgentControls({
   provider,
-  runtimeStatus,
-  runtimeProviderLabel,
   modelOptions,
   selectedModelId,
   onSelectModel,
@@ -732,8 +722,6 @@ function ControlledAgentControls({
         {!presentation.foldControls ? (
           <DesktopAgentControlsContent
             provider={provider}
-            runtimeStatus={runtimeStatus}
-            runtimeProviderLabel={runtimeProviderLabel}
             selectedModelId={selectedModelId}
             thinkingItems={items.thinking}
             effortKeys={effortKeys}
@@ -767,8 +755,6 @@ function ControlledAgentControls({
         ) : (
           <SheetAgentControlsContent
             provider={provider}
-            runtimeStatus={runtimeStatus}
-            runtimeProviderLabel={runtimeProviderLabel}
             selectedModelId={selectedModelId}
             thinkingItems={items.thinking}
             effortKeys={effortKeys}
@@ -810,8 +796,6 @@ function ControlledAgentControls({
 
 interface AgentControlsContentProps {
   provider: string;
-  runtimeStatus?: AgentRuntimeStatus;
-  runtimeProviderLabel?: string;
   selectedModelId?: string;
   thinkingItems: ComposerControlItem[];
   effortKeys: ReturnType<typeof useShortcutKeys>;
@@ -852,8 +836,6 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
   const { t } = useTranslation();
   const {
     provider,
-    runtimeStatus,
-    runtimeProviderLabel,
     selectedModelId,
     thinkingItems,
     effortKeys,
@@ -902,9 +884,6 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
   const hasFeatures = featureItems.length > 0 || hasPluginItems;
   return (
     <>
-      {canSelectModel && runtimeStatus ? (
-        <RuntimeStatusDot status={runtimeStatus} providerLabel={runtimeProviderLabel ?? provider} />
-      ) : null}
       {canSelectModel ? (
         <View style={styles.modelControl}>
           <CombinedModelSelector
@@ -1002,8 +981,6 @@ function SheetAgentControlsContent(props: SheetAgentControlsContentProps) {
   const sheetBridge = useComposerSheetBridge();
   const {
     provider,
-    runtimeStatus,
-    runtimeProviderLabel,
     selectedModelId,
     thinkingItems,
     effortKeys,
@@ -1040,37 +1017,32 @@ function SheetAgentControlsContent(props: SheetAgentControlsContentProps) {
   );
 
   return canSelectModel ? (
-    <>
-      {runtimeStatus ? (
-        <RuntimeStatusDot status={runtimeStatus} providerLabel={runtimeProviderLabel ?? provider} />
-      ) : null}
-      <CompactModelSheet
-        providers={modelSelectorProviders}
-        selectedProvider={provider}
-        selectedModel={selectedModelId ?? ""}
-        thinkingLabel={displayThinking}
-        effortKeys={effortKeys}
-        onSelect={handleSheetModelSelect}
-        profiles={agentProfiles}
-        onApplyProfile={onApplyAgentProfile}
-        onEditProfiles={onEditAgentProfiles}
-        onCreateProfile={onCreateAgentProfile}
-        onEditProfile={onEditAgentProfile}
-        contextBridge={sheetBridge}
-        isLoading={isModelLoading}
-        disabled={disabled}
-        onOpen={onModelSelectorOpen}
-        onClose={onDropdownClose}
-        onRetryProvider={onRetryModelProvider}
-        isRetryingProvider={isRetryingModelProvider}
-        serverId={modelSelectorServerId}
-        glyphs={glyphs}
-        showLabels={showLabels}
-        canSwitchProvider={canSwitchProvider}
-        controls={sheetControls}
-        pluginItems={pluginItems}
-      />
-    </>
+    <CompactModelSheet
+      providers={modelSelectorProviders}
+      selectedProvider={provider}
+      selectedModel={selectedModelId ?? ""}
+      thinkingLabel={displayThinking}
+      effortKeys={effortKeys}
+      onSelect={handleSheetModelSelect}
+      profiles={agentProfiles}
+      onApplyProfile={onApplyAgentProfile}
+      onEditProfiles={onEditAgentProfiles}
+      onCreateProfile={onCreateAgentProfile}
+      onEditProfile={onEditAgentProfile}
+      contextBridge={sheetBridge}
+      isLoading={isModelLoading}
+      disabled={disabled}
+      onOpen={onModelSelectorOpen}
+      onClose={onDropdownClose}
+      onRetryProvider={onRetryModelProvider}
+      isRetryingProvider={isRetryingModelProvider}
+      serverId={modelSelectorServerId}
+      glyphs={glyphs}
+      showLabels={showLabels}
+      canSwitchProvider={canSwitchProvider}
+      controls={sheetControls}
+      pluginItems={pluginItems}
+    />
   ) : null;
 }
 
@@ -1840,11 +1812,6 @@ export const AgentControls = memo(function AgentControls({
             {profileEditor.element}
             <ControlledAgentControls
               {...resolvedControlProps}
-              runtimeStatus={resolveAgentRuntimeStatus(promptCacheAgent?.runtimeActive)}
-              runtimeProviderLabel={
-                agentProviderDefinitions.find((definition) => definition.id === agent.provider)
-                  ?.label
-              }
               modelSelectorProviders={agentModelSelectorProviders}
               modelOptions={modelOptions}
               onSelectModel={handleSelectModel}

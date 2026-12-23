@@ -12,6 +12,7 @@ import { useIsCompactFormFactor } from "@/constants/layout";
 import { useRevealedText } from "@/hooks/use-revealed-text";
 import { useToolCallExpanded, useToolCallExpansion } from "@/tool-calls/expansion-context";
 import { buildToolCallPresentation } from "@/tool-calls/presentation";
+import { useOpenAgentTrailing } from "@/tool-calls/use-open-agent";
 import { useTargetAgentTitle } from "@/tool-calls/use-target-agent-title";
 import type { StreamItem, ThoughtItem, ToolCallItem } from "@/types/stream";
 import { resolveToolCallIcon } from "@/utils/tool-call-icon";
@@ -138,12 +139,20 @@ function useToolCallRunPresentation(input: {
       }),
     [cwd, loneDescriptor, targetAgentTitle],
   );
+  const openAgent = useOpenAgentTrailing({
+    serverId,
+    toolName: loneDescriptor.toolName,
+    mcp: loneDescriptor.mcp,
+    detail: loneDescriptor.detail,
+    metadata: loneDescriptor.metadata,
+  });
   const aggregateSummary = useOverviewSummaryLabel(group?.summary ?? EMPTY_SUMMARY);
   return {
     loneDescriptor,
     lonePresentation,
     targetAgentTitle,
     aggregateSummary,
+    renderOpenAgent: group ? undefined : openAgent,
   };
 }
 
@@ -176,7 +185,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
     standalone: true,
   });
 
-  const { loneDescriptor, lonePresentation, targetAgentTitle, aggregateSummary } =
+  const { loneDescriptor, lonePresentation, targetAgentTitle, aggregateSummary, renderOpenAgent } =
     useToolCallRunPresentation({
       item,
       group,
@@ -320,6 +329,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
         onToggle={badge.canOpenDetails ? handleToggle : undefined}
         onOpenFile={handleOpenFile}
         renderDetails={badge.canOpenDetails && shouldRenderInline ? renderDetails : undefined}
+        renderTrailing={renderOpenAgent}
         borderlessWhenExpanded={isGrouped}
       />
       {isCompact && isGrouped ? (

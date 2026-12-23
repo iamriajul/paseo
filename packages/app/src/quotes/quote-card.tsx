@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import Quote from "lucide-react-native/icons/quote";
@@ -7,6 +7,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import type { ComposerQuote } from "@/attachments/types";
+import { quotePreview } from "@/quotes/quote-format";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 
 const ThemedQuote = withUnistyles(Quote);
@@ -49,6 +50,7 @@ export const QuoteCard = memo(function QuoteCard({
 }: QuoteCardProps) {
   const { t } = useTranslation();
   const sourceLabel = useQuoteSourceLabel()(quote);
+  const preview = useMemo(() => quotePreview(quote.text), [quote.text]);
   const messageId = quote.messageId;
   const handlePressSource = useCallback(() => {
     if (messageId) onPressSource?.(messageId);
@@ -80,7 +82,7 @@ export const QuoteCard = memo(function QuoteCard({
           source
         )}
         <Text style={styles.text} numberOfLines={2} ellipsizeMode="tail" testID={`${testID}-text`}>
-          {quote.text}
+          {preview}
         </Text>
       </View>
       {onRemove ? (
@@ -106,13 +108,13 @@ const styles = StyleSheet.create((theme) => ({
     maxWidth: "100%",
     minWidth: 0,
     gap: theme.spacing[2],
-    borderLeftWidth: 2,
-    borderLeftColor: theme.colors.border,
+    borderWidth: theme.borderWidth[1],
+    borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface2,
-    borderRadius: theme.borderRadius.md,
+    borderRadius: theme.borderRadius.lg,
     paddingVertical: theme.spacing[2],
     paddingLeft: theme.spacing[3],
-    paddingRight: theme.spacing[1],
+    paddingRight: theme.spacing[2],
   },
   body: {
     flex: 1,
@@ -131,5 +133,6 @@ const styles = StyleSheet.create((theme) => ({
   text: {
     color: theme.colors.foreground,
     fontSize: theme.fontSize.base,
+    lineHeight: theme.fontSize.base * 1.4,
   },
 }));

@@ -452,6 +452,12 @@ export const PASEO_TOOL_CATALOG = {
     context: field("provider"),
     detail: { inputOrder: ["provider"] },
   },
+  get_model_quota: {
+    label: "Check model quota",
+    completedLabel: "Checked model quota",
+    context: field("models"),
+    detail: { inputOrder: ["models"] },
+  },
   list_profiles: { label: "List profiles", completedLabel: "Listed profiles" },
   inspect_provider: {
     label: "Inspect provider",

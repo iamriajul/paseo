@@ -567,6 +567,8 @@ export class CheckoutSession {
       await this.workspaceGitService.getSnapshot(resolvedCwd, {
         force: true,
         includeForge: true,
+        // A refresh already running may have read git before the user's last edit.
+        afterInFlight: true,
         reason: "manual-refresh",
       });
       await this.checkoutDiffManager.scheduleRefreshForCwd(resolvedCwd);

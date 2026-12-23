@@ -32,6 +32,7 @@ test("display preferences and workspace kebabs open action sheets on compact lay
       "Project",
       "Show background",
       "Warm cache only",
+      "Cooldown only",
     ]);
     await closeMenuSheet(page);
 

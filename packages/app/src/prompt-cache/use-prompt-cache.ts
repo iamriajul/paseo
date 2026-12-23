@@ -10,7 +10,6 @@ import {
   visiblePromptCacheMisses,
   type PromptCacheTotals,
   isQuestionPermission,
-  isWarmUpPausedAtIdleCap,
   lastTurnWasCompaction,
   resolveCacheWarmEnabled,
   resolveEffectivePromptCacheWindows,
@@ -42,7 +41,7 @@ export type PromptCacheWarmupPlan =
   | { kind: "after-turn" }
   | { kind: "expired" }
   | { kind: "capped" }
-  /** Compacted at the idle cap; the user's next message resumes warm-up. */
+  /** Just compacted, by the user or at the idle cap; the next message resumes warm-up. */
   | { kind: "paused-after-compaction" }
   /** The CLIProxyAPI account serving the agent is blocked; the next message resumes warm-up. */
   | { kind: "paused-account"; pause: AgentCacheWarmPause }
@@ -124,7 +123,7 @@ interface AgentCacheFacts {
   warmupEnabled: boolean;
   pingsUsed: number;
   totalPings: number;
-  pausedAtIdleCap: boolean;
+  pausedAfterCompaction: boolean;
   accountPause: AgentCacheWarmPause | null;
 }
 
@@ -155,7 +154,7 @@ function readAgentCacheFacts(agent: Agent): AgentCacheFacts {
     }),
     pingsUsed: agent.consecutiveWarmPings ?? 0,
     totalPings: agent.totalWarmPings ?? 0,
-    pausedAtIdleCap: isWarmUpPausedAtIdleCap(agent.promptCache),
+    pausedAfterCompaction: lastTurnWasCompaction(agent.promptCache),
     accountPause: agent.cacheWarmPause ?? null,
   };
 }
@@ -194,7 +193,7 @@ function resolveWarmupPlan(input: {
 }): PromptCacheWarmupPlan {
   const { facts, windows, status, now } = input;
   if (!facts.warmupEnabled) return { kind: "off" };
-  if (facts.pausedAtIdleCap) return { kind: "paused-after-compaction" };
+  if (facts.pausedAfterCompaction) return { kind: "paused-after-compaction" };
   if (facts.accountPause) return { kind: "paused-account", pause: facts.accountPause };
   if (input.forkWarm) return resolveForkWarmPlan({ facts, windows, status, now });
   if (status.kind === "busy" || status.kind === "busy-expired") return { kind: "after-turn" };

@@ -71,6 +71,24 @@ describe("server config", () => {
     expect(standaloneConfig.desktopManaged).toBe(false);
   });
 
+  test("live voice finds a Gateway that is set through the environment", async () => {
+    const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-live-voice-"));
+    roots.push(paseoHome);
+    await writeFile(
+      path.join(paseoHome, "config.json"),
+      JSON.stringify({ features: { voiceMode: { enabled: true, live: { enabled: true } } } }),
+    );
+    const config = loadConfig(paseoHome, {
+      env: {
+        PASEO_CLIPROXYAPI_BASE_URL: "http://gateway.local/v1",
+        PASEO_CLIPROXYAPI_API_KEY: "key",
+      },
+    });
+    expect(config.speech?.liveVoice).toEqual({
+      gateway: { baseUrl: "http://gateway.local", apiKey: "key" },
+    });
+  });
+
   test("idle runtime cleanup defaults on and supports a host-wide opt-out", async () => {
     const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-idle-cleanup-"));
     roots.push(paseoHome);

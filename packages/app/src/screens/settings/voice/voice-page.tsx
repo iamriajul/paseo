@@ -166,12 +166,12 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
               />
             </SettingsRow>
           ) : null}
-          {liveVoice?.enabled ? null : (
-            <>
-              {siteRow("voiceMode.stt", t("settings.voice.sites.voiceModeStt"))}
-              {siteRow("voiceMode.tts", t("settings.voice.sites.voiceModeTts"))}
-            </>
-          )}
+          {liveVoice?.enabled
+            ? null
+            : siteRow("voiceMode.stt", t("settings.voice.sites.voiceModeStt"))}
+          {liveVoice?.enabled
+            ? null
+            : siteRow("voiceMode.tts", t("settings.voice.sites.voiceModeTts"))}
         </SettingsCard>
       </SettingsSection>
       {sheet && sheetSite && sheetSite.provider !== "unknown" ? (

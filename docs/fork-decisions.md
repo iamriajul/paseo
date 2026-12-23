@@ -2338,9 +2338,10 @@ Official voice mode transcribes a finished sentence, waits for the agent, and re
 - The daemon is the WebRTC peer (`werift` and `opusscript`, both plain JavaScript and loaded on the first call), so the Gateway key stays on the host and the app keeps its one audio path.
 - Live audio uses the format `pcm-stream`. The app joins those chunks without gaps, where official playback waits for each chunk to end. An older app plays the same chunks as PCM, with gaps.
 - The agent keeps its session: no voice prompt, no `speak` tool.
+- `config-environment.ts` lets `PASEO_CLIPROXYAPI_*` through to the config loader. Without that, voice and dictation do not see a Gateway set by environment variables.
 
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/voice-live --bail=1
-npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/voice/voice-session.test.ts packages/server/src/server/speech/speech-config-resolver.test.ts --bail=1 -t "live voice"
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/voice/voice-session.test.ts packages/server/src/server/speech/speech-config-resolver.test.ts packages/server/src/server/config.test.ts --bail=1 -t "live voice"
 npm test --workspace=@getpaseo/app -- src/voice/voice-runtime.test.ts src/audio/pcm/native-stream.test.ts --bail=1
 ```

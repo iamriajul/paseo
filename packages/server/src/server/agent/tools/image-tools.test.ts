@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createTempDir, removeTempDir } from "../../../test-utils/temp-dir.js";
@@ -111,7 +112,8 @@ describe("generate_image", () => {
   it("gives an agent whose provider hides tool images a line that shows the file", async () => {
     const result = await generate({ prompt: "a fox" }, { showsToolImages: false });
     const { path: file } = z.looseObject({ path: z.string() }).parse(result.structuredContent);
-    expect(result.content[0]?.text).toContain(`![Image](file://${file})`);
+    const [, link] = /!\[Image\]\((file:[^)]+)\)/.exec(result.content[0]?.text ?? "") ?? [];
+    expect(fileURLToPath(link!)).toBe(file);
   });
 
   it("edits files from the agent's directory with the model it names", async () => {

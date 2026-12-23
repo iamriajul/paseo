@@ -454,7 +454,8 @@ jobs:
     name: server-tests (macos-latest, file observation)
     needs: changes
     if: ${{ !cancelled() && (needs.changes.outputs.full != 'false' || needs.changes.outputs.server != 'false') }}
-    runs-on: macos-latest
+    # Fork: MACOS_RUNNER picks the Apple Silicon machine. See docs/fork-release.md#mac-runner.
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

@@ -62,10 +62,18 @@ export function resolveReleaseTargets({ input, variable, scope = "all" }) {
   return requested.filter((target) => scoped.includes(target));
 }
 
-export function formatGithubOutput(enabled) {
+// macosRunner: vars.MACOS_RUNNER, the label of the Apple Silicon machine. Empty means GitHub's own.
+export function formatGithubOutput(enabled, { macosRunner = "" } = {}) {
+  const runners = {
+    ...MACOS_RUNNERS,
+    "desktop-macos-arm64": {
+      ...MACOS_RUNNERS["desktop-macos-arm64"],
+      runner: macosRunner.trim() || MACOS_RUNNERS["desktop-macos-arm64"].runner,
+    },
+  };
   const macosMatrix = enabled
-    .filter((target) => target in MACOS_RUNNERS)
-    .map((t) => MACOS_RUNNERS[t]);
+    .filter((target) => target in runners)
+    .map((target) => runners[target]);
   return [
     `targets=${enabled.join(",")}`,
     ...RELEASE_TARGETS.map((target) => `${target}=${enabled.includes(target)}`),
@@ -82,5 +90,5 @@ if (isMainModule(import.meta.url)) {
     scope: process.env.RELEASE_TARGETS_SCOPE || "all",
   });
   process.stderr.write(`Release targets: ${enabled.join(", ") || "(none)"}\n`);
-  process.stdout.write(formatGithubOutput(enabled));
+  process.stdout.write(formatGithubOutput(enabled, { macosRunner: process.env.MACOS_RUNNER }));
 }

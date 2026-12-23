@@ -49,7 +49,8 @@ test("agent fetch RPCs tolerate an agent whose workspace project record is gone"
     const listAll = storage.listAll.bind(storage);
     let historyReads = 0;
     storage.listAll = () => {
-      historyReads += 1;
+      // Prompt-cache warm-up reads the list once after boot, on its own schedule.
+      if (!new Error().stack?.includes("agent-cache-warm")) historyReads += 1;
       return listAll();
     };
     const orphanAgent = await client.fetchAgent({

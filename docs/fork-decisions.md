@@ -2336,3 +2336,13 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/utils/run-git-command-trace.integration.test.ts --bail=1
 ```
+
+## fetch-agent-reads-no-history
+
+**the test that fetching one agent reads no full history ignores the cache warm-up's own read**
+
+`agent-rpc-durability.e2e.test.ts` counts every `agentStorage.listAll()` in the daemon while it fetches one agent. The fork's cache warm-up lists the agents once after boot, in the background, and on a slow Windows runner that read landed inside the count. Holding the read back until that moment fails the official test every time. The test now leaves out reads that come from `agent-cache-warm`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/daemon-e2e/agent-rpc-durability.e2e.test.ts --bail=1 -t "project record is gone"
+```

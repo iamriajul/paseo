@@ -943,6 +943,8 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 
 Gateway-routed Codex (first-party or a derived provider pointing at a Gateway) appends Codex-shape catalog rows — hidden skipped, reasoning levels mapped to thinking options, advertised context windows overlaid on base models, bare-slug ids routed by the synthetic `paseo:cliproxyapi` provider — to `model/list` results. The session's `codex app-server` starts on that provider through `-c` overrides when its model is advertised, because Codex 0.166 rejects a turn whose thread provider differs from the process's own.
 
+Resuming a thread on that provider also sends the agent's model and effort. Codex ignores the thread's saved model and effort when a resume names a provider, so without them the thread resumes on the `config.toml` defaults and the chat shows a "recorded with model … but is resuming with" warning.
+
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1
 ```

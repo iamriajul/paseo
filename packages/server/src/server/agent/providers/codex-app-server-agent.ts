@@ -4957,6 +4957,11 @@ export class CodexAppServerAgentSession implements AgentSession {
       );
       if (typeof routed.model_provider === "string") {
         params.modelProvider = routed.model_provider;
+        // Any provider or model override makes Codex drop the thread's saved model and
+        // effort for its config.toml defaults, and warn that the model changed.
+        if (this.config.model) params.model = this.config.model;
+        const effort = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
+        if (effort && codexConfig) codexConfig.model_reasoning_effort = effort;
       }
     }
     const developerInstructions = this.threadDeveloperInstructions();

@@ -2426,6 +2426,9 @@ export async function threadItemToTimeline(
   }
 }
 
+/** Paseo's `view_video` and the `video_understanding.video_view` that ChatGPT sign-ins get. */
+const VIDEO_FRAME_TOOL = /(?:^|[._])(?:view_video|video_view)$/;
+
 async function mcpToolResultImagesToTimeline(item: unknown): Promise<AgentTimelineItem[]> {
   const itemRecord = toObjectRecord(item);
   if (!itemRecord) {
@@ -2435,6 +2438,11 @@ async function mcpToolResultImagesToTimeline(item: unknown): Promise<AgentTimeli
     typeof itemRecord.type === "string" ? itemRecord.type : undefined,
   );
   if (normalizedType !== "mcpToolCall") {
+    return [];
+  }
+
+  // A video look returns up to 12 frames for the model. In the chat they would bury the answer.
+  if (VIDEO_FRAME_TOOL.test(firstStringField(itemRecord, ["tool"]) ?? "")) {
     return [];
   }
 

@@ -159,6 +159,7 @@ import {
   resolveBacklogLinkForAgentCreate,
 } from "./backlog-tools.js";
 import { registerImageTools } from "./image-tools.js";
+import { registerVideoTools } from "./video-tools.js";
 import type { TaskStore } from "../../tasks/task-store.js";
 import type { BrowserToolsBroker } from "../../browser-tools/broker.js";
 import {
@@ -1715,6 +1716,20 @@ function createToolCatalog(
       logger: childLogger,
     });
   }
+
+  registerVideoTools({
+    registerTool,
+    getGateway: () => providerSnapshotManager.getGatewayConfig(),
+    resolveCallerCwd: () => resolveCallerAgent()?.cwd,
+    // Codex hands MCP sound to models that can hear and drops it for the rest.
+    forwardsMedia: () => {
+      const caller = resolveCallerAgent();
+      return (
+        caller !== null && providerSnapshotManager.getBaseProviderId(caller.provider) === "codex"
+      );
+    },
+    logger: childLogger,
+  });
 
   registerTool(
     "list_hosts",

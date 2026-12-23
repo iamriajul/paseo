@@ -6248,6 +6248,36 @@ describe("Codex app-server provider", () => {
     rmSync(source, { force: true });
   });
 
+  test.each([
+    { server: "paseo", tool: "view_video" },
+    { server: "codex_apps", tool: "video_understanding.video_view" },
+  ])("keeps the video frames of $tool out of the chat", async ({ server, tool }) => {
+    const session = createSession();
+    const events: AgentStreamEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    await asInternals(session).handleNotification("item/completed", {
+      threadId: "test-thread",
+      item: {
+        id: "video-look",
+        type: "mcpToolCall",
+        status: "completed",
+        server,
+        tool,
+        arguments: {},
+        result: {
+          content: [
+            { type: "text", text: "Frame at 0 seconds." },
+            { type: "image", data: ONE_BY_ONE_PNG_BASE64, mimeType: "image/png" },
+          ],
+        },
+      },
+    });
+
+    const items = events.flatMap((event) => (event.type === "timeline" ? [event.item] : []));
+    expect(items).toMatchObject([{ type: "tool_call", callId: "video-look" }]);
+    expect(JSON.stringify(items)).not.toContain(ONE_BY_ONE_PNG_BASE64);
+  });
+
   test("renders a child user message once across lifecycle notifications", async () => {
     const session = createSession();
     const events: AgentStreamEvent[] = [];

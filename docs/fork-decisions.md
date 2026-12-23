@@ -2306,3 +2306,23 @@ The official test scrolls more than 300 px up from the bottom before it rewinds.
 ```bash
 grep -q "setViewportSize({ width: 1280, height: 480 })" packages/app/e2e/browser/agent-message-rewind.spec.ts
 ```
+
+## view-video
+
+**every harness can watch a video file, and Codex sees what its hosted video tool would show**
+
+Codex has no video code of its own. OpenAI's hosted `codex_apps` MCP server gives it `video_understanding.video_view`, but only on a ChatGPT sign-in, and it uploads the file. `view_video` has the same arguments and result as a Paseo tool, with `ffmpeg` on the host, so an agent routed through CLIProxyAPI needs no sign-in.
+
+- For Codex the output copies `video_view`: a metadata block, `Frame at N seconds.` before each PNG, 10-second WAV pieces at 24 kHz mono after the frames they cover, 12 frames per page and a `next_cursor`. A frame is the one on screen at that time, and the first one inside the window when the window starts between two. On 2026-12-23 three looks at one film (1, 8 and 10 fps) gave the same labels in the same order, 176 of 176 frames pixel-identical, and matching sound.
+- The Codex adapter keeps these frames, and those of the hosted tool, out of the chat, and the sound data out of the timeline.
+- Other provider adapters put every tool-result image into the chat and do not pass sound on. Their agents get one labelled sheet and a transcript from CLIProxyAPI.
+- The demuxer comes from the file's own bytes. Left to guess, `ffmpeg` accepts playlists, which can read other local files.
+- Sheet labels are drawn with photon, because many `ffmpeg` builds lack `drawtext`.
+
+The tests that decode video skip on a machine without `ffmpeg`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/tools/video-tools.test.ts --bail=1
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex/tool-call-mapper.test.ts --bail=1 -t "keeps mcp sound data out of tool output"
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1 -t "keeps the video frames of"
+```

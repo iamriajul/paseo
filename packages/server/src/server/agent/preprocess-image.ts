@@ -118,7 +118,7 @@ function withCorrectedMimeType(
 let photonLoad: Promise<Photon> | undefined;
 
 // Pure-WASM codec (Electron builds with npmRebuild: false); lazy-loaded on first resize.
-function loadPhoton(): Promise<Photon> {
+export function loadPhoton(): Promise<Photon> {
   photonLoad ??= import("@silvia-odwyer/photon-node").then(
     (mod) => (mod as { default?: Photon }).default ?? mod,
   );

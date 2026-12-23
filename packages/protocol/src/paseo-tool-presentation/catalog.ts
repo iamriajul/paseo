@@ -473,6 +473,12 @@ export const PASEO_TOOL_CATALOG = {
     context: field("prompt"),
     detail: { inputOrder: ["prompt", "images", "model", "size", "quality", "background"] },
   },
+  view_video: {
+    label: "View video",
+    completedLabel: "Viewed video",
+    context: field("path"),
+    detail: { inputOrder: ["path", "start", "end", "fps", "modalities", "resolution"] },
+  },
 
   // Browser
   browser_list_hosts: browser("List browser hosts", "Listed browser hosts"),

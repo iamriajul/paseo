@@ -147,6 +147,8 @@ describe.skipIf(!hasFfmpeg)("view_video", () => {
       "clip.mp4",
     );
     ffmpeg("-i", "clip.mp4", "-an", "-c:v", "copy", "silent.mkv");
+    // A live recording: the header is written before the length is known.
+    ffmpeg("-i", "clip.mp4", "-c", "copy", "-f", "matroska", "-live", "1", "live.webm");
     gateway = createServer(async (request, response) => {
       let body = "";
       for await (const chunk of request) body += Buffer.from(chunk).toString("latin1");
@@ -275,6 +277,18 @@ describe.skipIf(!hasFfmpeg)("view_video", () => {
     expect(types(facts)).toEqual(["text"]);
     expect(metadata(facts)).toMatchObject({ frame_count: 0, audio_status: "not_requested" });
     expect(transcriptions).toEqual([]);
+  });
+
+  it("measures a recording whose header has no duration", async () => {
+    const probe = execFileSync(
+      "ffprobe",
+      ["-v", "error", "-show_entries", "format=duration", "-of", "json", "live.webm"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(JSON.parse(probe).format).not.toHaveProperty("duration");
+    const result = await view({ path: "live.webm", fps: 0.5 }, { forwardsMedia: true });
+    expect(metadata(result)).toMatchObject({ frame_count: 3, audio_status: "present" });
+    expect(await cellColors(result)).toEqual(["blue", "yellow", "red"]);
   });
 
   it("refuses playlists, which could make ffmpeg read other files", async () => {

@@ -2326,3 +2326,13 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex/tool-call-mapper.test.ts --bail=1 -t "keeps mcp sound data out of tool output"
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1 -t "keeps the video frames of"
 ```
+
+## git-trace-pid-same-tick
+
+**the git trace records the process id even when a command starts and ends in the same tick**
+
+`runGitCommand` saved the id in a promise that followed the `spawn` event. The proxy process launcher can deliver `spawn` and `close` together, so on a busy machine the trace settled first with `pid: null`, and `run-git-command-trace.integration.test.ts` failed in CI. The id is now saved in the `spawn` listener. Only the diagnostic trace was affected.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/utils/run-git-command-trace.integration.test.ts --bail=1
+```

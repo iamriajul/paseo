@@ -943,6 +943,8 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 
 Gateway-routed Codex (first-party or a derived provider pointing at a Gateway) appends Codex-shape catalog rows — hidden skipped, reasoning levels mapped to thinking options, advertised context windows overlaid on base models, bare-slug ids routed by the synthetic `paseo:cliproxyapi` provider — to `model/list` results. The session's `codex app-server` starts on that provider through `-c` overrides when its model is advertised, because Codex 0.166 rejects a turn whose thread provider differs from the process's own.
 
+Resuming a thread on that provider also sends the agent's model and effort. Codex ignores the thread's saved model and effort when a resume names a provider, so without them the thread resumes on the `config.toml` defaults and the chat shows a "recorded with model … but is resuming with" warning.
+
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1
 ```
@@ -2271,6 +2273,17 @@ Claude Agent Profiles can set `options.auto_compact_window` (`"default"` or `"15
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/claude/agent.env.test.ts -t "auto_compact_window" --bail=1
 npm test --workspace=@getpaseo/app -- src/agent-profiles/internal/profile-form-model.test.ts --bail=1
 grep -q "agent-profile-feature-row-auto_compact_window" packages/app/src/agent-profiles/settings/agent-profile-form-fields.tsx
+```
+
+## manual-refresh-reads-again
+
+**a manual checkout refresh never returns a read that started before it**
+
+Opening a project starts a forced refresh that reads git and then waits on the forge lookup. A manual refresh used to join it, so an edit made in between was missing from the diff count. `checkout.refresh.request` now queues its own read after a refresh already running. This was the recurring `composer-diff-stat.spec.ts` failure in CI (`diffStat` stayed `null`): delaying the forge lookup by 3 s fails that spec every time without the queueing.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/checkout/checkout-session.test.ts --bail=1 -t "forces a github-inclusive snapshot"
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/workspace-git-service.test.ts --bail=1 -t "a refresh requested after a mutation waits for a new snapshot"
 ```
 
 ## rewind-e2e-short-chat

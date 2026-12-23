@@ -11950,9 +11950,12 @@ describe("Codex thread resume provider", () => {
     model_providers: { "paseo:cliproxyapi": { base_url: "http://gateway:8317/v1" } },
   };
 
-  async function resumeParams(model: string): Promise<Record<string, unknown>> {
+  async function resumeParams(
+    model: string,
+    thinkingOptionId?: string,
+  ): Promise<Record<string, unknown>> {
     const session = createSession(
-      { model },
+      { model, thinkingOptionId },
       {},
       { customCodexConfig: gatewayConfig, cliproxyapiAdvertisedIds: new Set(["qwen-3.8-27b"]) },
     );
@@ -11974,8 +11977,19 @@ describe("Codex thread resume provider", () => {
     expect((await resumeParams("qwen-3.8-27b")).modelProvider).toBe("paseo:cliproxyapi");
   });
 
-  test("resumes a local-login model's thread without forcing the Gateway", async () => {
-    expect((await resumeParams("gpt-5.4")).modelProvider).toBeUndefined();
+  test("resumes a Gateway thread on the agent's model and effort, not Codex's defaults", async () => {
+    expect(await resumeParams("qwen-3.8-27b", "high")).toMatchObject({
+      model: "qwen-3.8-27b",
+      modelProvider: "paseo:cliproxyapi",
+      config: { model_reasoning_effort: "high" },
+    });
+  });
+
+  test("resumes a local-login model's thread on what Codex saved", async () => {
+    const params = await resumeParams("gpt-5.4", "high");
+    expect(params).not.toHaveProperty("modelProvider");
+    expect(params).not.toHaveProperty("model");
+    expect(params.config ?? {}).not.toHaveProperty("model_reasoning_effort");
   });
 });
 

@@ -82,6 +82,7 @@ export function SidebarFilterEmptyState() {
   const clearLabelFilter = useSidebarViewStore((state) => state.clearLabelFilter);
   const clearProjectFilters = useSidebarViewStore((state) => state.clearProjectFilters);
   const clearWarmCacheOnly = useSidebarViewStore((state) => state.clearWarmCacheOnly);
+  const clearCooldownOnly = useSidebarViewStore((state) => state.clearCooldownOnly);
   // Clears every filter that can empty the list, not just the one that did. The row names no
   // filter, so a Clear that undid only one of two active filters would leave it on screen looking
   // like it had failed.
@@ -89,7 +90,8 @@ export function SidebarFilterEmptyState() {
     clearLabelFilter();
     clearProjectFilters();
     clearWarmCacheOnly();
-  }, [clearLabelFilter, clearProjectFilters, clearWarmCacheOnly]);
+    clearCooldownOnly();
+  }, [clearCooldownOnly, clearLabelFilter, clearProjectFilters, clearWarmCacheOnly]);
 
   return (
     <View style={styles.list} testID="sidebar-filter-empty-state">

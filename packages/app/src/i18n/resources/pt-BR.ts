@@ -479,7 +479,6 @@ export const ptBR: TranslationResources = {
     jumpToSource: "Ir para a mensagem citada",
     quoteMessage: "Citar mensagem",
     quote: "Citar",
-    askAside: "Perguntar à parte",
     quoteInMainChat: "Citar no chat principal",
   },
   sideQuestion: {
@@ -542,6 +541,7 @@ export const ptBR: TranslationResources = {
       forkUnavailable: "Atualize o host para usar isto.",
       forkMissingWorkspace: "Este agente não está em um workspace.",
       forkFailed: "Falha ao bifurcar o chat",
+      openAgent: "Abrir agente",
       openFile: "Abrir arquivo",
       copied: "Copiado",
     },
@@ -1722,6 +1722,7 @@ export const ptBR: TranslationResources = {
     display: {
       showBackground: "Mostrar espaços em segundo plano",
       warmCacheOnly: "Somente com cache ativo",
+      cooldownOnly: "Somente em tempo de espera",
       trigger: "Preferências de exibição",
       heading: "Exibição",
       sort: {

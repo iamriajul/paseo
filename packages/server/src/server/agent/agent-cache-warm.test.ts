@@ -663,6 +663,37 @@ describe("AgentCacheWarmManager", () => {
       expect(harness.manager.schedule("agent-1")).toBe(true);
     });
 
+    it.each([
+      { trigger: "manual" as const, forkWarm: false },
+      { trigger: "manual" as const, forkWarm: true },
+      { trigger: "auto" as const, forkWarm: true },
+    ])(
+      "sends no warm-up after a $trigger compaction until the next message (fork: $forkWarm)",
+      async ({ trigger, forkWarm }) => {
+        const harness = createHarness({ ttl: "5m", contextTokens: 40_000, forkWarm });
+        harness.agent.promptCache = {
+          ...promptCacheAt(START, 40_000),
+          lastActivityAt: new Date(START).toISOString(),
+          compactions: [{ at: new Date(START + 1000).toISOString(), trigger }],
+        };
+        harness.manager.schedule("agent-1");
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(harness.sendPrompt).not.toHaveBeenCalled();
+        expect(harness.warmPromptCache).not.toHaveBeenCalled();
+
+        harness.agent.promptCache = {
+          ...harness.agent.promptCache,
+          ...promptCacheAt(Date.now(), 40_000),
+          lastActivityAt: new Date(Date.now()).toISOString(),
+        };
+        harness.manager.onRequestRecorded("agent-1");
+        await vi.advanceTimersByTimeAsync(4.5 * MINUTE);
+        expect(
+          harness.sendPrompt.mock.calls.length + harness.warmPromptCache.mock.calls.length,
+        ).toBe(1);
+      },
+    );
+
     it("lets a context under 200k tokens expire, because compacting it saves little", async () => {
       const harness = createHarness({ ttl: "5m", autoCompact: true, contextTokens: 150_000 });
       await runToCap(harness);

@@ -257,11 +257,12 @@ Omit absent optional settings. If no profile fits, use provider discovery to cho
 
 ### Providers
 
-| Tool               | Function                                                          |
-| ------------------ | ----------------------------------------------------------------- |
-| `list_providers`   | List configured agent providers, availability, and modes.         |
-| `list_models`      | List models for an agent provider.                                |
-| `inspect_provider` | Inspect compact provider capabilities and draft feature settings. |
+| Tool               | Function                                                           |
+| ------------------ | ------------------------------------------------------------------ |
+| `list_providers`   | List configured agent providers, availability, and modes.          |
+| `list_models`      | List models for an agent provider.                                 |
+| `get_model_quota`  | Show the quota left and reset times of the accounts behind models. |
+| `inspect_provider` | Inspect compact provider capabilities and draft feature settings.  |
 
 ### Permissions
 

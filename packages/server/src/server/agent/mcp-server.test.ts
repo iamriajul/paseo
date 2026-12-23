@@ -12,6 +12,8 @@ import { createTestAgentMessages } from "../test-utils/agent-messages.js";
 import { parseAgentMessage, parseAgentMessages } from "./agent-messages/index.js";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8434,6 +8436,73 @@ describe("agent profile listing MCP tool", () => {
     const response = await tool.handler({});
 
     expect(response.structuredContent).toEqual({ profiles: [] });
+  });
+});
+
+describe("get_model_quota MCP tool", () => {
+  const logger = createTestLogger();
+
+  it("asks CLIProxyAPI about routed models only, and adds the host's own usage", async () => {
+    const asked: (string | null)[] = [];
+    const gateway = createServer((request, response) => {
+      asked.push(new URL(request.url ?? "/", "http://gateway").searchParams.get("model"));
+      response.setHeader("content-type", "application/json");
+      response.end(
+        JSON.stringify([
+          {
+            provider: "claude",
+            name: "a***@example.com",
+            type: "oauth",
+            in_cooldown: false,
+            windows: [{ name: "5h", used_percent: 40, reset_at: "2026-12-22T12:00:00Z" }],
+          },
+        ]),
+      );
+    });
+    await new Promise<void>((resolve) => gateway.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = gateway.address() as AddressInfo;
+      const { agentManager, agentStorage } = createTestDeps();
+      const { manager } = createOpenCodeManager();
+      const server = await createAgentMcpServer({
+        agentManager,
+        agentStorage,
+        providerSnapshotManager: Object.assign(manager, {
+          getGatewayConfig: () => ({ baseUrl: `http://127.0.0.1:${port}`, apiKey: "key" }),
+          isGatewayRoutedModel: (provider: string) => provider === "claude",
+        }),
+        logger,
+        resolveTargetUsageReports: async (targets) =>
+          targets.map(() => [
+            { id: "host:a", status: "pending", sourceId: "host", sourceLabel: "Host" },
+          ]),
+      });
+      const tool = registeredTool(server, "get_model_quota");
+      const response = await tool.handler({ models: ["claude/claude-test", "codex/gpt-test"] });
+      expect(asked).toEqual(["claude-test"]);
+      expect(response.structuredContent).toMatchObject({
+        models: [
+          {
+            model: "claude/claude-test",
+            servedBy: "cliproxyapi",
+            status: "available",
+            accounts: [
+              { source: "cliproxyapi", servesModel: true, windows: [{ remainingPct: 60 }] },
+              { source: "paseo", servesModel: false },
+            ],
+          },
+          {
+            model: "codex/gpt-test",
+            servedBy: "provider",
+            status: "unknown",
+            accounts: [{ source: "paseo", servesModel: true }],
+          },
+        ],
+      });
+      await expect(tool.handler({ models: ["claude"] })).rejects.toThrow("<provider>/<model>");
+    } finally {
+      await new Promise((resolve) => gateway.close(resolve));
+    }
   });
 });
 

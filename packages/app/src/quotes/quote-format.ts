@@ -103,3 +103,20 @@ export function parseQuotedPrompt(prompt: string): ParsedQuotedPrompt {
   }
   return { quotes, text: lines.slice(index).join("\n") };
 }
+
+/** Enough for the card's two lines at any width; a whole reply can be megabytes. */
+const PREVIEW_SOURCE_CHARS = 600;
+
+/**
+ * The quoted text as the card shows it: one run of words, without Markdown marks or the blank lines
+ * between blocks, which would leave the card's second line empty.
+ */
+export function quotePreview(text: string): string {
+  return text
+    .slice(0, PREVIEW_SOURCE_CHARS)
+    .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/^\s*```.*$/gm, "")
+    .replace(/\*\*|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}

@@ -38,6 +38,7 @@ test.describe("Sidebar project filter", () => {
         "Project",
         "Show background",
         "Warm cache only",
+        "Cooldown only",
       ]);
       await closeSidebarDisplayPreferences(page);
 

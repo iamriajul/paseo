@@ -3,11 +3,9 @@ import type { StyleProp, ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
 import Quote from "lucide-react-native/icons/quote";
 import { withUnistyles } from "react-native-unistyles";
-import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
-import { ICON_SIZE, type Theme } from "@/styles/theme";
+import { TurnActionButton } from "@/components/turn-action-button";
 
 const ThemedQuote = withUnistyles(Quote);
-const mutedMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
 interface TurnQuoteButtonProps {
   onPress: () => void;
@@ -23,14 +21,12 @@ export const TurnQuoteButton = memo(function TurnQuoteButton({
 }: TurnQuoteButtonProps) {
   const { t } = useTranslation();
   return (
-    <ToolbarButton
+    <TurnActionButton
+      icon={ThemedQuote}
       label={t("quotes.quoteMessage")}
       onPress={onPress}
-      compact
       testID={testID}
       style={style}
-    >
-      <ThemedQuote size={ICON_SIZE.sm} uniProps={mutedMapping} />
-    </ToolbarButton>
+    />
   );
 });

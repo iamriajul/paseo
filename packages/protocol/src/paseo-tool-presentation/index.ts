@@ -3,6 +3,7 @@ import { getPaseoToolLeafName, isPaseoToolName } from "../tool-name-normalizatio
 import { getPaseoToolEntry, PASEO_TOOL_CATALOG, type PaseoToolName } from "./catalog.js";
 import { toSummaryText } from "./summary-text.js";
 
+export { agentNotificationMetadata, getToolCallAgentRef, type AgentRef } from "./agent-ref.js";
 export { legacyAgentNotificationToolCall, stripAgentMessageHeader } from "./agent-message.js";
 export {
   buildPaseoToolDetailSections,

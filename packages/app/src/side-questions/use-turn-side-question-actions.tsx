@@ -20,8 +20,10 @@ export function useTurnSideQuestionActions(input: {
   boundary: AssistantTurnForkBoundary | undefined;
   messageId: string | undefined;
   timing: TurnTiming | undefined;
+  /** Whether this footer may start a side question. An answer's way back to the main chat stays. */
+  canAsk: boolean;
 }): { node: ReactNode; inPane: boolean; usageLabel: string | null } {
-  const { items, startIndex, turnText, boundary, messageId, timing } = input;
+  const { items, startIndex, turnText, boundary, messageId, timing, canAsk } = input;
   const pane = useSideQuestionPane();
   const actions = useSideQuestionActions();
   const completedAtMs = timing?.completedAt.getTime();
@@ -59,7 +61,7 @@ export function useTurnSideQuestionActions(input: {
   let node: ReactNode = null;
   if (pane) {
     node = turnText.trim() ? <QuoteInMainChatButton onPress={handleQuoteInMain} /> : null;
-  } else if (open && turnText.trim()) {
+  } else if (canAsk && open && turnText.trim()) {
     node = (
       <AskAsideButton
         isLatest={isLatest || !boundary}

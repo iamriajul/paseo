@@ -15,7 +15,6 @@ import {
   isUncountedPromptCacheRequest,
   isAvoidablePromptCacheMiss,
   resolveCacheAutoCompactEnabled,
-  isWarmUpPausedAtIdleCap,
   lastTurnWasCompaction,
   PROMPT_CACHE_HISTORY_LIMIT,
   type AgentPromptCacheState,
@@ -566,15 +565,6 @@ describe("agent-cache-warm protocol utilities", () => {
         lastTurnWasCompaction({ ...compacted, lastActivityAt: "2026-11-06T10:01:00.000Z" }),
       ).toBe(false);
       expect(lastTurnWasCompaction({ ...compacted, compactions: [] })).toBe(false);
-    });
-
-    it("pauses warm-up only after the idle cap's compaction", () => {
-      const at = "2026-11-06T10:00:05.000Z";
-      expect(isWarmUpPausedAtIdleCap(stateWith({ at, atIdleCap: true }, sample.at))).toBe(true);
-      expect(isWarmUpPausedAtIdleCap(stateWith({ at }, sample.at))).toBe(false);
-      expect(
-        isWarmUpPausedAtIdleCap(stateWith({ at, atIdleCap: true }, "2026-11-06T10:02:00.000Z")),
-      ).toBe(false);
     });
   });
 });

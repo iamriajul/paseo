@@ -147,6 +147,9 @@ test.describe("Agent message rewind", () => {
       });
 
       await markMounted(retainedMessage);
+      // The mock streams for ten seconds of wall time, so a slow machine leaves a shorter chat, one
+      // that at full height could have less than the 300 px this step scrolls.
+      await page.setViewportSize({ width: 1280, height: 480 });
       await scrollChatAwayFromBottom(page, {
         deltaY: -900,
         minDistanceFromBottom: 300,

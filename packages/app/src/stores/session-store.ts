@@ -106,8 +106,6 @@ export interface Agent {
   cacheAutoCompact?: boolean;
   /** Explicit warm-up cap per idle stretch; absent uses the window's maximum. */
   cacheWarmMaxPings?: number;
-  /** Whether the provider process runs; absent when the daemon or provider does not report it. */
-  runtimeActive?: boolean;
   /** Warm-up paused because the CLIProxyAPI account serving the agent is blocked. Live only. */
   cacheWarmPause?: AgentCacheWarmPause;
   /** Automated wake-ups waiting for the serving account to come back. Live only. */

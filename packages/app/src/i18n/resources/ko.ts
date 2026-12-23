@@ -475,7 +475,6 @@ export const ko: TranslationResources = {
     jumpToSource: "인용한 메시지로 이동",
     quoteMessage: "메시지 인용",
     quote: "인용",
-    askAside: "따로 질문",
     quoteInMainChat: "메인 채팅에 인용",
   },
   sideQuestion: {
@@ -537,6 +536,7 @@ export const ko: TranslationResources = {
       forkUnavailable: "이를 사용하려면 호스트를 업데이트하세요.",
       forkMissingWorkspace: "이 에이전트는 워크스페이스에 속해 있지 않습니다.",
       forkFailed: "채팅을 분기하지 못했습니다.",
+      openAgent: "에이전트 열기",
       openFile: "파일 열기",
       copied: "복사됨",
     },
@@ -1702,6 +1702,7 @@ export const ko: TranslationResources = {
     display: {
       showBackground: "백그라운드 표시",
       warmCacheOnly: "웜 캐시만",
+      cooldownOnly: "쿨다운만",
       trigger: "표시 설정",
       heading: "표시",
       sort: {

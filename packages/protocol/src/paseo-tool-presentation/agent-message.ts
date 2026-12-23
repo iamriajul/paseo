@@ -1,5 +1,6 @@
 import type { AgentMessage } from "../agent-message.js";
 import type { ToolCallDetail } from "../agent-types.js";
+import { agentNotificationMetadata } from "./agent-ref.js";
 
 const AGENT_HEADER = /^\s*\[agent [^\]\n]*\]\s*/;
 
@@ -23,7 +24,7 @@ const LEGACY_NOTIFICATION_TOOL_NAMES: Record<Exclude<AgentMessage["event"], "mes
  */
 export function legacyAgentNotificationToolCall(
   message: AgentMessage,
-): { name: string; detail: ToolCallDetail } | null {
+): { name: string; detail: ToolCallDetail; metadata: Record<string, unknown> } | null {
   if (message.event === "message") return null;
   return {
     name: LEGACY_NOTIFICATION_TOOL_NAMES[message.event],
@@ -33,5 +34,6 @@ export function legacyAgentNotificationToolCall(
       text: message.text,
       icon: "bot",
     },
+    metadata: agentNotificationMetadata(message.sender),
   };
 }

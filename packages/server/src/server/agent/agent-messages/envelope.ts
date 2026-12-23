@@ -1,3 +1,4 @@
+import { agentNotificationMetadata } from "@getpaseo/protocol/paseo-tool-presentation/index";
 import { renderPromptAttachmentAsText } from "../prompt-attachments.js";
 import { stripSideQuestionNotice } from "./side-question-notice.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -374,6 +375,7 @@ function projectAgentMessage(
           text: message.text,
           icon: "bot",
         },
+        metadata: agentNotificationMetadata({ id: source.agentId, serverId: source.serverId }),
       };
     case "agent-message":
       return {

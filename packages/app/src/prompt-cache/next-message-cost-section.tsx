@@ -76,11 +76,6 @@ export function NextMessageCostSection({
         {headline}
       </Text>
       <Text style={styles.detail}>{detail}</Text>
-      {cost.runtimeActive === false ? (
-        <Text style={styles.detail} testID="next-message-cost-runtime">
-          Claude process stopped · the message starts it again
-        </Text>
-      ) : null}
       <Text style={styles.footnote}>Input at API list prices; output not included</Text>
     </View>
   );

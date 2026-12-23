@@ -2240,3 +2240,14 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npm test --workspace=@getpaseo/app -- src/agent-profiles/internal/profile-form-model.test.ts --bail=1
 grep -q "agent-profile-feature-row-auto_compact_window" packages/app/src/agent-profiles/settings/agent-profile-form-fields.tsx
 ```
+
+## manual-refresh-reads-again
+
+**a manual checkout refresh never returns a read that started before it**
+
+Opening a project starts a forced refresh that reads git and then waits on the forge lookup. A manual refresh used to join it, so an edit made in between was missing from the diff count. `checkout.refresh.request` now queues its own read after a refresh already running. This was the recurring `composer-diff-stat.spec.ts` failure in CI (`diffStat` stayed `null`): delaying the forge lookup by 3 s fails that spec every time without the queueing.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/checkout/checkout-session.test.ts --bail=1 -t "forces a github-inclusive snapshot"
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/workspace-git-service.test.ts --bail=1 -t "a refresh requested after a mutation waits for a new snapshot"
+```

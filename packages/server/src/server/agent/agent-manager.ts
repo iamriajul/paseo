@@ -855,13 +855,13 @@ export type AttentionState =
       attentionTimestamp: Date;
     };
 
-/** Private helpers and background agents report to their creator, never to the user. */
 function withClearedMisses(promptCache: AgentPromptCacheState): AgentPromptCacheState {
   const { missBlock: _missBlock, ...rest } = promptCache;
   const totals = rest.totals ?? sumPromptCacheTotals(rest.history ?? []);
   return { ...rest, missesCleared: { at: new Date().toISOString(), misses: totals.misses } };
 }
 
+/** Private helpers and background agents report to their creator, never to the user. */
 function raisesAttention(agent: Pick<ManagedAgent, "internal" | "background">): boolean {
   return !agent.internal && !agent.background;
 }
@@ -4933,6 +4933,7 @@ export class AgentManager {
         consecutiveWarmPings: record.consecutiveWarmPings ?? undefined,
         totalWarmPings: record.totalWarmPings ?? undefined,
         warmUpCostUsd: record.warmUpCostUsd ?? undefined,
+        promptCache: record.promptCache,
         gatewayAccounts: record.gatewayAccounts,
         ...(record.cacheWarmPause ? { cacheWarmPause: record.cacheWarmPause } : {}),
         lastUsage: record.lastUsage,

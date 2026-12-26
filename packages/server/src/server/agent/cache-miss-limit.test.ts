@@ -9,7 +9,7 @@ import { createTestLogger } from "../../test-utils/test-logger.js";
 import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 import type { DaemonConfigStore } from "../daemon-config-store.js";
 import { ensureAgentLoaded } from "./agent-loading.js";
-import { AgentManager } from "./agent-manager.js";
+import { AgentManager, type ManagedAgent } from "./agent-manager.js";
 import {
   createAgentMessageDelivery,
   createMemoryAgentMessageQueueStore,
@@ -589,8 +589,21 @@ describe("clearing", () => {
     const { daemon, agentId } = await blockedAgent();
     expect(daemon.manager.getAgent(agentId)).toBeNull();
     const opened = daemon.sessions.length;
+    const published: ManagedAgent[] = [];
+    daemon.manager.subscribe(
+      (event) => {
+        if (event.type === "agent_state") published.push(event.agent);
+      },
+      { agentId, replayState: false },
+    );
 
     expect(await daemon.manager.clearPromptCacheMisses(agentId)).toBe(true);
+
+    // Clients replace the agent with this update, so it has to carry its cache state.
+    expect(published.at(-1)?.promptCache).toMatchObject({
+      totals: { misses: 3 },
+      missesCleared: { misses: 3 },
+    });
 
     expect(daemon.sessions).toHaveLength(opened);
     const record = await daemon.storage.get(agentId);

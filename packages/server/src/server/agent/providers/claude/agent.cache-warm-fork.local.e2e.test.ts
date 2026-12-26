@@ -1,5 +1,5 @@
 import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
-// The v2 warm-up contract: five Claude Code behaviours the fork warm-up (`warmPromptCache`)
+// The v2 warm-up contract: six Claude Code behaviours the fork warm-up (`warmPromptCache`)
 // relies on, each measured on a single Claude Code version. This suite runs the Claude Code the
 // daemon would launch against a local stub of the Messages API, so a Claude Code upgrade that
 // breaks one fails here before release (docs/release.md, "Claude Code contract").
@@ -16,6 +16,8 @@ import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js
 //    without that record is not forked.
 // 5. A compaction drops the record, and the next launch that may record renders the prompt again
 //    (checked on 2.1.358). That is when a session without the record gets one.
+// 6. The fork of a session that is about to compact reads the context and compacts nothing, with
+//    `DISABLE_AUTO_COMPACT` (checked on 2.1.358).
 import { execFileSync } from "node:child_process";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -60,6 +62,8 @@ function withoutBreakpoints(messages: CapturedRequest["messages"]): unknown {
 
 interface Stub {
   requests: CapturedRequest[];
+  /** What the API says the next requests read from the cache, which is how full the context is. */
+  cachedTokens: number;
   baseUrl: string;
   close(): Promise<void>;
 }
@@ -67,6 +71,7 @@ interface Stub {
 /** A Messages API that answers every request "ok" with a cache read, and records it. */
 async function startMessagesStub(): Promise<Stub> {
   const requests: CapturedRequest[] = [];
+  const usage = { cachedTokens: 1_000 };
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -95,7 +100,7 @@ async function startMessagesStub(): Promise<Stub> {
           input_tokens: 10,
           output_tokens: 0,
           cache_creation_input_tokens: 5,
-          cache_read_input_tokens: 1_000,
+          cache_read_input_tokens: usage.cachedTokens,
         },
       },
     });
@@ -115,6 +120,12 @@ async function startMessagesStub(): Promise<Stub> {
   if (!address || typeof address === "string") throw new Error("Fixture has no TCP address");
   return {
     requests,
+    get cachedTokens() {
+      return usage.cachedTokens;
+    },
+    set cachedTokens(tokens) {
+      usage.cachedTokens = tokens;
+    },
     baseUrl: `http://127.0.0.1:${address.port}`,
     async close() {
       server.closeAllConnections();
@@ -169,6 +180,9 @@ async function startSession(systemPrompt?: string): Promise<Fixture> {
         ANTHROPIC_API_KEY: "",
         CLAUDE_CONFIG_DIR: configDir,
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        // The machine's own values would move the size at which Claude Code compacts by itself.
+        CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000",
+        CLAUDE_CODE_MAX_CONTEXT_TOKENS: "200000",
       },
     },
   });
@@ -330,5 +344,30 @@ describe(`v2 warm-up contract on Claude Code ${CLAUDE_CODE_VERSION}`, () => {
     const fork = await warm(current);
     expect(fork.system).toEqual(reopened.system);
     expect(fork.tools).toEqual(reopened.tools);
+  }, 90_000);
+
+  test("contract 6: a warm-up fork of a nearly full context reads it and does not compact", async () => {
+    const current = await openFixture();
+    // Claude Code compacts only a conversation of a few turns.
+    await runTurn(current, "say ok");
+    await runTurn(current, "say ok again");
+    current.stub.cachedTokens = 190_000;
+    const agentRequest = await runTurn(current, "say ok once more");
+    const before = current.stub.requests.length;
+
+    await expect(current.session.warmPromptCache!()).resolves.toMatchObject({
+      readTokens: 190_000,
+    });
+    const sent = current.stub.requests.slice(before);
+    expect(sent).toHaveLength(1);
+    const fork = sent[0]!;
+    expect(fork.system).toEqual(agentRequest.system);
+    expect(fork.tools).toEqual(agentRequest.tools);
+    expect(withoutBreakpoints(fork.messages.slice(0, agentRequest.messages.length))).toEqual(
+      withoutBreakpoints(agentRequest.messages),
+    );
+    // The agent itself is at the size where its next turn compacts.
+    await runTurn(current, "say ok a last time");
+    expect(current.stub.requests.length).toBeGreaterThan(before + 2);
   }, 90_000);
 });

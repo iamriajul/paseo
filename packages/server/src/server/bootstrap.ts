@@ -56,6 +56,7 @@ import {
 } from "@getpaseo/protocol/agent-cache-warm";
 import { CacheMissLimit } from "./agent/cache-miss-limit.js";
 import { PromptCacheJournal } from "./agent/prompt-cache-journal.js";
+import { SessionInsightsReader } from "./agent/session-insights/index.js";
 import {
   createGitRemotePollGate,
   type GitRemotePollGate,
@@ -1500,6 +1501,10 @@ async function assemblePaseoDaemon({
       logger,
     }),
   );
+  const sessionInsights = new SessionInsightsReader({
+    databaseFile: path.join(config.paseoHome, "paseo.db"),
+  });
+  agentManager.setSessionInsights(sessionInsights);
   daemonConfigStore.onFieldChange("daemon.cacheWarmMode", () => {
     for (const agent of agentManager.listAgents()) {
       cacheWarmManager.schedule(agent.id);
@@ -2956,6 +2961,7 @@ async function assemblePaseoDaemon({
       projectConfigStore.dispose();
       workspaceFileObserver.dispose();
       try {
+        await sessionInsights.close();
         await timeline.close();
         database.close();
       } finally {
@@ -3090,6 +3096,7 @@ async function assemblePaseoDaemon({
       workspaceFileObserver.dispose();
       // A failed shutdown step must not leave paseo.db open or leak the launcher lease.
       try {
+        await sessionInsights.close();
         await timeline.close();
         database.close();
       } finally {

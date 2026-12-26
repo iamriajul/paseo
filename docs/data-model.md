@@ -219,6 +219,8 @@ Terminal activity contributes to the workspace status bucket **per `workspaceId`
   auto-checkpoint runs it on the committing thread, which stalled the event loop during streaming.
   The daemon turns it off and checkpoints from a worker thread with its own connection. If the
   worker exits, the daemon turns auto-checkpoint back on.
+- **Second reader.** The Session insights worker opens the file read-only on its own thread, so a scan of a
+  long chat never runs on the daemon's thread.
 - **Transactions.** `write` and `read` callbacks are synchronous, so a transaction never spans an
   `await` and transactions never interleave.
 - **Node.** `node:sqlite` needs Node 22.16 or later. Node 22 prints an experimental warning once,

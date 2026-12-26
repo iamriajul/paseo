@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
 export const ar: TranslationResources = {
@@ -4831,6 +4832,7 @@ export const ar: TranslationResources = {
     retry: "إعادة المحاولة",
   },
   mcpServer: mcpServer.ar,
+  sessionInsights: sessionInsights.ar,
   workspaceLinks: {
     hostUnavailable: "هذا المضيف غير متصل. اتصل به ثم جرّب الرابط مرة أخرى.",
     workspaceMissing: "لم يتم العثور على مساحة العمل هذه. ربما تمت أرشفتها.",

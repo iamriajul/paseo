@@ -153,6 +153,10 @@ import type {
   ProviderUsageResetQuotaResponseMessage,
   GatewayQuotaGetResponseMessage,
   AgentPromptCacheHistoryResponseMessage,
+  AgentInsightsGetRequestMessage,
+  AgentInsightsGetResponseMessage,
+  AgentInsightsRequestsListRequestMessage,
+  AgentInsightsRequestsListResponseMessage,
   AgentPromptCacheClearMissesResponseMessage,
   GatewayStatsGetResponseMessage,
   GatewaySessionRouteGetResponseMessage,
@@ -1022,6 +1026,8 @@ interface UsageListReportsPayload {
 }
 type ProviderUsageResetQuotaPayload = ProviderUsageResetQuotaResponseMessage["payload"];
 type GatewayQuotaPayload = GatewayQuotaGetResponseMessage["payload"];
+export type AgentInsightsPayload = AgentInsightsGetResponseMessage["payload"];
+export type AgentInsightsRequestsPayload = AgentInsightsRequestsListResponseMessage["payload"];
 export type AgentPromptCacheHistoryPayload = AgentPromptCacheHistoryResponseMessage["payload"];
 export type AgentPromptCacheClearMissesPayload =
   AgentPromptCacheClearMissesResponseMessage["payload"];
@@ -9075,6 +9081,32 @@ export class DaemonClientCore {
         agentId: options.agentId,
       },
       timeout: 30_000,
+    });
+  }
+
+  /** What the session did over a stretch of time, summed up on the host. */
+  async getAgentInsights(
+    options: Omit<AgentInsightsGetRequestMessage, "type" | "requestId"> & { requestId?: string },
+  ): Promise<AgentInsightsPayload> {
+    const { requestId, ...input } = options;
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId,
+      message: { type: "agent.insights.get.request", ...input },
+      timeout: 60_000,
+    });
+  }
+
+  /** The newest requests of a stretch of the session, with the cause of each miss. */
+  async listAgentInsightsRequests(
+    options: Omit<AgentInsightsRequestsListRequestMessage, "type" | "requestId"> & {
+      requestId?: string;
+    },
+  ): Promise<AgentInsightsRequestsPayload> {
+    const { requestId, ...input } = options;
+    return this.sendNamespacedCorrelatedSessionRequest({
+      requestId,
+      message: { type: "agent.insights.requests.list.request", ...input },
+      timeout: 60_000,
     });
   }
 

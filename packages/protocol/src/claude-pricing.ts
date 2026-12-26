@@ -1,4 +1,8 @@
-import type { PromptCacheRequestTokens, PromptCacheTtl } from "./agent-cache-warm.js";
+import type {
+  PromptCacheHistoryEntry,
+  PromptCacheRequestTokens,
+  PromptCacheTtl,
+} from "./agent-cache-warm.js";
 
 /**
  * Anthropic first-party list prices, used to estimate what cache traffic costs. A subscription or
@@ -100,6 +104,24 @@ export function estimateRequestInputCostUsd(
     tokens.writeTokens * writeMultiplier +
     tokens.uncachedTokens;
   return (units * input) / 1_000_000;
+}
+
+/** Estimated input cost of one request in USD, or null when its model has no known price. */
+export type RequestPricer = (entry: PromptCacheHistoryEntry) => number | null;
+
+/**
+ * Prices each request by the model and TTL it recorded, else the agent's current ones. Entries
+ * written before requests carried a model are priced as the agent's model.
+ */
+export function createRequestPricer(input: {
+  fallbackModel: string | null | undefined;
+  fallbackTtl: PromptCacheTtl;
+}): RequestPricer {
+  return (entry) => {
+    const prices = resolveClaudeTokenPrices(entry.model ?? input.fallbackModel);
+    if (!prices) return null;
+    return estimateRequestInputCostUsd(entry, { prices, ttl: input.fallbackTtl });
+  };
 }
 
 /** What the next request costs to send a context of this size, warm or cold. */

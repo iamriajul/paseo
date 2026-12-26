@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
 export const zhCN: TranslationResources = {
@@ -4708,6 +4709,7 @@ export const zhCN: TranslationResources = {
     retry: "重试",
   },
   mcpServer: mcpServer["zh-CN"],
+  sessionInsights: sessionInsights["zh-CN"],
   workspaceLinks: {
     hostUnavailable: "该主机未连接。请先连接，然后再试一次此链接。",
     workspaceMissing: "未找到该工作区，它可能已被归档。",

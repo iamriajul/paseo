@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
 export const ru: TranslationResources = {
@@ -4894,6 +4895,7 @@ export const ru: TranslationResources = {
     retry: "Повторить",
   },
   mcpServer: mcpServer.ru,
+  sessionInsights: sessionInsights.ru,
   workspaceLinks: {
     hostUnavailable: "Этот хост не подключён. Подключите его и снова откройте ссылку.",
     workspaceMissing: "Рабочее пространство не найдено. Возможно, оно было архивировано.",

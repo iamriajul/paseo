@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
 export const ko: TranslationResources = {
@@ -4848,6 +4849,7 @@ export const ko: TranslationResources = {
     retry: "다시 시도",
   },
   mcpServer: mcpServer.ko,
+  sessionInsights: sessionInsights.ko,
   workspaceLinks: {
     hostUnavailable: "이 호스트가 연결되어 있지 않습니다. 연결한 후 링크를 다시 시도하세요.",
     workspaceMissing: "해당 워크스페이스를 찾을 수 없습니다. 보관되었을 수 있습니다.",

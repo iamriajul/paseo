@@ -8,8 +8,8 @@ import {
   estimateWarmUpStretchCostUsd,
   resolveMoneyStatsPrices,
   resolveMoneyStatsPricer,
+  effectiveInputUsdPerMTok,
 } from "./money-stats";
-import { effectiveInputUsdPerMTok, summarizePromptCacheInsights } from "./prompt-cache-insights";
 
 const T0 = Date.parse("2026-11-06T10:00:00.000Z");
 
@@ -95,18 +95,9 @@ describe("money stats", () => {
   });
 
   it("states the effective input rate as all spend over the work's input tokens", () => {
-    const price = resolveMoneyStatsPricer({
-      agent: { provider: "claude", model: "claude-opus-5-5" },
-      ttl: "5m",
-    })!;
-    const insights = summarizePromptCacheInsights({
-      requests: [entry(0, "turn", 0, 1_000_000), entry(60_000, "warm-up", 1_000_000)],
-      compactions: [],
-      cacheWindowMs: 5 * 60_000,
-      price,
-      nowMs: T0 + 120_000,
-    });
     // $5 of work and $0.20 of warm-up over the 1M tokens the work sent.
-    expect(effectiveInputUsdPerMTok(insights.cost)).toBeCloseTo(5.2, 9);
+    const cost = { workUsd: 5, warmUpUsd: 0.2, workInputTokens: 1_000_000 };
+    expect(effectiveInputUsdPerMTok(cost)).toBeCloseTo(5.2, 9);
+    expect(effectiveInputUsdPerMTok({ ...cost, workInputTokens: 0 })).toBeNull();
   });
 });

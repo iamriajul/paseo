@@ -95,8 +95,9 @@ function openInput(
 async function waitForEvent(
   events: ProviderEvent[],
   predicate: (event: ProviderEvent) => boolean,
+  timeout = 3_000,
 ): Promise<ProviderEvent> {
-  await expect.poll(() => events.find(predicate), { timeout: 3_000 }).toBeTruthy();
+  await expect.poll(() => events.find(predicate), { timeout }).toBeTruthy();
   return events.find(predicate)!;
 }
 
@@ -670,6 +671,9 @@ describe("runAcpProvider", () => {
       acpOptions: { loadReplayQuietPeriodMs: 1_000 },
     }).connect({ versions: [1], capabilities: ["prompt.message", "session.persistence"] });
     const events: ProviderEvent[] = [];
+    // Each open starts a process and then waits out the quiet period; a busy Windows runner can
+    // take over 2 s to start one.
+    const openTimeoutMs = 15_000;
     connection.onEvent((event) => events.push(event));
     try {
       await connection.send({
@@ -682,6 +686,7 @@ describe("runAcpProvider", () => {
       await waitForEvent(
         events,
         (event) => event.type === "request.failed" && event.requestId === "req-crash",
+        openTimeoutMs,
       );
       expect(events.some((event) => event.type === "session.ready")).toBe(false);
 
@@ -696,12 +701,13 @@ describe("runAcpProvider", () => {
       await waitForEvent(
         events,
         (event) => event.type === "session.ready" && event.requestId === "req-retry",
+        openTimeoutMs,
       );
     } finally {
       await connection.close();
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 40_000);
 
   it("keeps a multi-read tool result started during an event-loop stall past the quiet period", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "paseo-acp-large-stall-replay-"));

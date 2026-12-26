@@ -52,6 +52,26 @@ function parseLine(text: string): JournalLine | null {
   }
 }
 
+export function parsePromptCacheJournal(text: string): PromptCacheJournalHistory {
+  const history: PromptCacheJournalHistory = {
+    requests: [],
+    compactions: [],
+    accounts: [],
+    warmUpStops: [],
+  };
+  for (const raw of text.split("\n")) {
+    if (!raw.trim()) continue;
+    const line = parseLine(raw);
+    if (!line) continue;
+    const { type, ...entry } = line;
+    if (type === "request") history.requests.push(entry as PromptCacheHistoryEntry);
+    else if (type === "account") history.accounts.push(entry as GatewayAccountChange);
+    else if (type === "warm-up-stop") history.warmUpStops.push(entry as CacheWarmStop);
+    else history.compactions.push(entry as PromptCacheCompaction);
+  }
+  return history;
+}
+
 /**
  * Every main-thread request and compaction of an agent, one JSON line each. The snapshot carries
  * only the latest few requests because it rides on every update; the insights view reads the
@@ -162,6 +182,12 @@ export class PromptCacheJournal {
     });
   }
 
+  /** The agent's journal file, once every line queued for it is in; insights read it off-thread. */
+  async settledFile(agentId: string): Promise<string> {
+    await this.queues.get(agentId);
+    return this.filePath(agentId);
+  }
+
   /** Null when nothing was journaled yet; the caller falls back to the snapshot window. */
   async read(agentId: string): Promise<PromptCacheJournalHistory | null> {
     await this.queues.get(agentId);
@@ -172,23 +198,7 @@ export class PromptCacheJournal {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
     }
-    const history: PromptCacheJournalHistory = {
-      requests: [],
-      compactions: [],
-      accounts: [],
-      warmUpStops: [],
-    };
-    for (const raw of text.split("\n")) {
-      if (!raw.trim()) continue;
-      const line = parseLine(raw);
-      if (!line) continue;
-      const { type, ...entry } = line;
-      if (type === "request") history.requests.push(entry as PromptCacheHistoryEntry);
-      else if (type === "account") history.accounts.push(entry as GatewayAccountChange);
-      else if (type === "warm-up-stop") history.warmUpStops.push(entry as CacheWarmStop);
-      else history.compactions.push(entry as PromptCacheCompaction);
-    }
-    return history;
+    return parsePromptCacheJournal(text);
   }
 
   async delete(agentId: string): Promise<void> {

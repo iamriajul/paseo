@@ -68,7 +68,7 @@ class FakeClaudeSession implements AgentSession {
     supportsNativeFork: true,
   };
   readonly requests: string[] = [];
-  compaction: "works" | "fails" = "works";
+  compaction: "works" | "fails" | "never starts" = "works";
   closed = false;
   interrupts = 0;
   private readonly listeners = new Set<(event: AgentStreamEvent) => void>();
@@ -106,6 +106,7 @@ class FakeClaudeSession implements AgentSession {
   async startTurn(prompt: AgentPromptInput) {
     const text = typeof prompt === "string" ? prompt : JSON.stringify(prompt);
     this.requests.push(text);
+    if (text === "/compact" && this.compaction === "never starts") await new Promise(() => {});
     const turnId = `turn-${++this.turns}`;
     this.activeTurnId = turnId;
     setTimeout(() => {
@@ -190,7 +191,10 @@ interface Daemon {
   sessions: FakeClaudeSession[];
 }
 
-function openDaemon(dir: string, policy: { limit: number | null }): Daemon {
+function openDaemon(
+  dir: string,
+  policy: { limit: number | null; compactionTimeoutMs?: number },
+): Daemon {
   const logger = createTestLogger();
   const storage = new AgentStorage(join(dir, "agents"), logger);
   const sessions: FakeClaudeSession[] = [];
@@ -211,6 +215,7 @@ function openDaemon(dir: string, policy: { limit: number | null }): Daemon {
     agentManager: manager,
     agentStorage: storage,
     limit: () => policy.limit,
+    compactionTimeoutMs: policy.compactionTimeoutMs,
     logger,
   });
   manager.setCacheMissLimit(limit);
@@ -343,6 +348,21 @@ describe("passing the limit", () => {
     const block = (await daemon.storage.get(agentId))?.promptCache?.missBlock;
     expect(block).toMatchObject({ misses: 3 });
     expect(block?.compacted).toBeUndefined();
+  });
+
+  test("closes the process when the compaction never starts", async () => {
+    const dir = createHome();
+    const daemon = openDaemon(dir, { limit: 2, compactionTimeoutMs: 50 });
+    const { agentId, session } = await startAgent(daemon, dir);
+    session.compaction = "never starts";
+    await missTimes(daemon, agentId, session, 3);
+
+    await vi.waitFor(() => expect(session.closed).toBe(true));
+    await daemon.limit.settled(agentId);
+    await daemon.manager.flush();
+    expect((await daemon.storage.get(agentId))?.promptCache?.missBlock).toMatchObject({
+      misses: 3,
+    });
   });
 
   test("leaves agents alone while the setting is off", async () => {
@@ -565,6 +585,22 @@ describe("a blocked agent sends nothing", () => {
 });
 
 describe("clearing", () => {
+  test("lifts a stopped agent's block without opening its provider", async () => {
+    const { daemon, agentId } = await blockedAgent();
+    expect(daemon.manager.getAgent(agentId)).toBeNull();
+    const opened = daemon.sessions.length;
+
+    expect(await daemon.manager.clearPromptCacheMisses(agentId)).toBe(true);
+
+    expect(daemon.sessions).toHaveLength(opened);
+    const record = await daemon.storage.get(agentId);
+    expect(record?.promptCache?.missBlock).toBeUndefined();
+    expect(record?.promptCache?.missesCleared?.misses).toBe(3);
+    expect(record?.requiresAttention).toBe(false);
+    await startTurn(daemon, agentId, "again");
+    expect(daemon.sessions.at(-1)?.requests).toEqual(["again"]);
+  });
+
   test("lifts the block, counts from zero, and blocks again at the next excess", async () => {
     const { daemon, agentId } = await blockedAgent();
     await ensureAgentLoaded(agentId, {
@@ -576,7 +612,7 @@ describe("clearing", () => {
     await daemon.manager.clearAgentAttention(agentId);
     expect(daemon.manager.getAgent(agentId)?.attention.requiresAttention).toBe(true);
 
-    expect(daemon.manager.clearPromptCacheMisses(agentId)).toBe(true);
+    expect(await daemon.manager.clearPromptCacheMisses(agentId)).toBe(true);
     expect(daemon.manager.getAgent(agentId)?.attention.requiresAttention).toBe(false);
     const session = daemon.sessions.at(-1)!;
     await startTurn(daemon, agentId, "again");

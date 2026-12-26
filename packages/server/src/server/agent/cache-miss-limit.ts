@@ -135,6 +135,11 @@ export class CacheMissLimit {
       return at !== undefined && at >= startedAt;
     };
     const signal = AbortSignal.timeout(this.deps.compactionTimeoutMs ?? COMPACTION_TIMEOUT_MS);
+    // Raced against every step: a provider that never answers must not keep the process open.
+    let giveUp!: () => void;
+    const timedOut = new Promise<void>((resolve) => {
+      giveUp = resolve;
+    });
     // Codex compacts beside the turn, so only the compaction itself tells that it ended.
     let recorded!: () => void;
     const compacted = new Promise<void>((resolve) => {
@@ -146,8 +151,7 @@ export class CacheMissLimit {
       },
       { agentId, replayState: false },
     );
-    signal.addEventListener("abort", recorded, { once: true });
-    try {
+    const run = async () => {
       const sent = await send({
         agentManager,
         agentStorage,
@@ -158,16 +162,19 @@ export class CacheMissLimit {
         // A warm-up turn: it raises no attention and tells no subscribed parent it finished.
         runOptions: { isWarmPing: true, missLimitCompaction: true },
       });
-      if (sent.disposition === "skipped") return false;
       if (sent.disposition === "turn_started") {
         await sent.started;
         await agentManager.waitForAgentEvent(agentId, { waitForActive: true, signal });
-      } else {
+      } else if (sent.disposition !== "skipped") {
         await compacted;
       }
+    };
+    signal.addEventListener("abort", giveUp, { once: true });
+    try {
+      await Promise.race([run(), timedOut]);
       return compactedSince();
     } finally {
-      signal.removeEventListener("abort", recorded);
+      signal.removeEventListener("abort", giveUp);
       unsubscribe();
     }
   }

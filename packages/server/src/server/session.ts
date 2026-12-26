@@ -11298,13 +11298,7 @@ export class Session {
     let error: string | null = null;
     for (const agentId of msg.agentIds) {
       try {
-        // A stored agent loads without starting its process, so its count clears and persists.
-        await ensureAgentLoaded(agentId, {
-          agentManager: this.agentManager,
-          agentStorage: this.agentStorage,
-          logger: this.sessionLogger,
-        });
-        if (this.agentManager.clearPromptCacheMisses(agentId)) cleared.push(agentId);
+        if (await this.agentManager.clearPromptCacheMisses(agentId)) cleared.push(agentId);
       } catch (err) {
         this.sessionLogger.warn({ err, agentId }, "Clearing prompt cache misses failed");
         error = err instanceof Error ? err.message : String(err);

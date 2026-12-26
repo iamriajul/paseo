@@ -856,6 +856,12 @@ export type AttentionState =
     };
 
 /** Private helpers and background agents report to their creator, never to the user. */
+function withClearedMisses(promptCache: AgentPromptCacheState): AgentPromptCacheState {
+  const { missBlock: _missBlock, ...rest } = promptCache;
+  const totals = rest.totals ?? sumPromptCacheTotals(rest.history ?? []);
+  return { ...rest, missesCleared: { at: new Date().toISOString(), misses: totals.misses } };
+}
+
 function raisesAttention(agent: Pick<ManagedAgent, "internal" | "background">): boolean {
   return !agent.internal && !agent.background;
 }
@@ -5470,22 +5476,37 @@ export class AgentManager {
 
   /**
    * Clears the red miss count: it counts from the session's current miss total. Insights keep the
-   * full totals and journal. False when the agent has no prompt cache record to clear.
+   * full totals and journal. It is also the one way out of the cache miss limit's block, so it
+   * works on a stored agent without opening its provider, which may be off or gone by now. False
+   * when the agent has no prompt cache record to clear.
    */
-  clearPromptCacheMisses(agentId: string): boolean {
+  clearPromptCacheMisses(agentId: string): Promise<boolean> {
+    return this.runLifecycleMutation(agentId, async () => {
+      if (this.agents.has(agentId)) return this.clearLiveCacheMisses(agentId);
+      const registry = this.requireRegistry();
+      const record = await registry.get(agentId);
+      if (!record) throw new Error(`Agent ${agentId} not found`);
+      if (!record.promptCache) return false;
+      const nextRecord: StoredAgentRecord = {
+        ...record,
+        updatedAt: this.nextStoredUpdatedAt(record),
+        promptCache: withClearedMisses(record.promptCache),
+        ...(record.promptCache.missBlock
+          ? { requiresAttention: false, attentionReason: null, attentionTimestamp: null }
+          : {}),
+      };
+      await registry.upsert(nextRecord);
+      // A chat opened during the write loaded the record from before it.
+      if (!this.clearLiveCacheMisses(agentId)) this.dispatchStoredAgentState(nextRecord);
+      return true;
+    });
+  }
+
+  private clearLiveCacheMisses(agentId: string): boolean {
     const agent = this.agents.get(agentId);
     if (!agent?.promptCache) return false;
-    const totals =
-      agent.promptCache.totals ?? sumPromptCacheTotals(agent.promptCache.history ?? []);
-    agent.promptCache = {
-      ...agent.promptCache,
-      missesCleared: { at: new Date().toISOString(), misses: totals.misses },
-    };
-    // Clearing the count is also the one way out of the cache miss limit's block.
-    if (agent.promptCache.missBlock) {
-      delete agent.promptCache.missBlock;
-      agent.attention = { requiresAttention: false };
-    }
+    if (agent.promptCache.missBlock) agent.attention = { requiresAttention: false };
+    agent.promptCache = withClearedMisses(agent.promptCache);
     this.emitState(agent);
     return true;
   }

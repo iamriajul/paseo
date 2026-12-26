@@ -585,6 +585,8 @@ describe("ForgeService", () => {
           resolveRepoHost: async () => null,
           resolveOriginRepository: async () => "fork-owner/repo",
         });
+      // A developer may keep the same setting in their global Git config.
+      vi.stubEnv("GIT_CONFIG_GLOBAL", join(cwd, "no-global-config"));
       try {
         execFileSync("git", ["init", "-q"], { cwd });
         await expect(createService().getReferenceRepository?.({ cwd })).resolves.toBe(
@@ -593,6 +595,7 @@ describe("ForgeService", () => {
         execFileSync("git", ["config", "remote.origin.gh-resolved", "base"], { cwd });
         await expect(createService().getReferenceRepository?.({ cwd })).resolves.toBeNull();
       } finally {
+        vi.unstubAllEnvs();
         rmSync(cwd, { recursive: true, force: true });
       }
     });

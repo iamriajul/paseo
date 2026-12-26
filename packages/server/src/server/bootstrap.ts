@@ -40,6 +40,9 @@ import {
   DEFAULT_CACHE_EXPIRY_STOP_POLICY,
   DEFAULT_CHILD_REPORT_EXPIRED_CACHE_POLICY,
   DEFAULT_CACHE_WARM_MODE,
+  CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS,
+  DEFAULT_CACHE_MISS_LIMIT,
+  resolveCacheMissLimit,
   resolveCacheWarmMode,
   type CacheWarmMode,
   resolveCacheExpiryStopPolicy,
@@ -48,6 +51,7 @@ import {
   type ChildReportExpiredCachePolicy,
   resolvePromptCacheAnchorMs,
 } from "@getpaseo/protocol/agent-cache-warm";
+import { CacheMissLimit } from "./agent/cache-miss-limit.js";
 import { PromptCacheJournal } from "./agent/prompt-cache-journal.js";
 import {
   createGitRemotePollGate,
@@ -472,6 +476,9 @@ export interface PaseoDaemonConfig {
   cacheExpiryStop?: CacheExpiryStopPolicy;
   childReportExpiredCache?: ChildReportExpiredCachePolicy;
   cacheWarmMode?: CacheWarmMode;
+  cacheMissLimitEnabled?: boolean;
+  cacheMissLimit?: number;
+  cacheAutoCompactMinTokens?: number;
   enableTerminalAgentHooks?: boolean;
   appendSystemPrompt?: string;
   terminalProfiles?: TerminalProfile[];
@@ -679,6 +686,9 @@ function resolveInitialPromptCacheConfig(
   | "cacheExpiryStop"
   | "childReportExpiredCache"
   | "cacheWarmMode"
+  | "cacheMissLimitEnabled"
+  | "cacheMissLimit"
+  | "cacheAutoCompactMinTokens"
 > {
   return {
     cacheWarmSubagents: config.cacheWarmSubagents ?? true,
@@ -687,6 +697,10 @@ function resolveInitialPromptCacheConfig(
     childReportExpiredCache:
       config.childReportExpiredCache ?? DEFAULT_CHILD_REPORT_EXPIRED_CACHE_POLICY,
     cacheWarmMode: config.cacheWarmMode ?? DEFAULT_CACHE_WARM_MODE,
+    cacheMissLimitEnabled: config.cacheMissLimitEnabled ?? true,
+    cacheMissLimit: config.cacheMissLimit ?? DEFAULT_CACHE_MISS_LIMIT,
+    cacheAutoCompactMinTokens:
+      config.cacheAutoCompactMinTokens ?? CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS,
   };
 }
 
@@ -1402,6 +1416,7 @@ async function assemblePaseoDaemon({
     agentStorage,
     logger,
     isCacheAutoCompactByDefault: () => daemonConfigStore.get().cacheAutoCompact === true,
+    cacheAutoCompactMinTokens: () => daemonConfigStore.get().cacheAutoCompactMinTokens,
     warmsThroughFork: () => resolveCacheWarmMode(daemonConfigStore.get().cacheWarmMode) === "fork",
     warmsPastCap: (agentId) =>
       childReportPolicy() === "keep-warm" &&
@@ -1409,6 +1424,20 @@ async function assemblePaseoDaemon({
     readAccountBlock: readServingAccountBlock,
   });
   agentManager.setCacheWarmManager(cacheWarmManager);
+  agentManager.setCacheMissLimit(
+    new CacheMissLimit({
+      agentManager,
+      agentStorage,
+      logger,
+      limit: () => {
+        const current = daemonConfigStore.get();
+        return resolveCacheMissLimit({
+          enabled: current.cacheMissLimitEnabled,
+          limit: current.cacheMissLimit,
+        });
+      },
+    }),
+  );
   const wakeUpHolds = new WakeUpHolds({
     readBlock: readServingAccountBlock,
     cacheExpiresAtMs: async (agentId) => {
@@ -1473,11 +1502,13 @@ async function assemblePaseoDaemon({
       cacheWarmManager.schedule(agent.id);
     }
   });
-  daemonConfigStore.onFieldChange("daemon.cacheAutoCompact", () => {
-    for (const agent of agentManager.listAgents()) {
-      cacheWarmManager.schedule(agent.id);
-    }
-  });
+  for (const field of ["daemon.cacheAutoCompact", "daemon.cacheAutoCompactMinTokens"]) {
+    daemonConfigStore.onFieldChange(field, () => {
+      for (const agent of agentManager.listAgents()) {
+        cacheWarmManager.schedule(agent.id);
+      }
+    });
+  }
   daemonConfigStore.onFieldChange("daemon.autoResumeOnRateLimit", () => {
     if (daemonConfigStore.get().autoResumeOnRateLimit === false) {
       rateLimitAutoResumeManager.cancelAll();

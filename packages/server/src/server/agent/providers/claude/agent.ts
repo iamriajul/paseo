@@ -3328,6 +3328,8 @@ class ClaudeAgentSession implements AgentSession {
   /** The current Claude session's own total, as its latest result reported it. */
   private sessionCostUsd = 0;
   private pendingInterruptAbort = false;
+  /** This Claude Code reports a pushed message's command_lifecycle, so an unstarted one is known. */
+  private announcesStarts = false;
   /**
    * Whether Claude's main session is inside one of its own turns: set by system/init and by a
    * pushed message's command_lifecycle "started" (/compact works for seconds before its init),
@@ -5563,6 +5565,7 @@ class ClaudeAgentSession implements AgentSession {
       prompt_cache_ttl: _promptCacheTtl,
       cache_warm: _cacheWarm,
       cache_auto_compact: _cacheAutoCompact,
+      cache_auto_compact_min_tokens: _cacheAutoCompactMinTokens,
       cache_warm_max_pings: _cacheWarmMaxPings,
       auto_compact_window: _autoCompactWindow,
       sessionAffinityId,
@@ -6376,14 +6379,22 @@ class ClaudeAgentSession implements AgentSession {
     }
   }
 
+  /** Claude Code holds a prompt it has not started; false on a version that never says so. */
+  private hasUnstartedPrompt(): boolean {
+    return this.announcesStarts && [...this.unstartedMessages.values()].includes("prompt");
+  }
+
   private shouldSuppressStaleResult(message: SDKMessage): boolean {
     // Suppress stale results from interrupted requests. The cancel path already
     // emitted the terminal event; this result is leftover from the killed API
     // request. Consume the flag on ANY result so it doesn't linger.
     if (message.type === "result" && this.pendingInterruptAbort) {
       this.pendingInterruptAbort = false;
-      if (message.subtype !== "success") {
-        this.logger.debug("Suppressing stale non-success result from interrupted request");
+      // An interrupted turn whose answer was already complete still ends in success. While Claude
+      // has not started the prompt sent since, that success is the interrupted turn's, and taking
+      // it for the new turn's would end a turn that has not begun.
+      if (message.subtype !== "success" || this.hasUnstartedPrompt()) {
+        this.logger.debug("Suppressing stale result from interrupted request");
         return true;
       }
     }
@@ -6871,7 +6882,9 @@ class ClaudeAgentSession implements AgentSession {
    */
   private forgetStartedMessage(message: unknown): void {
     const lifecycle = readClaudeCommandLifecycle(message);
-    if (!lifecycle || lifecycle.state === "queued") return;
+    if (!lifecycle) return;
+    this.announcesStarts = true;
+    if (lifecycle.state === "queued") return;
     this.unstartedMessages.delete(lifecycle.commandUuid);
     this.permissionClearingSteerUuids.delete(lifecycle.commandUuid);
   }

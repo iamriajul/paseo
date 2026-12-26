@@ -3,6 +3,7 @@ import { useHosts } from "@/runtime/host-runtime";
 import { DEFAULT_HOST_ICON, type HostBadgeModel } from "@/hosts/appearance";
 import { useHostBadges } from "@/hosts/use-host-badges";
 import {
+  CacheMissItem,
   selectWorkspaceMetaFacts,
   WorkspaceMetaLine,
 } from "@/components/sidebar/workspace-meta-row";
@@ -304,6 +305,12 @@ function SubagentsTrackRow({
             <SubagentFacts rowId={row.id} text={presentation.subtitle} />
           )}
         </View>
+        {row.kind === "paseo" ? (
+          <CacheMissItem
+            misses={row.cacheMisses}
+            testID={`subagents-track-row-cache-misses-${row.id}`}
+          />
+        ) : null}
         {row.kind === "paseo" || showProviderArchive ? (
           <SubagentRowActions
             rowId={row.id}

@@ -35,6 +35,12 @@ import {
   ONE_HOUR_CACHE_WARM_MAX_PINGS,
   isCacheWarmMaxPingsValue,
   type PromptCacheCompaction,
+  type PromptCacheMissBlock,
+  promptCacheMissesTowardLimit,
+  CACHE_AUTO_COMPACT_MIN_TOKENS_CEILING,
+  CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID,
+  CACHE_AUTO_COMPACT_MIN_TOKENS_FLOOR,
+  isCacheAutoCompactMinTokensValue,
   type AgentPromptCacheState,
   type GatewayAccountChange,
   type CacheWarmStop,
@@ -43,6 +49,7 @@ import {
   sumPromptCacheTotals,
 } from "@getpaseo/protocol/agent-cache-warm";
 import { resolveAgentPromptCacheExpiresAtMs } from "./prompt-cache-expiry.js";
+import { AgentCacheMissBlockedError, type CacheMissLimit } from "./cache-miss-limit.js";
 import {
   AgentModeUnavailableError,
   AgentTurnBusyError,
@@ -848,6 +855,12 @@ export type AttentionState =
       attentionTimestamp: Date;
     };
 
+function withClearedMisses(promptCache: AgentPromptCacheState): AgentPromptCacheState {
+  const { missBlock: _missBlock, ...rest } = promptCache;
+  const totals = rest.totals ?? sumPromptCacheTotals(rest.history ?? []);
+  return { ...rest, missesCleared: { at: new Date().toISOString(), misses: totals.misses } };
+}
+
 /** Private helpers and background agents report to their creator, never to the user. */
 function raisesAttention(agent: Pick<ManagedAgent, "internal" | "background">): boolean {
   return !agent.internal && !agent.background;
@@ -1622,6 +1635,7 @@ export class AgentManager {
   private cacheWarmManager: AgentCacheWarmManager | null = null;
   private readonly claudeForkSdk: ClaudeRewindSdk;
   private promptCacheJournal: PromptCacheJournal | null = null;
+  private cacheMissLimit: CacheMissLimit | null = null;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
   private readonly beforeSteerUnavailableFallback?: AgentManagerOptions["beforeSteerUnavailableFallback"];
   private readonly resolveWorkspaceProjectResourceApproval:
@@ -1684,6 +1698,38 @@ export class AgentManager {
 
   setCacheWarmManager(manager: AgentCacheWarmManager | null): void {
     this.cacheWarmManager = manager;
+  }
+
+  setCacheMissLimit(limit: CacheMissLimit | null): void {
+    this.cacheMissLimit = limit;
+  }
+
+  /** The cache miss limit's block on a loaded agent. */
+  getMissBlock(agentId: string): PromptCacheMissBlock | null {
+    return this.agents.get(agentId)?.promptCache?.missBlock ?? null;
+  }
+
+  /**
+   * Throws when the cache miss limit blocked the agent, loaded or only stored. A sender asks before
+   * it saves a message or loads the agent; `assertMayRequest` still guards the provider itself.
+   */
+  assertAcceptsPrompts(agentId: string): Promise<void> | undefined {
+    // Answered at once for a loaded agent, so a message keeps the place it was admitted in.
+    this.assertMayRequest(agentId);
+    if (this.agents.has(agentId) || !this.registry) return undefined;
+    return this.registry.get(agentId).then((record) => {
+      const block = record?.promptCache?.missBlock;
+      if (block) throw new AgentCacheMissBlockedError(agentId, block);
+      return undefined;
+    });
+  }
+
+  /** The gate in front of every call that makes the provider send a request. */
+  private assertMayRequest(agentId: string, options?: AgentRunOptions): void {
+    const block = this.getMissBlock(agentId);
+    if (block && !options?.missLimitCompaction) {
+      throw new AgentCacheMissBlockedError(agentId, block);
+    }
   }
 
   setPromptCacheJournal(journal: PromptCacheJournal | null): void {
@@ -4887,6 +4933,7 @@ export class AgentManager {
         consecutiveWarmPings: record.consecutiveWarmPings ?? undefined,
         totalWarmPings: record.totalWarmPings ?? undefined,
         warmUpCostUsd: record.warmUpCostUsd ?? undefined,
+        promptCache: record.promptCache,
         gatewayAccounts: record.gatewayAccounts,
         ...(record.cacheWarmPause ? { cacheWarmPause: record.cacheWarmPause } : {}),
         lastUsage: record.lastUsage,
@@ -5104,7 +5151,11 @@ export class AgentManager {
           if (CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID in patch) {
             this.cacheWarmManager?.onTtlChanged(agentId);
           }
-          if (CACHE_AUTO_COMPACT_FEATURE_ID in patch || CACHE_WARM_MAX_PINGS_FEATURE_ID in patch) {
+          if (
+            CACHE_AUTO_COMPACT_FEATURE_ID in patch ||
+            CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID in patch ||
+            CACHE_WARM_MAX_PINGS_FEATURE_ID in patch
+          ) {
             this.cacheWarmManager?.schedule(agentId);
           }
           this.touchUpdatedAt(agent);
@@ -5135,6 +5186,16 @@ export class AgentManager {
             {
               path: [key],
               message: `${key} expects a whole number from 1 to ${ONE_HOUR_CACHE_WARM_MAX_PINGS}`,
+            },
+          ]);
+        }
+        daemonCachePatch[key] = value;
+      } else if (key === CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID) {
+        if (value !== null && !isCacheAutoCompactMinTokensValue(value)) {
+          throw new ProviderOptionsValidationError(provider, [
+            {
+              path: [key],
+              message: `${key} expects a whole number of tokens from ${CACHE_AUTO_COMPACT_MIN_TOKENS_FLOOR} to ${CACHE_AUTO_COMPACT_MIN_TOKENS_CEILING}`,
             },
           ]);
         }
@@ -5416,19 +5477,82 @@ export class AgentManager {
 
   /**
    * Clears the red miss count: it counts from the session's current miss total. Insights keep the
-   * full totals and journal. False when the agent has no prompt cache record to clear.
+   * full totals and journal. It is also the one way out of the cache miss limit's block, so it
+   * works on a stored agent without opening its provider, which may be off or gone by now. False
+   * when the agent has no prompt cache record to clear.
    */
-  clearPromptCacheMisses(agentId: string): boolean {
+  clearPromptCacheMisses(agentId: string): Promise<boolean> {
+    return this.runLifecycleMutation(agentId, async () => {
+      if (this.agents.has(agentId)) return this.clearLiveCacheMisses(agentId);
+      const registry = this.requireRegistry();
+      const record = await registry.get(agentId);
+      if (!record) throw new Error(`Agent ${agentId} not found`);
+      if (!record.promptCache) return false;
+      const nextRecord: StoredAgentRecord = {
+        ...record,
+        updatedAt: this.nextStoredUpdatedAt(record),
+        promptCache: withClearedMisses(record.promptCache),
+        ...(record.promptCache.missBlock
+          ? { requiresAttention: false, attentionReason: null, attentionTimestamp: null }
+          : {}),
+      };
+      await registry.upsert(nextRecord);
+      // A chat opened during the write loaded the record from before it.
+      if (!this.clearLiveCacheMisses(agentId)) this.dispatchStoredAgentState(nextRecord);
+      return true;
+    });
+  }
+
+  private clearLiveCacheMisses(agentId: string): boolean {
     const agent = this.agents.get(agentId);
     if (!agent?.promptCache) return false;
-    const totals =
-      agent.promptCache.totals ?? sumPromptCacheTotals(agent.promptCache.history ?? []);
-    agent.promptCache = {
-      ...agent.promptCache,
-      missesCleared: { at: new Date().toISOString(), misses: totals.misses },
-    };
+    if (agent.promptCache.missBlock) agent.attention = { requiresAttention: false };
+    agent.promptCache = withClearedMisses(agent.promptCache);
     this.emitState(agent);
     return true;
+  }
+
+  /** Blocks the agent when this request took its misses over the host's limit. */
+  private applyMissLimit(agent: ActiveManagedAgent): void {
+    const limit = this.cacheMissLimit?.limit() ?? null;
+    if (limit === null || agent.internal || !agent.promptCache || agent.promptCache.missBlock) {
+      return;
+    }
+    const misses = promptCacheMissesTowardLimit(agent.promptCache);
+    if (misses <= limit) return;
+    agent.promptCache = {
+      ...agent.promptCache,
+      missBlock: { at: new Date().toISOString(), misses, limit },
+    };
+    this.raiseErrorAttention(agent);
+    this.emitState(agent);
+    void this.cacheMissLimit?.enforce(agent.id);
+  }
+
+  /** Records that the block at `at` compacted the agent; a block cleared meanwhile is gone. */
+  markMissBlockCompacted(agentId: string, at: string): void {
+    const agent = this.agents.get(agentId);
+    const block = agent?.promptCache?.missBlock;
+    if (!agent?.promptCache || block?.at !== at) return;
+    agent.promptCache = { ...agent.promptCache, missBlock: { ...block, compacted: true } };
+    this.emitState(agent, { isWarmPing: true });
+  }
+
+  /**
+   * Stops a blocked agent's process, so its background tasks and timers cannot wake it. A user who
+   * cleared the block meanwhile keeps the process, and a prompt sent then waits for this to settle.
+   */
+  async closeBlockedRuntime(agentId: string): Promise<void> {
+    if (!this.getMissBlock(agentId) || !this.registry) return;
+    this.collectingRuntimes.add(agentId);
+    try {
+      await this.runLifecycleMutation(agentId, async () => {
+        if (!this.agents.has(agentId)) return;
+        await this.closeAgentRuntime(agentId, () => this.getMissBlock(agentId) !== null);
+      });
+    } finally {
+      this.collectingRuntimes.delete(agentId);
+    }
   }
 
   /** Warm-up closed the user's unanswered question; the agent shows it until the user writes. */
@@ -5485,7 +5609,8 @@ export class AgentManager {
   private async clearAgentAttentionUnlocked(agentId: string): Promise<void> {
     const agent = this.agents.get(agentId);
     if (agent) {
-      if (agent.attention.requiresAttention) {
+      // Reading the chat does not lift the cache miss limit's block, so the lists keep showing it.
+      if (agent.attention.requiresAttention && !agent.promptCache?.missBlock) {
         if ((await this.registry?.get(agentId))?.archivedAt) {
           return;
         }
@@ -5501,6 +5626,7 @@ export class AgentManager {
     if (!record || record.internal || record.archivedAt || record.requiresAttention !== true) {
       return;
     }
+    if (record.promptCache?.missBlock) return;
     const nextRecord: StoredAgentRecord = {
       ...record,
       updatedAt: this.nextStoredUpdatedAt(record),
@@ -5863,6 +5989,7 @@ export class AgentManager {
   ): Promise<boolean> {
     const agent = await this.findOutOfBandRecipient(agentId);
     if (!agent) return false;
+    this.assertMayRequest(agentId, options);
     // Providers parse slash commands from the raw text, so a command another agent sent
     // must reach them without its sender envelope.
     const agentMessage = typeof prompt === "string" ? parseAgentMessage(prompt) : null;
@@ -6120,6 +6247,7 @@ export class AgentManager {
       await this.settleOpenRewind(agent, { judge: false });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
       this.trackPendingSubmittedPrompt(options, effectivePrompt);
+      this.assertMayRequest(agentId, options);
       const result = await agent.session.startTurn(effectivePrompt, toProviderRunOptions(options));
       if (pendingRun.settled) {
         this.clearPendingSubmittedPrompt(options);
@@ -6287,6 +6415,7 @@ export class AgentManager {
     const existingAgent = this.requireSessionAgent(agentId);
     if (this.historySessions.has(existingAgent.session))
       return this.streamAfterHistoryLoad(agentId, prompt, options, promptStart);
+    this.assertMayRequest(agentId, options);
     this.logger.trace(
       {
         agentId,
@@ -6361,7 +6490,7 @@ export class AgentManager {
       agent.activeForegroundTurnId = turnId;
       agent.activeTurnIsWarmPing = options?.isWarmPing ?? false;
       this.openActiveTurn(agent, turnId, turnStartedAt);
-      agent.attention = { requiresAttention: false };
+      if (!options?.missLimitCompaction) agent.attention = { requiresAttention: false };
       agent.lifecycle = "running";
       this.touchUpdatedAt(agent);
       const submittedPromptReady = this.publishAcceptedForegroundStart({
@@ -6637,6 +6766,8 @@ export class AgentManager {
     // below, so the prompt waits for it to end, as a refused steer does.
     await this.promptDispatchGate.untilCompactionEnds(agentId);
     this.requireSessionAgent(agentId);
+    // Before the running turn is cancelled for a prompt that may not start.
+    this.assertMayRequest(agentId, options);
     return this.replaceRunInForegroundLane(agentId, prompt, options, promptStart);
   }
 
@@ -6782,6 +6913,7 @@ export class AgentManager {
       this.agentStreamCoalescer.flushFor(agent.id);
       await this.timeline.settled({ agentId: agent.id });
       this.assertSteerAdmissionOwnsTurn(agent, expectedTurnId);
+      this.assertMayRequest(agent.id);
       const barrier: SteerEventBarrier = { events: [] };
       this.steerEventBarriers.set(agent.id, barrier);
       try {
@@ -7647,6 +7779,8 @@ export class AgentManager {
     model?: string;
   }): Promise<{ agentId: string; workspaceId: string }> {
     const source = this.requireSessionAgent(input.sourceAgentId);
+    // A fork starts with the source's whole context, so it would only move the misses.
+    this.assertMayRequest(source.id);
     if (source.capabilities.supportsNativeFork !== true) {
       throw new Error("Provider does not support native fork");
     }
@@ -7751,6 +7885,7 @@ export class AgentManager {
     boundaryCursor?: { epoch: string; seq: number };
   }): Promise<{ agentId: string; workspaceId: string }> {
     const source = this.requireSessionAgent(input.sourceAgentId);
+    this.assertMayRequest(source.id);
     const { sourceSessionId, workspaceId, transcriptPath } =
       await this.requireSideQuestionSource(source);
     const earlier = Boolean(input.boundaryMessageId || input.boundaryCursor);
@@ -9601,6 +9736,7 @@ export class AgentManager {
    */
   async warmPromptCache(agentId: string): Promise<boolean> {
     const agent = this.requireSessionAgent(agentId);
+    this.assertMayRequest(agentId);
     const result = await agent.session.warmPromptCache?.();
     if (!result || promptCacheInputTokens(result) === 0) return false;
     const { costUsd, ...tokens } = result;
@@ -9645,6 +9781,7 @@ export class AgentManager {
     if (!sample.isWarmPing && !hasNoPromptCache(sample)) {
       this.cacheWarmManager?.onRequestRecorded(agent.id);
     }
+    this.applyMissLimit(agent);
   }
 
   /**
@@ -9686,8 +9823,10 @@ export class AgentManager {
       at: new Date().toISOString(),
       trigger,
       ...(item.preTokens === undefined ? {} : { preTokens: item.preTokens }),
-      // Only the idle-cap compaction sends /compact inside a warm-up turn.
-      ...(agent.activeTurnIsWarmPing && trigger === "manual" ? { atIdleCap: true } : {}),
+      // Only the idle cap and the cache miss limit send /compact inside a warm-up turn.
+      ...(agent.activeTurnIsWarmPing && trigger === "manual" && !agent.promptCache?.missBlock
+        ? { atIdleCap: true }
+        : {}),
     };
     const before = agent.promptCache;
     const next = recordPromptCacheCompaction(before, compaction);
@@ -9851,11 +9990,16 @@ export class AgentManager {
     agent.lastError = undefined;
     // Nobody read the agent, so an unread finish stays unread. Clearing it would make every
     // turn the agent starts on its own, such as a reaction to background output, notify again.
-    if (agent.attention.requiresAttention && agent.attention.attentionReason === "error") {
+    if (
+      agent.attention.requiresAttention &&
+      agent.attention.attentionReason === "error" &&
+      !agent.promptCache?.missBlock
+    ) {
       agent.attention = { requiresAttention: false };
     }
     agent.lifecycle = "running";
     this.emitState(agent);
+    if (agent.promptCache?.missBlock) void this.cacheMissLimit?.stopSelfStartedTurn(agent.id);
   }
 
   private async onStreamPermissionRequested(params: {

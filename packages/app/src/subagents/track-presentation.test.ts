@@ -26,6 +26,8 @@ function row(
         ? { phase: "open", turnId: null, startedAt: null, cancellationRequestId: null }
         : { phase: "idle", cancellationRequestId: null }),
     requiresAttention: overrides.requiresAttention ?? false,
+    cacheMisses: overrides.cacheMisses ?? 0,
+    cacheMissBlocked: overrides.cacheMissBlocked ?? false,
     backgroundWork: overrides.backgroundWork,
     waitingOn: overrides.waitingOn,
     createdAt: overrides.createdAt ?? new Date("2026-04-20T00:00:00.000Z"),
@@ -64,6 +66,12 @@ describe("buildSubagentPillPresentation", () => {
       ],
       accessibilityLabel: "1 working, 2 waiting",
     });
+  });
+
+  it("shows a child the cache miss limit stopped as failed, and leaves it out of archiving", () => {
+    const blocked = row({ id: "blocked", status: "closed", cacheMissBlocked: true });
+    expect(pill([blocked]).segments).toEqual([{ bucket: "failed", text: "1 failed" }]);
+    expect(countFinishedSubagents([blocked, row({ id: "done", status: "closed" })])).toBe(1);
   });
 
   it("counts every child in the state it reports", () => {

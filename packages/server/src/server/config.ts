@@ -1,4 +1,6 @@
 import {
+  CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS,
+  DEFAULT_CACHE_MISS_LIMIT,
   resolveCacheExpiryStopPolicy,
   resolveChildReportExpiredCachePolicy,
   resolveCacheWarmMode,
@@ -639,6 +641,10 @@ function resolveCacheAndResumePolicies(persisted: ReturnType<typeof loadPersiste
       persisted.daemon?.childReportExpiredCache,
     ),
     cacheWarmMode: resolveCacheWarmMode(persisted.daemon?.cacheWarmMode),
+    cacheMissLimitEnabled: persisted.daemon?.cacheMissLimitEnabled ?? true,
+    cacheMissLimit: persisted.daemon?.cacheMissLimit ?? DEFAULT_CACHE_MISS_LIMIT,
+    cacheAutoCompactMinTokens:
+      persisted.daemon?.cacheAutoCompactMinTokens ?? CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS,
   };
 }
 
@@ -700,6 +706,9 @@ export type ResolvedDaemonSettings = Pick<
   | "cacheExpiryStop"
   | "childReportExpiredCache"
   | "cacheWarmMode"
+  | "cacheMissLimitEnabled"
+  | "cacheMissLimit"
+  | "cacheAutoCompactMinTokens"
   | "agentGateway"
   | "enableTerminalAgentHooks"
   | "appendSystemPrompt"

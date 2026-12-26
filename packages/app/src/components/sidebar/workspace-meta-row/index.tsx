@@ -427,6 +427,30 @@ const CHECK_STATE_ACCESSIBLE_KEYS = {
   running: "workspace.git.pr.checksSummary.runningAccessible",
 } as const;
 
+/** The red count of uncleared prompt-cache misses, on a workspace row and a subagent row. */
+export function CacheMissCount({ misses, testID }: { misses: number; testID: string }) {
+  return (
+    <Text style={styles.cacheMissText} testID={testID}>
+      {misses}
+    </Text>
+  );
+}
+
+/** The count with its cache icon, for a row that shows no warm-up countdown. */
+export function CacheMissItem({ misses, testID }: { misses: number; testID: string }) {
+  const { t } = useTranslation();
+  if (misses <= 0) return null;
+  return (
+    <View
+      style={styles.item}
+      accessibilityLabel={t("workspace.cacheWarm.missesAccessibilityLabel", { count: misses })}
+    >
+      <ThemedDatabase size={META_ICON_SIZE} uniProps={mutedMapping} />
+      <CacheMissCount misses={misses} testID={testID} />
+    </View>
+  );
+}
+
 function CacheWarmItem({
   text,
   capped,
@@ -468,9 +492,7 @@ function CacheWarmItem({
       ) : null}
       {text && misses > 0 ? <Text style={styles.heartbeatText}>·</Text> : null}
       {misses > 0 ? (
-        <Text style={styles.cacheMissText} testID="sidebar-workspace-cache-misses">
-          {misses}
-        </Text>
+        <CacheMissCount misses={misses} testID="sidebar-workspace-cache-misses" />
       ) : null}
     </View>
   );

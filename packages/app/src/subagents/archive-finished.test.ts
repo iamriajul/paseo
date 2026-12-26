@@ -17,6 +17,8 @@ function paseo(id: string, status: PaseoSubagentRow["status"] = "idle"): PaseoSu
         ? { phase: "open", turnId: null, startedAt: null, cancellationRequestId: null }
         : { phase: "idle", cancellationRequestId: null },
     requiresAttention: false,
+    cacheMisses: 0,
+    cacheMissBlocked: false,
     createdAt: new Date(),
   };
 }

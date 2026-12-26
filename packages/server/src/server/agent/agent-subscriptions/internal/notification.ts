@@ -7,6 +7,7 @@ export type SubscriptionNotificationReason =
   | "needs permission"
   | "was closed"
   | "was canceled"
+  | "was blocked"
   | "was archived"
   | "was deleted";
 
@@ -17,6 +18,7 @@ export const subscriptionNotificationEvents = {
   "needs permission": "permission-required",
   "was closed": "closed",
   "was canceled": "errored",
+  "was blocked": "errored",
   "was archived": "closed",
   "was deleted": "closed",
 } as const;
@@ -53,6 +55,17 @@ function formatUndeliveredNotificationBody(
   return sections.join("\n\n");
 }
 
+function formatErrorSection(params: SubscriptionNotificationBodyInput): string | null {
+  const error = params.error?.trim();
+  if (!error) return null;
+  // Paseo's own explanation, already a whole sentence.
+  if (params.reason === "was blocked") return error;
+  if (params.reason !== "errored" && params.reason !== "was canceled") return null;
+  if (error.length <= NOTIFICATION_ERROR_LIMIT) return `Error: ${error}`;
+  const omitted = error.length - NOTIFICATION_ERROR_LIMIT;
+  return `Error: ${error.slice(0, NOTIFICATION_ERROR_LIMIT)}\n[truncated ${omitted} chars]`;
+}
+
 export function formatSubscriptionNotificationBody(
   params: SubscriptionNotificationBodyInput,
 ): string {
@@ -80,14 +93,8 @@ export function formatSubscriptionNotificationBody(
   const sections = [statusLine];
   if (params.serverId) sections.push(`Server: ${params.serverId}`);
 
-  if ((params.reason === "errored" || params.reason === "was canceled") && params.error?.trim()) {
-    let errorDetail = params.error.trim();
-    if (errorDetail.length > NOTIFICATION_ERROR_LIMIT) {
-      const omitted = errorDetail.length - NOTIFICATION_ERROR_LIMIT;
-      errorDetail = `${errorDetail.slice(0, NOTIFICATION_ERROR_LIMIT)}\n[truncated ${omitted} chars]`;
-    }
-    sections.push(`Error: ${errorDetail}`);
-  }
+  const errorSection = formatErrorSection(params);
+  if (errorSection) sections.push(errorSection);
 
   if (params.reason === "was archived" || params.reason === "was deleted") {
     sections.push("Your subscription to this agent has been removed.");

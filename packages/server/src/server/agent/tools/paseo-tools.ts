@@ -759,6 +759,18 @@ function resolveTerminalKeyToken({ key, literal, preamble }: TerminalKeyTokenInp
   );
 }
 
+/** Orchestrators switched warm-up off to save pings and then drove the agent into misses. */
+const CACHE_WARM_GUIDANCE =
+  "Leave cache_warm on for a Claude agent you will prompt again. Turning it off is not needed to save pings: compacting an agent already pauses warm-up until its next message, and an idle agent stops being warmed at its cap. " +
+  "With prompt_cache_ttl 5m and cache_warm off, the agent misses the cache on every step or wait longer than five minutes and rewrites its whole context each time. " +
+  "An agent over the host's cache miss limit is stopped until the user clears it. The switch stays as you set it until someone changes it back.";
+
+function cacheWarmGuidanceFor(features: Record<string, unknown> | undefined): {
+  guidance?: string;
+} {
+  return features?.cache_warm === false ? { guidance: CACHE_WARM_GUIDANCE } : {};
+}
+
 export function createPaseoToolCatalog(options: PaseoToolHostDependencies): PaseoToolCatalog {
   return createToolCatalog(options, options.callerAgentId ? "agent" : "top-level");
 }
@@ -1409,7 +1421,10 @@ function createToolCatalog(
       features: z
         .record(z.string(), z.unknown())
         .optional()
-        .describe("Provider-specific feature values, for example { fast_mode: true } for Codex."),
+        .describe(
+          "Provider-specific feature values, for example { fast_mode: true } for Codex. " +
+            CACHE_WARM_GUIDANCE,
+        ),
     })
     .strict();
   const InspectProviderSettingsInputSchema = z
@@ -3249,6 +3264,7 @@ function createToolCatalog(
       },
       outputSchema: {
         success: z.boolean(),
+        guidance: z.string().optional(),
       },
     },
     async ({ agentId: requestedAgentId, name, labels, settings }) => {
@@ -3284,7 +3300,10 @@ function createToolCatalog(
 
       return {
         content: [],
-        structuredContent: ensureValidJson({ success: true }),
+        structuredContent: ensureValidJson({
+          success: true,
+          ...cacheWarmGuidanceFor(settings?.features),
+        }),
       };
     },
   );

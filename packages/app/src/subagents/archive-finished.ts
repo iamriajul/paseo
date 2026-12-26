@@ -65,7 +65,10 @@ function hasNothingPending(agent: Pick<ManagedSubagentSnapshot, "backgroundWork"
 }
 
 export function isFinishedSubagent(row: SubagentRow): boolean {
-  if (row.kind === "paseo") return isArchivableManagedStatus(row.status) && hasNothingPending(row);
+  if (row.kind === "paseo") {
+    // One the cache miss limit stopped was cut off mid-work and waits for the user.
+    return !row.cacheMissBlocked && isArchivableManagedStatus(row.status) && hasNothingPending(row);
+  }
   return row.status === "completed" || row.status === "failed" || row.status === "canceled";
 }
 

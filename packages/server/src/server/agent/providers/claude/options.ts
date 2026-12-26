@@ -1,3 +1,7 @@
+import {
+  CACHE_AUTO_COMPACT_MIN_TOKENS_CEILING,
+  CACHE_AUTO_COMPACT_MIN_TOKENS_FLOOR,
+} from "@getpaseo/protocol/agent-cache-warm";
 import type { ProviderOptions, ToolPolicy } from "@getpaseo/protocol/agent-types";
 import { z } from "zod";
 
@@ -66,6 +70,12 @@ export const ClaudeProviderOptionsSchema = z
     cache_warm: z.boolean().optional(),
     /** Daemon-owned cache policy overrides stored alongside providerOptions. */
     cache_auto_compact: z.boolean().optional(),
+    cache_auto_compact_min_tokens: z
+      .number()
+      .int()
+      .min(CACHE_AUTO_COMPACT_MIN_TOKENS_FLOOR)
+      .max(CACHE_AUTO_COMPACT_MIN_TOKENS_CEILING)
+      .optional(),
     cache_warm_max_pings: z.number().int().min(1).max(12).optional(),
     /** Per-profile/session override for CLAUDE_CODE_AUTO_COMPACT_WINDOW. */
     auto_compact_window: z.enum(CLAUDE_AUTO_COMPACT_WINDOW_VALUES).optional(),

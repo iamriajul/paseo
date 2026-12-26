@@ -9,6 +9,7 @@ import type {
   AgentPromptSource,
   RecipientClosureReason,
 } from "../agent-messages/index.js";
+import { describeCacheMissBlock } from "../cache-miss-limit.js";
 import { HostObservationError } from "../host-operations/index.js";
 import {
   formatSubscriptionNotificationBody,
@@ -976,6 +977,19 @@ export function createAgentSubscriptions(deps: AgentSubscriptionsDependencies): 
       return `err:${errorDetail ?? ""}`;
     }
 
+    /** The cache miss limit ends a turn as a cancel; the subscriber needs to hear why. */
+    function describeErrorOutcome(
+      event: Extract<SubscriptionObservationEvent, { kind: "outcome" }>,
+    ): { reason: SubscriptionNotificationReason; errorDetail: string | null } {
+      const missBlock = event.final?.promptCache?.missBlock;
+      if (missBlock)
+        return { reason: "was blocked", errorDetail: describeCacheMissBlock(missBlock) };
+      return {
+        reason: event.reason === "was canceled" ? "was canceled" : "errored",
+        errorDetail: event.error ?? event.final?.lastError ?? null,
+      };
+    }
+
     async function handleErrorOutcomeEvent(
       event: Extract<SubscriptionObservationEvent, { kind: "outcome" }>,
     ): Promise<void> {
@@ -986,7 +1000,7 @@ export function createAgentSubscriptions(deps: AgentSubscriptionsDependencies): 
       if (archivingLocalCancel || (watch.awaitingInitialRun && event.fromInitial)) {
         return;
       }
-      const errorDetail = event.error ?? event.final?.lastError ?? null;
+      const { reason, errorDetail } = describeErrorOutcome(event);
       const token = resolveErrorToken(event, errorDetail);
       if (!watch.wasActive && !event.turnId && !event.fromInitial) {
         refreshAwaitedCounts([watch.record.subscriberAgentId]);
@@ -996,8 +1010,6 @@ export function createAgentSubscriptions(deps: AgentSubscriptionsDependencies): 
         markSettledWithoutNotify();
         return;
       }
-      const reason: SubscriptionNotificationReason =
-        event.reason === "was canceled" ? "was canceled" : "errored";
       await deliverNotification({
         watch,
         subscriberAgentId: watch.record.subscriberAgentId,

@@ -580,6 +580,10 @@ async function isFirstSideQuestionPrompt(
 async function prepareAgentForDispatch(
   params: Omit<SendPromptToAgentParams, "source" | "messageId">,
 ): Promise<"skip_archived" | "ready"> {
+  // Before an archived agent is brought back or a stored one is loaded for a refused prompt.
+  if (!params.runOptions?.missLimitCompaction) {
+    await params.agentManager.assertAcceptsPrompts(params.agentId);
+  }
   const unarchive = params.unarchive ?? true;
   const record = await params.agentStorage.get(params.agentId);
   let archivedAtToRestore: string | null = null;

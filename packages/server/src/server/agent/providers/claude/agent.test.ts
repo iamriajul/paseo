@@ -6437,6 +6437,38 @@ describe("ClaudeAgentSession context window usage", () => {
     }
   });
 
+  test("the finished answer of an interrupted turn does not end the turn sent after it", async () => {
+    // The answer was already complete when the interrupt landed, so its success result arrives
+    // once the next prompt is queued but before Claude Code starts it.
+    const session = await createSessionForTurns([
+      [
+        { type: "command_lifecycle", command_uuid: "first", state: "started" },
+        createCompactingStatus(),
+      ],
+      [createSuccessResult(), createCompactingStatus(), createSuccessResult()],
+    ]);
+
+    try {
+      const interruptedTurn: AgentStreamEvent[] = [];
+      const streaming = (async () => {
+        for await (const event of streamSession(session, "first prompt")) {
+          interruptedTurn.push(event);
+        }
+      })();
+      await vi.waitFor(() => {
+        expect(interruptedTurn.filter(isLoadingCompactionEvent)).toHaveLength(1);
+      });
+      await session.interrupt();
+      await streaming;
+
+      const nextTurn = await collectStreamEvents(session, "/compact");
+      expect(nextTurn.filter(isLoadingCompactionEvent)).toHaveLength(1);
+      expect(nextTurn.filter((event) => event.type === "turn_completed")).toHaveLength(1);
+    } finally {
+      await session.close();
+    }
+  });
+
   test("a compaction abandoned in an autonomous turn does not suppress the next marker", async () => {
     // Claude starts a turn of its own after the foreground result, which starts compacting and is
     // then ended by the next foreground turn, never reaching a boundary.

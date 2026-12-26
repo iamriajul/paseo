@@ -126,6 +126,7 @@ import {
   loadAgentHistory,
   type AgentHistorySource,
 } from "./agent/agent-loading.js";
+import { AgentCacheMissBlockedError } from "./agent/cache-miss-limit.js";
 import { compactWithModel } from "./agent/compact-with-model.js";
 import {
   sendPromptToAgent,
@@ -11297,13 +11298,7 @@ export class Session {
     let error: string | null = null;
     for (const agentId of msg.agentIds) {
       try {
-        // A stored agent loads without starting its process, so its count clears and persists.
-        await ensureAgentLoaded(agentId, {
-          agentManager: this.agentManager,
-          agentStorage: this.agentStorage,
-          logger: this.sessionLogger,
-        });
-        if (this.agentManager.clearPromptCacheMisses(agentId)) cleared.push(agentId);
+        if (await this.agentManager.clearPromptCacheMisses(agentId)) cleared.push(agentId);
       } catch (err) {
         this.sessionLogger.warn({ err, agentId }, "Clearing prompt cache misses failed");
         error = err instanceof Error ? err.message : String(err);
@@ -12785,6 +12780,8 @@ export class Session {
 
     try {
       const agentId = resolved.agentId;
+      // Before the message gets a receipt, so the same message can be sent again after a Clear.
+      await this.agentManager.assertAcceptsPrompts(agentId);
 
       const { prompt, uploadedImages, clientUploadedImages, attachments } =
         await resolveAgentPrompt({
@@ -12976,7 +12973,11 @@ export class Session {
       });
     } catch (error) {
       if (this.delivery.requestSignal.aborted) return;
-      this.handleAgentRunError(resolved.agentId, error, "Failed to send agent message");
+      const blocked = error instanceof AgentCacheMissBlockedError;
+      // The chat's own banner says why, so a refused send logs no failure.
+      if (!blocked) {
+        this.handleAgentRunError(resolved.agentId, error, "Failed to send agent message");
+      }
       this.emit({
         type: "send_agent_message_response",
         payload: {
@@ -12984,6 +12985,7 @@ export class Session {
           agentId: resolved.agentId,
           accepted: false,
           error: errorToFriendlyMessage(error),
+          ...(blocked ? { errorCode: error.code } : {}),
         },
       });
     }

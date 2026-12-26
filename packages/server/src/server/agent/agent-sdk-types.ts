@@ -970,6 +970,8 @@ export interface AgentSession {
    * would write a second cache instead of refreshing the session's. Absent means it always can.
    */
   canWarmPromptCache?(): boolean;
+  /** Names the provider process launched last; it changes on every relaunch. Null before one. */
+  runtimeId?(): string | null;
   /** Stop a provider-owned background shell task (Claude `stopTask`). */
   stopBackgroundTask?(taskId: string): Promise<void>;
   /** Read a capped slice of a background task output file. */

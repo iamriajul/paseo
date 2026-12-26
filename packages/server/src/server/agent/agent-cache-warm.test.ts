@@ -60,6 +60,8 @@ interface HarnessOptions {
   contextTokens?: number;
   /** The session warms through a throwaway fork instead of a ping turn. */
   forkWarm?: boolean;
+  /** Every fork reads a cache that is not the agent's. */
+  forkMisses?: boolean;
   /** The host lifts the idle cap while a child of this agent can still report. */
   warmsPastCap?: () => boolean;
   /** Host warm-up mode: true for v2 (fork), false for v1 (ping). */
@@ -119,9 +121,16 @@ function createHarness(options: HarnessOptions = {}) {
     agent.config.providerOptions = { ...agent.config.providerOptions, [featureId]: value };
   });
   const warmPromptCache = vi.fn(async () => {
+    if (options.forkMisses) {
+      agent.promptCache = {
+        ...agent.promptCache!,
+        forkWarmMiss: { at: new Date().toISOString(), writeTokens: 300_000 },
+      };
+      return "missed" as const;
+    }
     // The fork's request reads the cache, which moves the anchor like any request.
     agent.promptCache = promptCacheAt(Date.now(), options.contextTokens);
-    return true;
+    return "sent" as const;
   });
   const setCacheWarmPause = vi.fn((_id: string, pause: WarmUpAccountBlock | null) => {
     agent.cacheWarmPause = pause ?? undefined;
@@ -135,7 +144,8 @@ function createHarness(options: HarnessOptions = {}) {
     agentManager: {
       getAgent: (id: string) => (id === agent.id ? agent : null),
       hasInFlightRun: () => options.hasInFlightRun ?? false,
-      canWarmPromptCache: () => options.forkWarm ?? false,
+      canWarmPromptCache: () =>
+        (options.forkWarm ?? false) && agent.promptCache?.forkWarmMiss === undefined,
       warmPromptCache,
       respondToPermission,
       markQuestionClosed: () => {
@@ -235,6 +245,39 @@ describe("AgentCacheWarmManager", () => {
     // No turn follows a fork, so the warm-up arms the next one itself.
     await vi.advanceTimersByTimeAsync(4 * MINUTE);
     expect(warmPromptCache).toHaveBeenCalledTimes(2);
+  });
+
+  it("pings at once after a fork missed the cache, and from then on", async () => {
+    const { manager, agent, sendPrompt, warmPromptCache, recordCacheWarmStop } = createHarness({
+      ttl: "5m",
+      forkWarm: true,
+      forkMisses: true,
+      maxPings: 1,
+    });
+    // The state a ping leaves keeps the miss: the agent's process is the same.
+    sendPrompt.mockImplementation(async () => {
+      agent.promptCache = {
+        ...promptCacheAt(Date.now()),
+        forkWarmMiss: agent.promptCache?.forkWarmMiss,
+      };
+      return { disposition: "turn_started" as const };
+    });
+    manager.schedule("agent-1");
+
+    await vi.advanceTimersByTimeAsync(4 * MINUTE + 1);
+    expect(warmPromptCache).toHaveBeenCalledTimes(1);
+    // The missed fork spends none of the cap, so even a cap of one still saves the cache.
+    expect(sentPrompts(sendPrompt)).toEqual([DEFAULT_CACHE_WARM_PING_PROMPT]);
+    expect(agent.consecutiveWarmPings).toBe(1);
+    expect(agent.totalWarmPings).toBe(2);
+    expect(stopReasons(recordCacheWarmStop)).toEqual([]);
+
+    agent.consecutiveWarmPings = 0;
+    manager.resetConsecutivePings("agent-1");
+    manager.schedule("agent-1");
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(warmPromptCache).toHaveBeenCalledTimes(1);
+    expect(sendPrompt).toHaveBeenCalledTimes(2);
   });
 
   it("keeps an open question open and its cache warm through a fork", async () => {
@@ -1032,7 +1075,7 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
   async function bootstrapWith(records: StoredAgentRecord[], canFork = true) {
     const sendPrompt = vi.fn(async () => ({ disposition: "turn_started" as const }));
     const loadAgent = vi.fn(async () => undefined);
-    const warmPromptCache = vi.fn(async () => true);
+    const warmPromptCache = vi.fn(async () => "sent" as const);
     const manager = new AgentCacheWarmManager({
       agentManager: {
         getAgent: () => null,
@@ -1060,6 +1103,19 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
     expect(loadAgent).toHaveBeenCalledWith("dormant-1");
     expect(warmPromptCache).toHaveBeenCalledWith("dormant-1");
     expect(sendPrompt).not.toHaveBeenCalled();
+  });
+
+  it("pings an agent on disk whose fork missed the cache before the daemon restarted", async () => {
+    const missed = {
+      ...promptCacheAt(START - 10 * MINUTE),
+      forkWarmMiss: { at: new Date(START - 10 * MINUTE).toISOString(), writeTokens: 300_000 },
+    };
+    const { sendPrompt, warmPromptCache } = await bootstrapWith([
+      storedRecord({ promptCache: missed }),
+    ]);
+    await vi.advanceTimersByTimeAsync(48 * MINUTE);
+    expect(warmPromptCache).not.toHaveBeenCalled();
+    expect(sentPrompts(sendPrompt)).toEqual([DEFAULT_CACHE_WARM_PING_PROMPT]);
   });
 
   it("pings an agent on disk whose loaded session cannot warm through a fork", async () => {

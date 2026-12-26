@@ -86,6 +86,8 @@ export interface PromptCacheState {
   status: PromptCacheStatus;
   /** Null while the Cache window is Automatic, where warm-up is unavailable. */
   warmup: PromptCacheWarmup | null;
+  /** What a fork warm-up that missed the cache wrote, while the host warms with the ping for it. */
+  missedWarmUpWriteTokens: number | null;
   /** First request of the latest turn, so it reports how the last prompt met the cache. */
   lastPrompt: PromptCacheRequestSample | null;
   /** Recent prompts and how each met the cache; null before the first recorded prompt. */
@@ -125,6 +127,7 @@ interface AgentCacheFacts {
   totalPings: number;
   pausedAfterCompaction: boolean;
   accountPause: AgentCacheWarmPause | null;
+  forkWarmMissed: boolean;
 }
 
 function readFeatureValue(agent: Agent, id: string): unknown {
@@ -156,6 +159,7 @@ function readAgentCacheFacts(agent: Agent): AgentCacheFacts {
     totalPings: agent.totalWarmPings ?? 0,
     pausedAfterCompaction: lastTurnWasCompaction(agent.promptCache),
     accountPause: agent.cacheWarmPause ?? null,
+    forkWarmMissed: agent.promptCache?.forkWarmMiss !== undefined,
   };
 }
 
@@ -195,7 +199,9 @@ function resolveWarmupPlan(input: {
   if (!facts.warmupEnabled) return { kind: "off" };
   if (facts.pausedAfterCompaction) return { kind: "paused-after-compaction" };
   if (facts.accountPause) return { kind: "paused-account", pause: facts.accountPause };
-  if (input.forkWarm) return resolveForkWarmPlan({ facts, windows, status, now });
+  // Once a fork missed this agent's cache, the host warms it with the ping.
+  if (input.forkWarm && !facts.forkWarmMissed)
+    return resolveForkWarmPlan({ facts, windows, status, now });
   if (status.kind === "busy" || status.kind === "busy-expired") return { kind: "after-turn" };
   if (status.kind === "expired" || facts.anchorMs === null) return { kind: "expired" };
   if (facts.pingsUsed >= windows.maxConsecutivePings) return { kind: "capped" };
@@ -309,6 +315,10 @@ function resolveWarmup(input: {
   };
 }
 
+function readMissedWarmUpTokens(agent: Agent | undefined): number | null {
+  return agent?.promptCache?.forkWarmMiss?.writeTokens ?? null;
+}
+
 /** Providers whose sessions report each model request's cache split, without warm-up. */
 const JOURNAL_ONLY_PROVIDERS: ReadonlySet<string> = new Set(["codex", "opencode"]);
 
@@ -353,6 +363,7 @@ export function resolvePromptCacheView(
     windows: facts?.windows ?? null,
     status,
     warmup,
+    missedWarmUpWriteTokens: readMissedWarmUpTokens(agent),
     lastPrompt: agent?.promptCache?.turnFirstRequest ?? null,
     history: summarizePromptCacheHistory(agent?.promptCache?.history),
     ...resolveMissCounts(totals, agent),

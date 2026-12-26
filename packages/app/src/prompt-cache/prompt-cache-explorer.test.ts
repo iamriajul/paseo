@@ -91,6 +91,20 @@ describe("describeRequest", () => {
     expect(row.detail).toBe("451k context · read 0 · wrote 451k · after 35m · ≈ $2.25 · opus-5-5");
   });
 
+  it("names a warm-up that missed, even when it read most of a cache of its own", () => {
+    const entry = request(40, {
+      kind: "warm-up",
+      readTokens: 357_323,
+      writeTokens: 0,
+      gapMs: 8 * MINUTE,
+      previousInputTokens: 365_618,
+      warmUpMissed: true,
+    });
+    const row = describeRequest({ entry, price, cacheWindowMs: FIVE_MINUTES });
+    expect(row).toMatchObject({ outcome: "miss · did not keep the cache", tone: "miss" });
+    expect(matchesRequestFilter(entry, "misses")).toBe(true);
+  });
+
   it("charges a miss inside the cache window to the account switch that caused it", () => {
     const entry = request(40, { readTokens: 0, writeTokens: 120_000, gapMs: 2 * MINUTE });
     const switches = indexSwitchMisses([

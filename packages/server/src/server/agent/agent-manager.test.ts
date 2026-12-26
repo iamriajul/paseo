@@ -18,6 +18,7 @@ import {
   AgentManager,
   AgentManagerShuttingDownError,
   commandMayHaveChangedExternalState,
+  type AgentAttentionEvent,
   type AgentManagerEvent,
   type ManagedAgent,
 } from "./agent-manager.js";
@@ -22384,7 +22385,7 @@ test("records a fork warm-up as a warm-up request without starting a turn", asyn
     await manager.runAgent(agent.id, "first turn");
 
     expect(manager.canWarmPromptCache(agent.id)).toBe(true);
-    await expect(manager.warmPromptCache(agent.id)).resolves.toBe(true);
+    await expect(manager.warmPromptCache(agent.id)).resolves.toBe("sent");
 
     const promptCache = manager.getAgent(agent.id)?.promptCache;
     expect(promptCache?.history?.map((entry) => entry.kind)).toEqual(["turn", "warm-up"]);
@@ -22444,7 +22445,7 @@ test("does not count the agent's next request a miss for skipping a fork warm-up
     });
     agentId = agent.id;
     await manager.runAgent(agent.id, "first turn");
-    await expect(manager.warmPromptCache(agent.id)).resolves.toBe(true);
+    await expect(manager.warmPromptCache(agent.id)).resolves.toBe("sent");
     await manager.runAgent(agent.id, "second turn");
 
     const promptCache = manager.getAgent(agent.id)?.promptCache;
@@ -22452,6 +22453,94 @@ test("does not count the agent's next request a miss for skipping a fork warm-up
     expect(promptCache?.history?.[2]?.previousInputTokens).toBe(1000);
     expect(promptCache?.totals).toEqual({ requests: 2, hits: 2, misses: 0 });
   } finally {
+    if (agentId) await manager.closeAgent(agentId);
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});
+
+test("a fork warm-up that missed the cache tells the user once and moves the agent to the ping", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-fork-miss-"));
+  const storage = new AgentStorage(join(workdir, "agents"), logger);
+  const requests = [
+    { readTokens: 300_000, writeTokens: 1_000, uncachedTokens: 2 },
+    { readTokens: 301_000, writeTokens: 50, uncachedTokens: 2 },
+    { readTokens: 301_050, writeTokens: 50, uncachedTokens: 2 },
+  ];
+  let runtime = "process-1";
+
+  class ForkMissSession extends TestAgentSession {
+    private turns = 0;
+    runtimeId() {
+      return runtime;
+    }
+    override async startTurn(): Promise<{ turnId: string }> {
+      const turnId = `turn-fork-miss-${++this.turns}`;
+      const requestCache = requests[this.turns - 1]!;
+      setTimeout(() => {
+        this.pushEvent({ type: "turn_started", provider: this.provider, turnId });
+        this.pushEvent({ type: "usage_updated", provider: this.provider, usage: { requestCache } });
+        this.pushEvent({ type: "turn_completed", provider: this.provider, turnId });
+      }, 0);
+      return { turnId };
+    }
+    async warmPromptCache() {
+      return { readTokens: 12_840, writeTokens: 280_000, uncachedTokens: 2 };
+    }
+  }
+  class ForkMissClient extends TestAgentClient {
+    override async createSession(config: AgentSessionConfig) {
+      return new ForkMissSession(config);
+    }
+  }
+  const told: AgentAttentionEvent[] = [];
+  const manager = new AgentManager({
+    clients: { codex: new ForkMissClient() },
+    registry: storage,
+    logger,
+    onAgentAttention: (event) => {
+      if (event.warmUpMissed) told.push(event);
+    },
+  });
+
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  let agentId: string | undefined;
+  try {
+    const parent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+      workspaceId: undefined,
+    });
+    const agent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+      workspaceId: undefined,
+      labels: { "paseo.parent-agent-id": parent.id },
+    });
+    agentId = agent.id;
+    await manager.runAgent(agent.id, "first turn");
+    const attention = manager.getAgent(agent.id)?.attention;
+    const anchor = manager.getAgent(agent.id)?.promptCache?.lastRequest.at;
+
+    vi.setSystemTime(Date.now() + 240_000);
+    await expect(manager.warmPromptCache(agent.id)).resolves.toBe("missed");
+    await expect(manager.warmPromptCache(agent.id)).resolves.toBe("missed");
+
+    expect(told).toEqual([
+      expect.objectContaining({ agentId: agent.id, reason: "error", attentionTimestamp: null }),
+    ]);
+    expect(manager.getAgent(agent.id)).toMatchObject({ lifecycle: "idle", attention });
+    expect(manager.getAgent(agent.id)?.promptCache?.lastRequest.at).toBe(anchor);
+    expect(manager.getAgent(agent.id)?.promptCache?.totals?.misses).toBe(2);
+    expect(manager.canWarmPromptCache(agent.id)).toBe(false);
+    await manager.flush();
+    expect((await storage.get(agent.id))?.promptCache?.forkWarmMiss).toMatchObject({
+      writeTokens: 280_000,
+      runtimeId: "process-1",
+    });
+
+    await manager.runAgent(agent.id, "same process");
+    expect(manager.canWarmPromptCache(agent.id)).toBe(false);
+    runtime = "process-2";
+    await manager.runAgent(agent.id, "relaunched process");
+    expect(manager.canWarmPromptCache(agent.id)).toBe(true);
+  } finally {
+    vi.useRealTimers();
     if (agentId) await manager.closeAgent(agentId);
     rmSync(workdir, { recursive: true, force: true });
   }

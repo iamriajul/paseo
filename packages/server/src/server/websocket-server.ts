@@ -4187,6 +4187,7 @@ export class VoiceAssistantWebSocketServer {
       assistantMessage,
       permissionRequest: findLatestPermissionRequest(agent.pendingPermissions),
       cacheMissBlock: this.agentManager.getMissBlock(params.agentId),
+      warmUpMiss: await this.readWarmUpMiss(params),
     });
 
     const plan = this.planOncePerUnreadFinish(
@@ -4248,6 +4249,13 @@ export class VoiceAssistantWebSocketServer {
         this.sessions.get(ws)!.session.publishToSource(ws, message.message);
       else this.sendToClient(ws, message);
     }
+  }
+
+  private async readWarmUpMiss(
+    params: AgentAttentionEvent,
+  ): Promise<{ agentTitle: string | null } | null> {
+    if (!params.warmUpMissed) return null;
+    return { agentTitle: await this.agentManager.getAgentTitle(params.agentId) };
   }
 
   public evictAgentNotificationState(agentId: string): void {

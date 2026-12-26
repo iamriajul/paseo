@@ -11,6 +11,7 @@ import {
   recordPromptCacheRequest,
   visiblePromptCacheMisses,
   recordPromptCacheCompaction,
+  recordPromptCacheRewind,
   isPromptCacheHit,
   isUncountedPromptCacheRequest,
   isAvoidablePromptCacheMiss,
@@ -651,5 +652,118 @@ describe("findGatewaySwitchMiss", () => {
     expect(findGatewaySwitchMiss([expired], "2026-11-07T01:05:00Z", 60 * FIVE_MINUTES_MS)).toBe(
       "2026-11-07T01:05:01Z",
     );
+  });
+});
+
+function replayRequests(samples: PromptCacheRequestSample[]): AgentPromptCacheState | undefined {
+  return samples.reduce<AgentPromptCacheState | undefined>(
+    (state, sample) => recordPromptCacheRequest(state, sample),
+    undefined,
+  );
+}
+
+describe("a fork warm-up that does not keep the agent's cache", () => {
+  const start = Date.UTC(2026, 11, 26, 9, 0);
+  const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+  const own = (seconds: number, read: number, write: number): PromptCacheRequestSample => ({
+    at: at(seconds),
+    turnId: "t1",
+    isWarmPing: false,
+    readTokens: read,
+    writeTokens: write,
+    uncachedTokens: 2,
+  });
+  const fork = (seconds: number, read: number, write: number): PromptCacheRequestSample => ({
+    ...own(seconds, read, write),
+    turnId: null,
+    isWarmPing: true,
+    forkWarmUp: true,
+  });
+  const missedFlags = (state: AgentPromptCacheState | undefined) =>
+    state?.history?.map((entry) => entry.warmUpMissed === true);
+
+  // The journal of 26 Dec 2026: the first fork read only the shared system prefix and wrote the
+  // rest to a cache of its own, which every later fork read while the agent's expired.
+  const missedRun = () =>
+    replayRequests([
+      own(0, 364_000, 1_616),
+      fork(246, 12_840, 344_483),
+      fork(489, 357_323, 0),
+      fork(732, 357_323, 0),
+    ]);
+
+  it("counts every such fork a miss, the ones that read the wrong cache too", () => {
+    const state = missedRun();
+    expect(missedFlags(state)).toEqual([false, true, true, true]);
+    expect(state?.history?.slice(1).every(isAvoidablePromptCacheMiss)).toBe(true);
+    expect(state?.history?.some(isPromptCacheHit)).toBe(false);
+    expect(state?.totals).toEqual({ requests: 3, hits: 0, misses: 3 });
+  });
+
+  it("leaves the countdown on the last request that touched the agent's cache", () => {
+    expect(resolvePromptCacheAnchorMs({ promptCache: missedRun() })).toBe(start);
+    const afterGoodFork = replayRequests([
+      own(0, 364_000, 1_616),
+      fork(240, 365_616, 900),
+      fork(480, 12_840, 344_483),
+    ]);
+    expect(resolvePromptCacheAnchorMs({ promptCache: afterGoodFork })).toBe(Date.parse(at(240)));
+  });
+
+  it("keeps a good stretch as hits, a few tokens short included", () => {
+    const state = replayRequests([
+      own(0, 364_000, 1_616),
+      fork(240, 365_616, 900),
+      fork(480, 365_532, 111),
+    ]);
+    expect(missedFlags(state)).toEqual([false, false, false]);
+    expect(state?.forkWarmMiss).toBeUndefined();
+    expect(state?.totals).toEqual({ requests: 2, hits: 2, misses: 0 });
+  });
+
+  it("judges no fork that overlapped the agent's own request", () => {
+    // The agent wrote 40k while the fork ran, which the fork could not have read.
+    const beside = replayRequests([own(0, 364_000, 1_616), own(240, 365_616, 40_000)]);
+    expect(recordPromptCacheRequest(beside, fork(269, 365_616, 900)).forkWarmMiss).toBeUndefined();
+    const slowFork = recordPromptCacheRequest(beside, fork(290, 365_616, 900), undefined, {
+      forkStartedAt: at(239),
+    });
+    expect(slowFork.forkWarmMiss).toBeUndefined();
+    expect(recordPromptCacheRequest(beside, fork(270, 365_616, 900)).forkWarmMiss).toBeDefined();
+  });
+
+  it("judges nothing after a compaction, a rewind or a model change, or on an older record", () => {
+    const before = replayRequests([own(0, 364_000, 1_616)])!;
+    const cold = fork(300, 12_840, 20_000);
+    const compacted = recordPromptCacheCompaction(before, { at: at(60), trigger: "manual" });
+    expect(recordPromptCacheRequest(compacted, cold).forkWarmMiss).toBeUndefined();
+    const rewound = recordPromptCacheRewind(before);
+    expect(recordPromptCacheRequest(rewound, cold).forkWarmMiss).toBeUndefined();
+    const otherModel = { ...cold, model: "claude-haiku-5-5" };
+    expect(recordPromptCacheRequest(before, otherModel).forkWarmMiss).toBeUndefined();
+    const { ownRequest: _ownRequest, ...older } = before;
+    expect(recordPromptCacheRequest(older, cold).forkWarmMiss).toBeUndefined();
+  });
+
+  it("remembers the miss until a compaction or a request from a new process", () => {
+    const missed = recordPromptCacheRequest(
+      replayRequests([own(0, 364_000, 1_616)]),
+      fork(246, 12_840, 344_483),
+      undefined,
+      { runtimeId: "process-1" },
+    );
+    expect(missed.forkWarmMiss).toEqual({
+      at: at(246),
+      writeTokens: 344_483,
+      runtimeId: "process-1",
+    });
+    const ping = { ...own(250, 365_616, 40), turnId: "ping", isWarmPing: true };
+    const next = (runtimeId: string) =>
+      recordPromptCacheRequest(missed, ping, undefined, { runtimeId });
+    expect(next("process-1").forkWarmMiss).toEqual(missed.forkWarmMiss);
+    expect(next("process-2").forkWarmMiss).toBeUndefined();
+    expect(
+      recordPromptCacheCompaction(missed, { at: at(260), trigger: "auto" })?.forkWarmMiss,
+    ).toBeUndefined();
   });
 });

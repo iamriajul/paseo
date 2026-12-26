@@ -677,6 +677,8 @@ export const es: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "Un precalentamiento no leyó la caché y escribió {{tokens}} tokens. Paseo ahora precalienta con un ping.",
     missLimit: {
       title_one: "Detenido tras {{count}} fallo de caché",
       title_other: "Detenido tras {{count}} fallos de caché",

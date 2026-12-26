@@ -676,6 +676,8 @@ export const fr: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "Un préchauffage a manqué le cache et a écrit {{tokens}} jetons. Paseo préchauffe maintenant par ping.",
     missLimit: {
       title_one: "Arrêté après {{count}} échec de cache",
       title_other: "Arrêté après {{count}} échecs de cache",

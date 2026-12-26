@@ -106,6 +106,7 @@ function createServer(
     setAgentAttentionCallback: vi.fn(),
     getAgent: vi.fn(() => ({ workspaceId: WORKSPACE_ID, pendingPermissions: new Map() })),
     getMissBlock: () => null,
+    getAgentTitle: async () => "Release notes",
     getLastAssistantMessage: vi.fn(async () => null),
     getMetricsSnapshot: vi.fn(() => ({
       total: 0,
@@ -431,6 +432,23 @@ describe("VoiceAssistantWebSocketServer notification payloads", () => {
         kind: { kind: "agent", reason: "error" },
       },
     ]);
+  });
+
+  it("names the agent whose warm-up missed the cache, without calling it an error", async () => {
+    const { server, pushNotifications } = createServer();
+
+    await asInternals<WebSocketServerInternals>(server).broadcastAgentAttention({
+      agentId: "agent-1",
+      provider: "claude",
+      reason: "error",
+      attentionTimestamp: null,
+      warmUpMissed: true,
+    });
+
+    expect(pushNotifications.sent[0]).toMatchObject({
+      title: "Warm-up missed the cache",
+      body: "Warm-up is not keeping Release notes cached. Paseo switched it to ping.",
+    });
   });
 
   it("filters agent finished, permission, and error pushes per token preferences", async () => {

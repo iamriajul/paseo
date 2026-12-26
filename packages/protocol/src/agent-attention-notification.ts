@@ -25,6 +25,11 @@ interface BuildAgentAttentionNotificationPayloadInput {
   permissionRequest?: NotificationPermissionRequest | null;
   /** Set while the host's cache miss limit holds the agent; it says why an "error" was raised. */
   cacheMissBlock?: { misses: number } | null;
+  /**
+   * Set when a warm-up did not keep the agent's cache. It goes out as an "error" so the user's
+   * error preference decides, but the agent did not fail and is not marked unread.
+   */
+  warmUpMiss?: { agentTitle: string | null } | null;
 }
 
 export interface NotificationPermissionRequest {
@@ -201,6 +206,11 @@ function resolveAgentAttentionPreview(
   return null;
 }
 
+function describeWarmUpMiss(agentTitle: string | null): string {
+  const name = truncateNotificationText(normalizeNotificationText(agentTitle ?? ""), 80);
+  return `Warm-up is not keeping ${name || "an agent"} cached. Paseo switched it to ping.`;
+}
+
 function resolveAgentAttentionFallbackBody(reason: AgentAttentionReason): string {
   if (reason === "permission") return "Permission requested.";
   if (reason === "error") return "Encountered an error.";
@@ -210,8 +220,12 @@ function resolveAgentAttentionFallbackBody(reason: AgentAttentionReason): string
 export function buildAgentAttentionNotificationPayload(
   input: BuildAgentAttentionNotificationPayloadInput,
 ): AgentAttentionNotificationPayload {
-  const title = resolveAgentAttentionTitle(input.reason);
-  const preview = resolveAgentAttentionPreview(input);
+  const title = input.warmUpMiss
+    ? "Warm-up missed the cache"
+    : resolveAgentAttentionTitle(input.reason);
+  const preview = input.warmUpMiss
+    ? describeWarmUpMiss(input.warmUpMiss.agentTitle)
+    : resolveAgentAttentionPreview(input);
   const body = preview ?? resolveAgentAttentionFallbackBody(input.reason);
 
   return {

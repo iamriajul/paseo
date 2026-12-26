@@ -39,6 +39,22 @@ export function toggleAgentMessage(input: { serverId: string; agentId: string; i
   write(key, { ...current, toggledIds: flip(current.toggledIds, input.id) });
 }
 
+export function openAgentMessage(input: {
+  serverId: string;
+  agentId: string;
+  id: string;
+  display: "collapsed" | "expanded";
+}): void {
+  const key = keyOf(input.serverId, input.agentId);
+  const current = states.get(key) ?? EMPTY_STATE;
+  const isCollapsed =
+    input.display === "collapsed"
+      ? !current.toggledIds.has(input.id)
+      : current.toggledIds.has(input.id);
+  if (!isCollapsed) return;
+  write(key, { ...current, toggledIds: flip(current.toggledIds, input.id) });
+}
+
 export function toggleAgentMessageGroup(input: {
   serverId: string;
   agentId: string;
@@ -46,6 +62,17 @@ export function toggleAgentMessageGroup(input: {
 }): void {
   const key = keyOf(input.serverId, input.agentId);
   const current = states.get(key) ?? EMPTY_STATE;
+  write(key, { ...current, openGroupIds: flip(current.openGroupIds, input.hostId) });
+}
+
+export function openAgentMessageGroup(input: {
+  serverId: string;
+  agentId: string;
+  hostId: string;
+}): void {
+  const key = keyOf(input.serverId, input.agentId);
+  const current = states.get(key) ?? EMPTY_STATE;
+  if (current.openGroupIds.has(input.hostId)) return;
   write(key, { ...current, openGroupIds: flip(current.openGroupIds, input.hostId) });
 }
 

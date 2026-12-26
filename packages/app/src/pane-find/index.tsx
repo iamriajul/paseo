@@ -20,10 +20,16 @@ import ArrowDown from "lucide-react-native/icons/arrow-down";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import ListFilter from "lucide-react-native/icons/list-filter";
 import X from "lucide-react-native/icons/x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+} from "@/components/ui/dropdown-menu";
 import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
 import {
   createControlGeometry,
@@ -52,9 +58,18 @@ const ArrowDownIcon = withUnistyles(ArrowDown, mutedIconColorMapping);
 const CloseIcon = withUnistyles(X, mutedIconColorMapping);
 const ChevronDownIcon = withUnistyles(ChevronDown, mutedIconColorMapping);
 const ChevronRightIcon = withUnistyles(ChevronRight, mutedIconColorMapping);
+const ListFilterIcon = withUnistyles(ListFilter, mutedIconColorMapping);
 
 export interface PaneFindHandle {
   focus(): void;
+}
+
+export interface PaneFindFilterOption {
+  id: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
 }
 
 export interface PaneFindProps {
@@ -65,6 +80,11 @@ export interface PaneFindProps {
   onNext(): void;
   onPrevious(): void;
   onClose(): void;
+  filter?: {
+    label: string;
+    active: boolean;
+    options: readonly PaneFindFilterOption[];
+  };
   replace?: {
     value: string;
     onChange(value: string): void;
@@ -137,7 +157,7 @@ const FindField = forwardRef<
 
 /** Pane-local chrome. The content owner supplies search state and commands. */
 export const PaneFind = forwardRef<PaneFindHandle, PaneFindProps>(function PaneFind(
-  { query, status, canNavigate, onQueryChange, onNext, onPrevious, onClose, replace },
+  { query, status, canNavigate, onQueryChange, onNext, onPrevious, onClose, filter, replace },
   ref,
 ) {
   const { t } = useTranslation();
@@ -262,6 +282,38 @@ export const PaneFind = forwardRef<PaneFindHandle, PaneFindProps>(function PaneF
             onChangeText={onQueryChange}
             onKeyPress={onKeyPress}
           />
+          {filter ? (
+            <DropdownMenu>
+              <ToolbarButton
+                kind="menu"
+                label={filter.label}
+                compact={isCompact}
+                selected={filter.active}
+                testID="pane-find-filter-button"
+              >
+                <ListFilterIcon size={glyphSize} />
+              </ToolbarButton>
+              <DropdownMenuContent
+                side="bottom"
+                align="end"
+                offset={4}
+                width={220}
+                testID="pane-find-filter-menu"
+              >
+                {filter.options.map((option) => (
+                  <DropdownMenuCheckboxItem
+                    key={option.id}
+                    checked={option.checked}
+                    disabled={option.disabled}
+                    onToggle={option.onToggle}
+                    testID={`pane-find-filter-${option.id}`}
+                  >
+                    {option.label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
           <ToolbarButton
             label={t("paneFind.previous")}
             compact={isCompact}

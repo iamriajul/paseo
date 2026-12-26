@@ -11511,7 +11511,12 @@ export class Session {
         direction: "tail",
         limit: 1,
       });
-      const result = await searchTimeline({ rows, query: msg.query, cursor: msg.cursor });
+      const result = await searchTimeline({
+        rows,
+        query: msg.query,
+        cursor: msg.cursor,
+        filters: msg.filters,
+      });
       const after = await this.agentManager.fetchTimeline(msg.agentId, {
         direction: "tail",
         limit: 1,

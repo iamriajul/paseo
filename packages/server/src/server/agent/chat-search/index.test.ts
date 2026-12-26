@@ -1,3 +1,4 @@
+import { DEFAULT_CACHE_WARM_PING_PROMPT } from "@getpaseo/protocol/agent-cache-warm";
 import { expect, it } from "vitest";
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 import { searchTimeline } from "./index.js";
@@ -85,4 +86,94 @@ it("counts occurrences per rendered block rather than across block boundaries", 
   // Rendered text never runs from the end of one block into the start of the next, so
   // neither does a match, however contiguous the Markdown source looks.
   expect((await searchTimeline({ rows: source, query: "one target" })).locations).toEqual([]);
+});
+
+it("filters matches across user messages, incoming agent messages, and assistant replies", async () => {
+  const source = rows([
+    { type: "user_message", text: "alpha from user" },
+    {
+      type: "tool_call",
+      callId: "paseo-agent-message:m1",
+      name: "agent_message",
+      status: "completed",
+      error: null,
+      detail: { type: "plain_text", text: "alpha from peer" },
+      agentMessage: {
+        event: "message",
+        sender: { id: "peer-1", title: "Peer" },
+        text: "alpha from peer",
+      },
+    },
+    { type: "user_message", text: DEFAULT_CACHE_WARM_PING_PROMPT },
+    { type: "user_message", text: "alpha restart resume", resume: { reason: "restart" } },
+    { type: "assistant_message", text: "alpha from assistant" },
+    {
+      type: "tool_call",
+      callId: "paseo-agent-message:finish",
+      name: "agent_finished",
+      status: "completed",
+      error: null,
+      detail: { type: "plain_text", label: "Peer", text: "alpha tool notification" },
+    },
+  ]);
+
+  expect((await searchTimeline({ rows: source, query: "alpha" })).locations).toEqual([
+    { seq: 1, role: "user", count: 1 },
+    { seq: 2, role: "user", count: 1 },
+    { seq: 4, role: "user", count: 1 },
+    { seq: 5, role: "assistant", count: 1 },
+  ]);
+
+  expect(
+    (
+      await searchTimeline({
+        rows: source,
+        query: "alpha",
+        filters: { myMessages: true, agentMessages: false, assistantReplies: false },
+      })
+    ).locations,
+  ).toEqual([{ seq: 1, role: "user", count: 1 }]);
+
+  expect(
+    (
+      await searchTimeline({
+        rows: source,
+        query: "alpha",
+        filters: { myMessages: false, agentMessages: true, assistantReplies: false },
+      })
+    ).locations,
+  ).toEqual([
+    { seq: 2, role: "user", count: 1 },
+    { seq: 4, role: "user", count: 1 },
+  ]);
+
+  expect(
+    (
+      await searchTimeline({
+        rows: source,
+        query: "keeping you alive",
+        filters: { myMessages: false, agentMessages: true, assistantReplies: false },
+      })
+    ).locations,
+  ).toEqual([{ seq: 3, role: "user", count: 1 }]);
+
+  expect(
+    (
+      await searchTimeline({
+        rows: source,
+        query: "keeping you alive",
+        filters: { myMessages: true, agentMessages: false, assistantReplies: false },
+      })
+    ).locations,
+  ).toEqual([]);
+
+  expect(
+    (
+      await searchTimeline({
+        rows: source,
+        query: "alpha",
+        filters: { myMessages: false, agentMessages: false, assistantReplies: true },
+      })
+    ).locations,
+  ).toEqual([{ seq: 5, role: "assistant", count: 1 }]);
 });

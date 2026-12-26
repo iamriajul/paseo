@@ -12,6 +12,7 @@ import {
   expectReconnectingToastVisible,
 } from "../support/helpers/workspace-ui";
 import { trackPromptJumpRequests } from "../support/helpers/agent-timeline-gate";
+import { daemonWsRoutePattern } from "../support/helpers/daemon-port";
 import {
   composerLocator,
   fillComposerDraft,
@@ -720,4 +721,94 @@ test.describe("phone", () => {
       await agent.cleanup();
     }
   });
+});
+
+test("filters search results by sender kind, blocks unchecking the last option, and resets on close", async ({
+  page,
+}, testInfo) => {
+  const agent = await seedMockAgentWorkspace({
+    repoPrefix: "chat-find-filters-",
+    title: "Chat Find filters",
+    initialPrompt: "shared-needle in user prompt",
+    featureValues: { mockAssistantResponse: "shared-needle in assistant reply" },
+  });
+  try {
+    await agent.client.waitForFinish(agent.agentId, 15_000);
+    await openAgentRoute(page, agent);
+    await expect(page.getByTestId("assistant-message").first()).toBeVisible();
+
+    await searchChat(page, "shared-needle");
+    await expect(status(page)).toHaveText("1 of 2", { timeout: 15_000 });
+    const filterButton = page.getByTestId("pane-find-filter-button");
+    await expect(filterButton).toBeVisible();
+    await expect(filterButton).toHaveAttribute("aria-selected", "false");
+
+    await filterButton.click();
+    const myMessages = page.getByTestId("pane-find-filter-myMessages");
+    const agentMessages = page.getByTestId("pane-find-filter-agentMessages");
+    const assistantReplies = page.getByTestId("pane-find-filter-assistantReplies");
+    await expect(myMessages).toHaveAttribute("aria-checked", "true");
+    await expect(agentMessages).toHaveAttribute("aria-checked", "true");
+    await expect(assistantReplies).toHaveAttribute("aria-checked", "true");
+
+    await myMessages.click();
+    await expect(myMessages).toHaveAttribute("aria-checked", "false");
+    await expect(filterButton).toHaveAttribute("aria-selected", "true");
+    await expect(status(page)).toHaveText("1 of 1", { timeout: 15_000 });
+    await expectHighlight(page, "shared-needle");
+
+    await agentMessages.click();
+    await expect(agentMessages).toHaveAttribute("aria-checked", "false");
+    await expect(assistantReplies).toHaveAttribute("aria-disabled", "true");
+    await assistantReplies.click({ force: true });
+    await expect(assistantReplies).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({ path: testInfo.outputPath("chat-find-filters-menu.png") });
+
+    await page.keyboard.press("Escape");
+    await closeFind(page);
+    await openChatFind(page);
+    await expect(filterButton).toHaveAttribute("aria-selected", "false");
+    await expect(status(page)).toHaveText("1 of 2", { timeout: 15_000 });
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+test("hides the chat find filter button on hosts without chatFindFilters", async ({ page }) => {
+  await page.routeWebSocket(daemonWsRoutePattern(), (browser) => {
+    const server = browser.connectToServer();
+    browser.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      if (typeof message !== "string") {
+        browser.send(message);
+        return;
+      }
+      const envelope = JSON.parse(message);
+      if (
+        envelope.message?.type === "status" &&
+        envelope.message.payload?.status === "server_info" &&
+        envelope.message.payload.features
+      ) {
+        delete envelope.message.payload.features.chatFindFilters;
+      }
+      browser.send(JSON.stringify(envelope));
+    });
+  });
+
+  const agent = await seedMockAgentWorkspace({
+    repoPrefix: "chat-find-legacy-",
+    title: "Chat Find legacy host",
+    initialPrompt: "legacy-needle prompt",
+    featureValues: { mockAssistantResponse: "legacy-needle reply" },
+  });
+  try {
+    await agent.client.waitForFinish(agent.agentId, 15_000);
+    await openAgentRoute(page, agent);
+    await expect(page.getByTestId("assistant-message").first()).toBeVisible();
+    await searchChat(page, "legacy-needle");
+    await expect(status(page)).toHaveText("1 of 2", { timeout: 15_000 });
+    await expect(page.getByTestId("pane-find-filter-button")).toHaveCount(0);
+  } finally {
+    await agent.cleanup();
+  }
 });

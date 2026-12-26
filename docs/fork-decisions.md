@@ -2385,3 +2385,14 @@ npm test --workspace=@getpaseo/app -- src/agent-stream/turn-collapse/model.test.
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/daemon-e2e/agent-rpc-durability.e2e.test.ts --bail=1 -t "project record is gone"
 ```
+
+## chat-find-filters
+
+**chat find filters matches across user messages, agent-sent rows, and assistant replies**
+
+`PaneFind` adds a filter menu behind the `chatFindFilters` host feature flag, backed by an optional `filters` object on `agent.timeline.search.request`. `searchTimeline` classifies `user_message` rows with `item.resume` or `isCacheWarmPrompt` and `agent_message` tool calls (`agentMessage.event === "message"`) under `agentMessages`, plain `user_message` rows under `myMessages`, and `assistant_message` rows under `assistantReplies`. `view.tsx` feeds `presentation.tail`/`head` to `ChatFind` and unfolds collapsed agent-message rows on reveal so matches in incoming agent messages can highlight on web and native.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/chat-search/index.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/agent-stream/chat-find/model.test.ts --bail=1
+```

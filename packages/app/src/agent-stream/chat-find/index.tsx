@@ -14,12 +14,18 @@ import { useTranslation } from "react-i18next";
 import { PaneFind } from "@/pane-find";
 import { Button } from "@/components/ui/button";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { useHostFeature } from "@/runtime/host-features";
 import { useStreamTopOverlayInset } from "../top-overlay";
 import { ChatFindModel } from "./model";
 import { splitPlainMatch } from "./marks";
 import { createNativeFindViewport, type SelectedMark } from "./native-viewport";
 import { onChatFindRequest } from "./open-request";
-import { CHAT_FIND_FAILURE_TEXT, chatFindStatusText, createChatFindHostOperations } from "./shared";
+import {
+  buildChatFindFilterConfig,
+  CHAT_FIND_FAILURE_TEXT,
+  chatFindStatusText,
+  createChatFindHostOperations,
+} from "./shared";
 import type { ChatFindExpansionProps, ChatFindPlainTextProps, ChatFindProps } from "./types";
 
 const SelectedMessage = createContext<string | null>(null);
@@ -122,6 +128,11 @@ export function ChatFind({
   const measureBar = useCallback((event: LayoutChangeEvent) => {
     barHeight.current = event.nativeEvent.layout.height;
   }, []);
+  const canFilter = useHostFeature(serverId, "chatFindFilters");
+  const filter = useMemo(
+    () => (canFilter ? buildChatFindFilterConfig(state.filters, model.toggleFilter, t) : undefined),
+    [canFilter, model.toggleFilter, state.filters, t],
+  );
   const overlayStyle = useMemo(() => [styles.overlay, { top: topInset + BAR_GAP }], [topInset]);
   return (
     <View style={styles.root}>
@@ -139,6 +150,7 @@ export function ChatFind({
               onNext={model.next}
               onPrevious={model.previous}
               onClose={close}
+              filter={filter}
             />
             {state.failure && (
               <View style={styles.error}>

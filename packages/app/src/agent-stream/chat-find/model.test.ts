@@ -447,3 +447,95 @@ it("counts one match per message from a host that reports no counts", async () =
     model.close();
   }
 });
+
+it("filters matches, keeps choice while open, blocks unchecking last filter, and resets on close", async () => {
+  const queries: Array<{ query: string; filters?: unknown }> = [];
+  const model = new ChatFindModel({
+    async search(query, _cursor, filters) {
+      queries.push({ query, filters });
+      if (
+        filters &&
+        typeof filters === "object" &&
+        "myMessages" in filters &&
+        !filters.myMessages
+      ) {
+        return response([{ seq: 2, role: "assistant", count: 1 }]);
+      }
+      return response([
+        { seq: 1, role: "user", count: 1 },
+        { seq: 2, role: "assistant", count: 1 },
+      ]);
+    },
+    async load() {},
+    async reveal() {
+      return { count: 1, occurrence: 0 };
+    },
+    clear() {},
+  });
+  const userMessage: StreamItem = {
+    id: "row-1",
+    kind: "user_message",
+    text: "target",
+    timestamp: new Date(0),
+    timelineCursor: { epoch: "epoch", seq: 1, anchorSeq: 1 },
+  };
+  try {
+    model.updateHistory("epoch", [userMessage, message(2)], null);
+    model.open();
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: true,
+      agentMessages: true,
+      assistantReplies: true,
+    });
+
+    model.setQuery("target");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().count).toBe(2);
+    expect(queries.at(-1)).toEqual({ query: "target", filters: undefined });
+
+    // Disabling My messages re-searches immediately with filters and persists across query edits.
+    model.toggleFilter("myMessages");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().count).toBe(1);
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: false,
+      agentMessages: true,
+      assistantReplies: true,
+    });
+    expect(queries.at(-1)).toEqual({
+      query: "target",
+      filters: { myMessages: false, agentMessages: true, assistantReplies: true },
+    });
+
+    // Unchecking the second filter leaves only Assistant replies enabled; unchecking the last is blocked.
+    model.toggleFilter("agentMessages");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: false,
+      agentMessages: false,
+      assistantReplies: true,
+    });
+    const searchCountBefore = queries.length;
+    model.toggleFilter("assistantReplies");
+    expect(model.getSnapshot().filters.assistantReplies).toBe(true);
+    expect(queries).toHaveLength(searchCountBefore);
+
+    // Filter choice stays active while the find bar remains open.
+    model.setQuery("target");
+    await expect.poll(() => queries.length).toBe(searchCountBefore + 1);
+    expect(queries.at(-1)).toEqual({
+      query: "target",
+      filters: { myMessages: false, agentMessages: false, assistantReplies: true },
+    });
+
+    // Closing resets filters to all on.
+    model.close();
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: true,
+      agentMessages: true,
+      assistantReplies: true,
+    });
+  } finally {
+    model.close();
+  }
+});

@@ -409,7 +409,7 @@ function DictationRewriteButton({
           onPress={onPress}
           accessibilityRole="button"
           accessibilityLabel={label}
-          style={REWRITE_BUTTON_STYLE}
+          style={overlayStyles.rewriteButton}
           testID={testID}
         >
           {children}
@@ -564,6 +564,14 @@ const overlayStyles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  rewriteButton: {
+    width: OVERLAY_BUTTON_SIZE,
+    height: OVERLAY_BUTTON_SIZE,
+    borderRadius: theme.borderRadius.full,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.25)",
+  },
   languageCode: {
     color: theme.colors.accentForeground,
     fontSize: 10,
@@ -587,7 +595,6 @@ const overlayStyles = StyleSheet.create((theme) => ({
 }));
 
 const OVERLAY_ACCEPT_BUTTON_BG = { backgroundColor: "rgba(255, 255, 255, 0.25)" };
-const REWRITE_BUTTON_STYLE = [overlayStyles.actionButton, OVERLAY_ACCEPT_BUTTON_BG];
 
 const ThemedSparklesIcon = withUnistyles(Sparkles);
 const sparklesColorMapping = (theme: Theme) => ({ color: theme.colors.accentForeground });

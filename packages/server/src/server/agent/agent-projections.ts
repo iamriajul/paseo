@@ -1,6 +1,8 @@
 import { isSameOrDescendantPath } from "../path-utils.js";
 import {
   CACHE_AUTO_COMPACT_FEATURE_ID,
+  CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID,
+  isCacheAutoCompactMinTokensValue,
   CACHE_WARM_MAX_PINGS_FEATURE_ID,
   isCacheWarmMaxPingsValue,
 } from "@getpaseo/protocol/agent-cache-warm";
@@ -337,12 +339,19 @@ type CacheWarmState = Pick<
 /** The agent's explicit idle-cap compaction choice; an unset one follows the host default. */
 function projectCacheAutoCompact(
   config: { providerOptions?: Record<string, unknown> | null } | null | undefined,
-): Pick<AgentSnapshotPayload, "cacheAutoCompact" | "cacheWarmMaxPings"> {
+): Pick<
+  AgentSnapshotPayload,
+  "cacheAutoCompact" | "cacheAutoCompactMinTokens" | "cacheWarmMaxPings"
+> {
   const value = config?.providerOptions?.[CACHE_AUTO_COMPACT_FEATURE_ID];
   const maxPings = config?.providerOptions?.[CACHE_WARM_MAX_PINGS_FEATURE_ID];
+  const minTokens = config?.providerOptions?.[CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID];
   return {
     ...(typeof value === "boolean" ? { cacheAutoCompact: value } : {}),
     ...(isCacheWarmMaxPingsValue(maxPings) ? { cacheWarmMaxPings: maxPings } : {}),
+    ...(isCacheAutoCompactMinTokensValue(minTokens)
+      ? { cacheAutoCompactMinTokens: minTokens }
+      : {}),
   };
 }
 

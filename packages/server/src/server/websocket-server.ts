@@ -1105,6 +1105,7 @@ export class VoiceAssistantWebSocketServer {
           { replayState: false },
         ),
       onStop: (notify) => agentManager.onStop(notify),
+      assertAcceptsPrompts: (agentId) => agentManager.assertAcceptsPrompts(agentId),
       onFollowUpCleared: (agentId) => agentManager.releasePendingTurnClaim(agentId),
       dispatch: async (batch) => {
         const prompt = await this.holdAgentMessages(batch);
@@ -3001,6 +3002,8 @@ export class VoiceAssistantWebSocketServer {
         cacheWarmMode: true,
         // COMPAT(cacheWarmMaxPings): added in v0.15.902, drop gate after 2027-05-01.
         cacheWarmMaxPings: true,
+        // COMPAT(cacheMissLimit): added in v0.22.905, drop gate after 2027-06-26.
+        cacheMissLimit: true,
         // COMPAT(cacheWarmClosesPermissions): added in v0.15.908, drop gate after 2027-05-01.
         cacheWarmClosesPermissions: true,
         // COMPAT(cacheWarmStopReasons): added in v0.15.911, drop gate after 2027-05-01.

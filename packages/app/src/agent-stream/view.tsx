@@ -174,12 +174,14 @@ import {
   ClosedPermissionBanner,
   useClosedPermission,
 } from "@/prompt-cache/closed-permission-banner";
+import { CacheMissLimitBanner, useCacheMissBlock } from "@/prompt-cache/cache-miss-limit-banner";
 
 function renderLiveAuxiliaryNode(input: {
   pendingPermissions: ReactNode;
   turnFooter: ReactNode;
   rateLimitCooldown?: ReactNode;
   closedPermission?: ReactNode;
+  cacheMissLimit?: ReactNode;
   bottomOverlayInset: number;
 }): ReactNode {
   if (
@@ -187,6 +189,7 @@ function renderLiveAuxiliaryNode(input: {
     !input.turnFooter &&
     !input.rateLimitCooldown &&
     !input.closedPermission &&
+    !input.cacheMissLimit &&
     input.bottomOverlayInset === 0
   ) {
     return null;
@@ -202,6 +205,11 @@ function renderLiveAuxiliaryNode(input: {
       {input.closedPermission ? (
         <View style={stylesheet.contentWrapper}>
           <View style={stylesheet.listHeaderContent}>{input.closedPermission}</View>
+        </View>
+      ) : null}
+      {input.cacheMissLimit ? (
+        <View style={stylesheet.contentWrapper}>
+          <View style={stylesheet.listHeaderContent}>{input.cacheMissLimit}</View>
         </View>
       ) : null}
       {input.pendingPermissions ? (
@@ -1550,6 +1558,20 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         ) : null,
       [closedPermission, resolvedServerId, agentId, readOnly, toast],
     );
+    const cacheMissBlock = useCacheMissBlock(resolvedServerId, agentId);
+    const cacheMissLimitNode = useMemo(
+      () =>
+        cacheMissBlock ? (
+          <CacheMissLimitBanner
+            serverId={resolvedServerId}
+            agentId={agentId}
+            block={cacheMissBlock}
+            readOnly={readOnly}
+            onToastError={toast?.error}
+          />
+        ) : null,
+      [cacheMissBlock, resolvedServerId, agentId, readOnly, toast],
+    );
 
     const renderModel = useMemo<AgentStreamRenderModel>(() => {
       return {
@@ -1560,6 +1582,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           turnFooter: turnFooterNode,
           rateLimitCooldown: rateLimitCooldownNode,
           closedPermission: closedPermissionNode,
+          cacheMissLimit: cacheMissLimitNode,
         },
       };
     }, [
@@ -1568,6 +1591,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       turnFooterNode,
       rateLimitCooldownNode,
       closedPermissionNode,
+      cacheMissLimitNode,
     ]);
 
     const emptyStateStyle = useMemo(() => [stylesheet.emptyState, stylesheet.contentWrapper], []);
@@ -1662,6 +1686,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         turnFooter: auxiliary.turnFooter,
         rateLimitCooldown: auxiliary.rateLimitCooldown,
         closedPermission: auxiliary.closedPermission,
+        cacheMissLimit: auxiliary.cacheMissLimit,
         bottomOverlayInset,
       });
     }, [
@@ -1669,6 +1694,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       auxiliary.turnFooter,
       auxiliary.rateLimitCooldown,
       auxiliary.closedPermission,
+      auxiliary.cacheMissLimit,
       bottomOverlayTailClearance,
     ]);
 

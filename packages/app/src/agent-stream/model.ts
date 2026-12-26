@@ -27,6 +27,7 @@ export interface StreamRenderAuxiliary {
   rateLimitCooldown?: ReactNode;
   /** Warm-up closed a pending permission while the user was away. */
   closedPermission?: ReactNode;
+  cacheMissLimit?: ReactNode;
 }
 
 export interface AgentStreamRenderModel {

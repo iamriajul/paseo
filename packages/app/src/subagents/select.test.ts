@@ -81,6 +81,40 @@ afterEach(() => {
 });
 
 describe("selectSubagentsForParent", () => {
+  it("carries a Claude child's misses since the user cleared them, and its block", () => {
+    const request = {
+      at: "2026-12-26T10:00:00.000Z",
+      turnId: "turn-1",
+      isWarmPing: false,
+      readTokens: 0,
+      writeTokens: 300_000,
+      uncachedTokens: 0,
+    };
+    const promptCache = {
+      lastRequest: request,
+      turnFirstRequest: request,
+      totals: { requests: 40, hits: 26, misses: 14 },
+      missesCleared: { at: request.at, misses: 3 },
+      missBlock: { at: request.at, misses: 11, limit: 10 },
+    };
+    setAgents([
+      makeAgent({ id: "parent" }),
+      makeAgent({
+        id: "child",
+        parentAgentId: "parent",
+        provider: "claude",
+        model: "claude-opus-5-6",
+        promptCache,
+      }),
+    ]);
+    const rows = selectSubagentsForParent(
+      useSessionStore.getState(),
+      { serverId: SERVER_ID, parentAgentId: "parent" },
+      EMPTY_PENDING_ARCHIVE_IDS,
+    );
+    expect(rows).toMatchObject([{ id: "child", cacheMisses: 11, cacheMissBlocked: true }]);
+  });
+
   it("keeps equal child IDs on different hosts qualified to the complete parent address", () => {
     const parentId = "shared-parent";
     const childId = "shared-child";
@@ -438,12 +472,16 @@ describe("selectSubagentsForParent", () => {
         backgroundWork: { count: 1 },
         turn: { phase: "idle", cancellationRequestId: null },
         requiresAttention: true,
+        cacheMisses: 0,
+        cacheMissBlocked: false,
         createdAt,
       },
     ]);
     expect(Object.keys(rows[0] ?? {}).sort()).toEqual([
       "address",
       "backgroundWork",
+      "cacheMissBlocked",
+      "cacheMisses",
       "createdAt",
       "description",
       "id",

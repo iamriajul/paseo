@@ -64,6 +64,9 @@ interface SupportedMutableConfigPatch {
   cacheExpiryStop?: string;
   childReportExpiredCache?: string;
   cacheWarmMode?: string;
+  cacheMissLimitEnabled?: boolean;
+  cacheMissLimit?: number;
+  cacheAutoCompactMinTokens?: number;
   enableTerminalAgentHooks?: boolean;
   idleRuntimeCleanup?: boolean;
   resumeOnStartup?: boolean;
@@ -357,6 +360,9 @@ const RELOADABLE_PATHS = [
   "daemon.cacheExpiryStop",
   "daemon.childReportExpiredCache",
   "daemon.cacheWarmMode",
+  "daemon.cacheMissLimitEnabled",
+  "daemon.cacheMissLimit",
+  "daemon.cacheAutoCompactMinTokens",
   "daemon.enableTerminalAgentHooks",
   "daemon.appendSystemPrompt",
   "daemon.terminalProfiles",
@@ -397,6 +403,9 @@ const PERSISTED_TO_MUTABLE_PATH = new Map<string, string>([
   ["daemon.cacheExpiryStop", "cacheExpiryStop"],
   ["daemon.childReportExpiredCache", "childReportExpiredCache"],
   ["daemon.cacheWarmMode", "cacheWarmMode"],
+  ["daemon.cacheMissLimitEnabled", "cacheMissLimitEnabled"],
+  ["daemon.cacheMissLimit", "cacheMissLimit"],
+  ["daemon.cacheAutoCompactMinTokens", "cacheAutoCompactMinTokens"],
   ["daemon.enableTerminalAgentHooks", "enableTerminalAgentHooks"],
   ["daemon.appendSystemPrompt", "appendSystemPrompt"],
   ["daemon.terminalProfiles", "terminalProfiles"],
@@ -654,6 +663,9 @@ function pickPromptCachePatch(
   | "cacheExpiryStop"
   | "childReportExpiredCache"
   | "cacheWarmMode"
+  | "cacheMissLimitEnabled"
+  | "cacheMissLimit"
+  | "cacheAutoCompactMinTokens"
 > {
   return {
     ...(patch.cacheWarmSubagents !== undefined
@@ -665,6 +677,13 @@ function pickPromptCachePatch(
       ? { childReportExpiredCache: patch.childReportExpiredCache }
       : {}),
     ...(patch.cacheWarmMode !== undefined ? { cacheWarmMode: patch.cacheWarmMode } : {}),
+    ...(patch.cacheMissLimitEnabled !== undefined
+      ? { cacheMissLimitEnabled: patch.cacheMissLimitEnabled }
+      : {}),
+    ...(patch.cacheMissLimit !== undefined ? { cacheMissLimit: patch.cacheMissLimit } : {}),
+    ...(patch.cacheAutoCompactMinTokens !== undefined
+      ? { cacheAutoCompactMinTokens: patch.cacheAutoCompactMinTokens }
+      : {}),
   };
 }
 

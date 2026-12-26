@@ -20,6 +20,8 @@ export interface ClaudeMessagesStub {
   environment: Record<string, string>;
   /** Makes a prompt containing `marker` answer with these tool calls. */
   script(marker: string, calls: StubToolUse[]): void;
+  /** Whether requests find their context in the prompt cache, or write all of it again. */
+  promptCache: "warm" | "cold";
   /** What the newest user turn of a request says. */
   lastUserText(request: StubRequest): string;
   close(): Promise<void>;
@@ -62,6 +64,7 @@ function replyTo(text: string): string {
 export async function startClaudeMessagesStub(): Promise<ClaudeMessagesStub> {
   const requests: StubRequest[] = [];
   const scripts = new Map<string, StubToolUse[]>();
+  const state: Pick<ClaudeMessagesStub, "promptCache"> = { promptCache: "warm" };
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -94,8 +97,8 @@ export async function startClaudeMessagesStub(): Promise<ClaudeMessagesStub> {
         usage: {
           input_tokens: 10,
           output_tokens: 0,
-          cache_creation_input_tokens: 5,
-          cache_read_input_tokens: 40_000,
+          cache_creation_input_tokens: state.promptCache === "cold" ? 40_005 : 5,
+          cache_read_input_tokens: state.promptCache === "cold" ? 0 : 40_000,
         },
       },
     });
@@ -144,10 +147,10 @@ export async function startClaudeMessagesStub(): Promise<ClaudeMessagesStub> {
   const configDir = path.join(configRoot, "config");
   await mkdir(configDir);
   await writeFile(path.join(configDir, "settings.json"), "{}");
-  return {
+  return Object.assign(state, {
     requests,
     lastUserText: userText,
-    script(marker, calls) {
+    script(marker: string, calls: StubToolUse[]) {
       scripts.set(marker, calls);
     },
     environment: {
@@ -162,5 +165,5 @@ export async function startClaudeMessagesStub(): Promise<ClaudeMessagesStub> {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await rm(configRoot, { recursive: true, force: true });
     },
-  };
+  });
 }

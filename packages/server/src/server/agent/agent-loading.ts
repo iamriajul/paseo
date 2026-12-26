@@ -92,12 +92,15 @@ export async function loadAgentCommands(
   if (record?.archivedAt) return null;
   if (live && !record) return { kind: "live", agent: live };
   if (!record) return null;
-  if (!live && !record.launchEnv) {
+  // A blocked agent's process stays stopped, so its own timers cannot wake it (cache-miss-limit.ts).
+  const blocked = record.promptCache?.missBlock !== undefined;
+  if ((!live || blocked) && !record.launchEnv) {
     const config = buildSessionConfig(record, {
       validProviders: deps.validProviders ?? deps.agentManager.getRegisteredProviderIds(),
     });
     if (config?.model) return { kind: "draft", config };
   }
+  if (blocked) return null;
   return { kind: "live", agent: await ensureAgentLoaded(agentId, deps) };
 }
 

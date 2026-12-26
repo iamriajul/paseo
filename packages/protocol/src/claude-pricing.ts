@@ -3,7 +3,7 @@ import type { PromptCacheRequestTokens, PromptCacheTtl } from "./agent-cache-war
 /**
  * Anthropic first-party list prices, used to estimate what cache traffic costs. A subscription or
  * a gateway bills differently, so every figure built on these is labelled an API-price estimate.
- * Source: the Claude API model table (cached 2026-10-06) and the prompt-caching page.
+ * Source: the Claude API model table (cached 2026-12-10) and the prompt-caching page.
  */
 export interface ClaudeTokenPrices {
   /** USD per million uncached input tokens, for a prompt of the given size. */
@@ -34,14 +34,18 @@ const HAIKU_5_5: ClaudeTokenPrices = {
 
 /** Longest match first: `claude-opus-5-5` must not resolve as `claude-opus-5`. */
 const PRICES_BY_MODEL: ReadonlyArray<readonly [string, ClaudeTokenPrices]> = [
+  ["fable-5-2", flat(8, 40, 0.025)],
+  ["mythos-5-2", flat(8, 40, 0.025)],
   ["fable-5-1", flat(10, 50, 0.025)],
   ["mythos-5-1", flat(10, 50, 0.025)],
   ["fable-5", flat(10, 50, 0.1)],
   ["mythos-5", flat(10, 50, 0.1)],
+  ["opus-5-6", flat(4, 20, 0.05)],
   ["opus-5-5", flat(4, 20, 0.05)],
   ["opus-5", flat(5, 25, 0.1)],
   ["opus-4", flat(5, 25, 0.1)],
-  ["sonnet-5-5", flat(2, 10, 0.1)],
+  ["sonnet-5-6", flat(2, 10, 0.05)],
+  ["sonnet-5-5", flat(2, 10, 0.05)],
   ["sonnet-5", flat(2, 10, 0.1)],
   ["sonnet-4", flat(3, 15, 0.1)],
   ["haiku-5-5", HAIKU_5_5],
@@ -50,9 +54,9 @@ const PRICES_BY_MODEL: ReadonlyArray<readonly [string, ClaudeTokenPrices]> = [
 
 /** Claude Code's family aliases resolve to the current model of that family. */
 const ALIAS_TO_MODEL: Record<string, string> = {
-  fable: "fable-5-1",
-  opus: "opus-5-5",
-  sonnet: "sonnet-5-5",
+  fable: "fable-5-2",
+  opus: "opus-5-6",
+  sonnet: "sonnet-5-6",
   haiku: "haiku-5-5",
 };
 
@@ -119,6 +123,40 @@ export function estimateNextRequestCost(
       { readTokens: 0, writeTokens: contextTokens, uncachedTokens: 0 },
       basis,
     ),
+  };
+}
+
+/**
+ * Context an agent sends right after a compaction: its system prompt, tools and the summary. The
+ * median of 1,086 compactions on one busy host was 92k (80% between 78k and 121k).
+ */
+export const POST_COMPACTION_CONTEXT_TOKENS = 92_000;
+/** What the compaction itself writes: the summary and the thinking behind it, rounded up. */
+export const COMPACTION_OUTPUT_TOKENS = 15_000;
+
+/** Sending to an expired cache now, against compacting on a cheaper model first. */
+export interface ColdSendCost {
+  sendNowUsd: number;
+  compactFirstUsd: number;
+}
+
+export function estimateColdSendCost(input: {
+  contextTokens: number;
+  agentPrices: ClaudeTokenPrices;
+  compactPrices: ClaudeTokenPrices;
+  ttl: PromptCacheTtl;
+}): ColdSendCost {
+  const { contextTokens, agentPrices, compactPrices, ttl } = input;
+  const write = (tokens: number, prices: ClaudeTokenPrices) =>
+    estimateNextRequestCost(tokens, { prices, ttl }).coldUsd;
+  const summaryUsd =
+    (COMPACTION_OUTPUT_TOKENS * compactPrices.outputUsdPerMTok(contextTokens)) / 1_000_000;
+  return {
+    sendNowUsd: write(contextTokens, agentPrices),
+    compactFirstUsd:
+      write(contextTokens, compactPrices) +
+      summaryUsd +
+      write(Math.min(contextTokens, POST_COMPACTION_CONTEXT_TOKENS), agentPrices),
   };
 }
 

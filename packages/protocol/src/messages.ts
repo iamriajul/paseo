@@ -427,6 +427,10 @@ export const MutableDaemonConfigSchema = z
     childReportExpiredCache: z.string().optional(),
     // A string so a mode added later still parses; resolveCacheWarmMode reads it.
     cacheWarmMode: z.string().optional(),
+    // Numbers out of range fall back to the default in their resolver, so they still parse.
+    cacheMissLimitEnabled: z.boolean().optional(),
+    cacheMissLimit: z.number().optional(),
+    cacheAutoCompactMinTokens: z.number().optional(),
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
     skills: z.object({ selection: AgentSkillSelectionSchema.optional() }).optional(),
@@ -490,6 +494,10 @@ export const MutableDaemonConfigPatchSchema = z
     childReportExpiredCache: z.string().optional(),
     // A string so a mode added later still parses; resolveCacheWarmMode reads it.
     cacheWarmMode: z.string().optional(),
+    // Numbers out of range fall back to the default in their resolver, so they still parse.
+    cacheMissLimitEnabled: z.boolean().optional(),
+    cacheMissLimit: z.number().optional(),
+    cacheAutoCompactMinTokens: z.number().optional(),
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
     pluginsEnabled: z.boolean().optional(),
@@ -1279,6 +1287,15 @@ export const AgentPromptCacheStateSchema = z.object({
   compactions: z.array(PromptCacheCompactionSchema).optional(),
   totals: PromptCacheTotalsSchema.optional(),
   missesCleared: z.object({ at: z.string(), misses: z.number() }).optional(),
+  missLimitBase: z.number().optional(),
+  missBlock: z
+    .object({
+      at: z.string(),
+      misses: z.number(),
+      limit: z.number(),
+      compacted: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 export const AgentRateLimitCooldownPayloadSchema = z.object({
@@ -1416,6 +1433,8 @@ export const AgentSnapshotPayloadSchema = z.object({
   cacheAutoCompact: z.boolean().optional(),
   /** Explicit per-agent warm-up cap per idle stretch; absent uses the window's maximum. */
   cacheWarmMaxPings: z.number().optional(),
+  /** The agent's own context size for the idle-cap compaction; absent follows the host. */
+  cacheAutoCompactMinTokens: z.number().optional(),
   /**
    * Whether the agent's provider process is running. A loaded agent can have none: Claude starts
    * its process on the first turn. Absent from daemons and providers that do not report it.
@@ -5472,6 +5491,9 @@ export const ServerInfoStatusPayloadSchema = z
         promptCacheClearMisses: z.boolean().optional(),
         // COMPAT(cacheWarmMaxPings): added in v0.15.902, drop gate after 2027-05-01.
         cacheWarmMaxPings: z.boolean().optional(),
+        // COMPAT(cacheMissLimit): added in v0.22.905, drop gate after 2027-06-26. The host limits
+        // cache misses and lets the idle-cap compaction size be chosen.
+        cacheMissLimit: z.boolean().optional(),
         // COMPAT(cliproxyapiStats): added in v0.9.910, drop the gate once daemon floor >= v0.9.910.
         cliproxyapiStats: z.boolean().optional(),
         // COMPAT(cliproxyapiSessionRoute): added in v0.15.902, drop gate after 2027-05-01.
@@ -7353,6 +7375,8 @@ export const SendAgentMessageResponseMessageSchema = z.object({
     /** What happens to a queued agent message, and how the sender can change it. */
     guidance: z.string().optional(),
     error: z.string().nullable(),
+    /** Why the message was refused: "cache_miss_limit", or a newer code a later daemon adds. */
+    errorCode: z.string().optional(),
   }),
 });
 

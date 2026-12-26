@@ -3236,7 +3236,10 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
           });
           const parentOwner = view.parent?.owner?.login;
           const parentName = view.parent?.name;
-          return parentOwner && parentName ? `${parentOwner}/${parentName}` : null;
+          if (!parentOwner || !parentName) return null;
+          return (await isOriginDefaultRepository(input.cwd))
+            ? null
+            : `${parentOwner}/${parentName}`;
         },
       });
     },
@@ -4063,6 +4066,24 @@ async function listRemotesForRepository(cwd: string, repo: string): Promise<stri
     }
   }
   return remoteNames;
+}
+
+/** Whether the user told `gh` to work on the fork itself (`gh repo set-default`), not on its parent. */
+async function isOriginDefaultRepository(cwd: string): Promise<boolean> {
+  try {
+    const { stdout } = await runGitHubRemotesGit(
+      ["config", "--get-all", "remote.origin.gh-resolved"],
+      {
+        cwd,
+        envOverlay: { GIT_OPTIONAL_LOCKS: "0" },
+        timeout: GIT_ORIGIN_URL_READ_TIMEOUT_MS,
+        acceptExitCodes: [0, 1],
+      },
+    );
+    return stdout.split("\n").some((value) => value.trim() === "base");
+  } catch {
+    return false;
+  }
 }
 
 interface GitHubRepoViewOptions {

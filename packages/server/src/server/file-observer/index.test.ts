@@ -114,8 +114,14 @@ test("re-admits an excluded directory without replacing the subscription", async
 
   await subscription.updateIgnore([]);
   const observedPath = join(ignored, "observed.txt");
-  await writeFile(observedPath, "observed");
-  await expect.poll(() => events.map((event) => event.path)).toContain(observedPath);
+  // macOS can start its event stream after the subscription returns, which loses a single early write.
+  let writes = 0;
+  const writeAndListPaths = async () => {
+    writes += 1;
+    await writeFile(observedPath, `observed ${writes}`);
+    return events.map((event) => event.path);
+  };
+  await expect.poll(writeAndListPaths, { interval: 100, timeout: 10_000 }).toContain(observedPath);
   await subscription.unsubscribe();
 });
 

@@ -1917,15 +1917,18 @@ grep -q "parseSendAgentPromptCall(prompt)" packages/server/src/server/agent/prov
 
 ## open-agent-from-timeline
 
-**a timeline row about another agent opens that agent**
+**every Paseo tool row in the chat opens what it names**
 
-A "Send message" row and an "Agent finished" row named an agent with no way to reach it. Both now end in an **Open agent** control (an icon alone on phones), and so do the other Paseo agent tools and Create agent once it returns an ID (`tool-calls/use-open-agent.tsx`). It is always visible, not on hover, so it can be found and works on touch. The agent comes from `getToolCallAgentRef`: a tool's `agentId`, or for a notification the sender the daemon puts in the call's metadata (`agentNotificationMetadata`). The metadata field already existed on the wire, so there is no protocol change; notifications stored before this have no sender and show no control. A row naming an agent on a host the app is not connected to shows none either.
+Paseo tool rows and notification rows end in an always-visible trailing control (an icon alone on phones) that opens what the row names (`tool-calls/use-open-agent.tsx`): **Open agent** (`create_agent`, agent-scoped tools, `unarchive_agent`, and `agentNotificationMetadata` notifications), **Open workspace** (`create_workspace`, `inspect_workspace`, `rename_workspace`, `update_workspace`, `unarchive_workspace`), **Open terminal** (`create_terminal`, `capture_terminal`, `send_terminal_keys`, and `start_workspace_script` once its result names a terminal), **Open schedule** (`create_schedule`, `update_schedule`, `inspect_schedule`, `pause_schedule`, `resume_schedule`, `run_schedule_once`, `schedule_logs`, `create_heartbeat`), **Open pull request** (`subscribe_change_request`, `change_request_update`), **Open browser** (`browser_new_tab` and `browserId` tools, desktop or server browser), **Open task** (`create_backlog_task`, `update_backlog_task`, `get_backlog_task`), and **Open file** (`generate_image`, `view_video`, `transcribe_audio` when a workspace file opener is available on that host).
+
+`getToolCallOpenTarget` resolves the typed target from `PASEO_TOOL_CATALOG`'s per-tool `openTarget` declaration, `agentNotificationMetadata`, or `change_request_update`'s URL label. `unwrapMcpResult` unwraps Claude Code's `{ output }` envelope (object or JSON text) alongside `structuredContent` and single-text MCP `content`, so stored and live Claude rows open and expand their Result fields without daemon changes. Rows that failed or canceled, removed the target (archive, kill, delete, close tab), list many items, still lack an ID while running, point at a disconnected host, or name a terminal or browser tab the app knows is closed show no button.
 
 ```bash
-npx vitest run packages/protocol/src/paseo-tool-presentation/agent-ref.test.ts --bail=1
+npx vitest run packages/protocol/src/paseo-tool-presentation/open-target.test.ts packages/protocol/src/paseo-tool-presentation/agent-ref.test.ts --bail=1
+npx vitest run packages/app/src/tool-calls/use-open-agent.test.ts --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/agent-messages/envelope.test.ts -t "notification is a plain tool call" --bail=1
-grep -q "renderTrailing={renderOpenAgent}" packages/app/src/components/message.tsx
-grep -q "renderOpenAgent: group ? undefined : openAgent" packages/app/src/tool-calls/detail-level/overview/view.tsx
+grep -q "renderTrailing={renderOpenTarget}" packages/app/src/components/message.tsx
+grep -q "renderOpenTarget: group ? undefined : openTarget" packages/app/src/tool-calls/detail-level/overview/view.tsx
 ```
 
 ## sheet-host-clips-on-web

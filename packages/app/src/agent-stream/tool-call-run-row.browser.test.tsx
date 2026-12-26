@@ -1,3 +1,4 @@
+import { userEvent } from "vitest/browser";
 import { StyleSheet } from "react-native-unistyles";
 import { toCssColor } from "@/test/highlight-dom";
 import { within } from "@testing-library/dom";
@@ -6,6 +7,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n as testI18n } from "@/i18n/i18next";
+import { buildTerminalsQueryKey } from "@/screens/workspace/terminals/state";
+import { useSessionStore } from "@/stores/session-store";
 import { ToolCall } from "@/components/message";
 import { ToolCallSheetProvider } from "@/components/tool-call-sheet";
 import { createToolCallExpansion } from "@/tool-calls/expansion";
@@ -314,4 +317,209 @@ it("keeps the inline error heading and message in the destructive color", () => 
   const color = toCssColor(container, expected.error.color);
   expect(getComputedStyle(within(container).getByText("Error")).color).toBe(color);
   expect(getComputedStyle(within(container).getByText("Request failed")).color).toBe(color);
+});
+
+const OPEN_TARGETS_SERVER_ID = "srv_test";
+
+const claudeCreateAgentCall: ToolCallItem = {
+  kind: "tool_call",
+  id: "call_agent",
+  timestamp: new Date("2026-04-20T00:00:00.000Z"),
+  payload: {
+    source: "agent",
+    data: {
+      provider: "claude",
+      callId: "call_agent",
+      name: "mcp__paseo__create_agent",
+      status: "completed",
+      error: null,
+      detail: {
+        type: "unknown",
+        input: { title: "Worker", workspaceId: "wks_1" },
+        output: {
+          output: {
+            agentId: "agt_new",
+            type: "claude",
+            status: "running",
+            cwd: "/repo/work",
+            workspaceId: "wks_1",
+          },
+        },
+      },
+    },
+  },
+};
+
+const claudeCreateWorkspaceCall: ToolCallItem = {
+  kind: "tool_call",
+  id: "call_ws",
+  timestamp: new Date("2026-04-20T00:00:01.000Z"),
+  payload: {
+    source: "agent",
+    data: {
+      provider: "claude",
+      callId: "call_ws",
+      name: "mcp__paseo__create_workspace",
+      status: "completed",
+      error: null,
+      detail: {
+        type: "unknown",
+        input: { isolation: "worktree", title: "Feature" },
+        output: { output: { workspaceId: "wks_new", projectId: "prj_1" } },
+      },
+    },
+  },
+};
+
+const claudeOpenTargetsGroup = buildOverviewGroup({
+  id: claudeCreateAgentCall.id,
+  calls: [claudeCreateAgentCall, claudeCreateWorkspaceCall],
+  latest: claudeCreateWorkspaceCall,
+  isSealed: true,
+});
+
+const captureTerminalDetail = {
+  type: "unknown",
+  input: { terminalId: "term_live" },
+  output: { output: { terminalId: "term_live", lines: ["ok"], totalLines: 1 } },
+} as const;
+
+function renderGroupedAgentToolCall(
+  call: ToolCallItem | ThoughtItem,
+  index: number,
+  total: number,
+) {
+  if (call.kind !== "tool_call" || call.payload.source !== "agent") return null;
+  return (
+    <ToolCall
+      key={call.id}
+      itemId={call.id}
+      serverId={OPEN_TARGETS_SERVER_ID}
+      toolName={call.payload.data.name}
+      status={call.payload.data.status}
+      detail={call.payload.data.detail}
+      isLastInSequence={index === total - 1}
+      standalone={false}
+    />
+  );
+}
+
+describe("Paseo tool row open targets", () => {
+  beforeEach(() => {
+    useSessionStore.getState().initializeSession(OPEN_TARGETS_SERVER_ID, null);
+  });
+
+  afterEach(() => {
+    useSessionStore.getState().clearSession(OPEN_TARGETS_SERVER_ID);
+  });
+
+  it("renders Open agent for Claude create_agent output and Open workspace for create_workspace alone and in an expanded group", async () => {
+    const expansion = createToolCallExpansion();
+
+    act(() =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ToolCallSheetProvider>
+            <ToolCallExpansionContext.Provider value={expansion}>
+              <div style={CONTAINER_STYLE}>
+                <ToolCallRunRow
+                  item={claudeCreateAgentCall}
+                  group={undefined}
+                  isGroupExpanded={false}
+                  isLastInSequence
+                  serverId={OPEN_TARGETS_SERVER_ID}
+                  autoExpandReasoning={false}
+                  onGroupExpandedChange={expansion.setGroupExpanded}
+                />
+              </div>
+            </ToolCallExpansionContext.Provider>
+          </ToolCallSheetProvider>
+        </QueryClientProvider>,
+      ),
+    );
+    expect(within(container).getByTestId("tool-call-open-agent").textContent).toContain(
+      "Open agent",
+    );
+    const loneHeaderButton = container.querySelector(
+      '[data-testid="tool-call-badge"] [role="button"]',
+    ) as HTMLElement;
+    await userEvent.click(loneHeaderButton);
+    expect(container.textContent).toContain("agt_new");
+
+    const groupedCalls = claudeOpenTargetsGroup.run.calls;
+    const groupedNodes = groupedCalls.map((call, index) =>
+      renderGroupedAgentToolCall(call, index, groupedCalls.length),
+    );
+    act(() =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ToolCallSheetProvider>
+            <ToolCallExpansionContext.Provider value={expansion}>
+              <div style={CONTAINER_STYLE}>
+                <ToolCallRunRow
+                  item={claudeCreateAgentCall}
+                  group={claudeOpenTargetsGroup}
+                  isGroupExpanded
+                  isLastInSequence
+                  serverId={OPEN_TARGETS_SERVER_ID}
+                  autoExpandReasoning={false}
+                  onGroupExpandedChange={expansion.setGroupExpanded}
+                >
+                  {groupedNodes}
+                </ToolCallRunRow>
+              </div>
+            </ToolCallExpansionContext.Provider>
+          </ToolCallSheetProvider>
+        </QueryClientProvider>,
+      ),
+    );
+    expect(within(container).getByTestId("tool-call-open-agent").textContent).toContain(
+      "Open agent",
+    );
+    expect(within(container).getByTestId("tool-call-open-workspace").textContent).toContain(
+      "Open workspace",
+    );
+  });
+
+  it("hides Open terminal once the terminal is removed from the cached terminal list", () => {
+    const expansion = createToolCallExpansion();
+    const key = buildTerminalsQueryKey(OPEN_TARGETS_SERVER_ID, "/repo/ws", "wks_1");
+    queryClient.setQueryData(key, {
+      requestId: "r1",
+      cwd: "/repo/ws",
+      terminals: [{ id: "term_live", name: "Shell" }],
+    });
+
+    act(() =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ToolCallSheetProvider>
+            <ToolCallExpansionContext.Provider value={expansion}>
+              <div style={CONTAINER_STYLE}>
+                <ToolCall
+                  itemId="term_call"
+                  serverId={OPEN_TARGETS_SERVER_ID}
+                  toolName="mcp__paseo__capture_terminal"
+                  status="completed"
+                  detail={captureTerminalDetail}
+                />
+              </div>
+            </ToolCallExpansionContext.Provider>
+          </ToolCallSheetProvider>
+        </QueryClientProvider>,
+      ),
+    );
+    expect(within(container).getByTestId("tool-call-open-terminal").textContent).toContain(
+      "Open terminal",
+    );
+
+    act(() => {
+      queryClient.setQueryData(key, {
+        requestId: "r2",
+        cwd: "/repo/ws",
+        terminals: [],
+      });
+    });
+    expect(within(container).queryByTestId("tool-call-open-terminal")).toBeNull();
+  });
 });

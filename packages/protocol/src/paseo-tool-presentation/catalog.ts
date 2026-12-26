@@ -6,6 +6,8 @@
  * ("Send message"); the context goes in the summary.
  */
 
+import type { McpToolIdentity } from "../agent-types.js";
+import { getPaseoToolLeafName, isPaseoToolName } from "../tool-name-normalization.js";
 import { stripAgentMessageHeader } from "./agent-message.js";
 
 type ToolInput = Readonly<Record<string, unknown>>;
@@ -19,11 +21,35 @@ export interface PaseoToolDetailSpec {
   outputFields?: readonly string[];
 }
 
+export type ToolCallOpenTargetKind =
+  | "agent"
+  | "workspace"
+  | "terminal"
+  | "schedule"
+  | "pull_request"
+  | "browser"
+  | "task"
+  | "file";
+
+export type ToolValueLocation =
+  | { source: "input"; field: string }
+  | { source: "result"; path: readonly string[]; textPattern?: RegExp }
+  | { source: "inputOrResult"; inputField: string; resultPath: readonly string[] };
+
+export interface PaseoToolOpenTargetSpec {
+  kind: ToolCallOpenTargetKind;
+  idFrom: ToolValueLocation;
+  workspaceIdFrom?: ToolValueLocation;
+  projectIdFrom?: ToolValueLocation;
+  cwdFrom?: ToolValueLocation;
+}
+
 export interface PaseoToolEntry {
   label: string;
   completedLabel: string;
   context?: PaseoToolContext;
   detail?: PaseoToolDetailSpec;
+  openTarget?: PaseoToolOpenTargetSpec;
 }
 
 const WORKSPACE_FIELDS = [
@@ -147,16 +173,49 @@ function baseName(value: unknown): string | undefined {
   return value.split(/[\\/]/).findLast((segment) => segment.length > 0);
 }
 
+const AGENT_INPUT_OPEN_TARGET: PaseoToolOpenTargetSpec = {
+  kind: "agent",
+  idFrom: { source: "input", field: "agentId" },
+};
+
+const WORKSPACE_OPEN_TARGET: PaseoToolOpenTargetSpec = {
+  kind: "workspace",
+  idFrom: { source: "inputOrResult", inputField: "workspaceId", resultPath: ["workspaceId"] },
+};
+
+const TERMINAL_INPUT_OPEN_TARGET: PaseoToolOpenTargetSpec = {
+  kind: "terminal",
+  idFrom: { source: "input", field: "terminalId" },
+};
+
+const SCHEDULE_INPUT_OPEN_TARGET: PaseoToolOpenTargetSpec = {
+  kind: "schedule",
+  idFrom: { source: "input", field: "id" },
+};
+
+const BROWSER_INPUT_OPEN_TARGET: PaseoToolOpenTargetSpec = {
+  kind: "browser",
+  idFrom: { source: "input", field: "browserId" },
+};
+
+const TASK_PROJECT_ID_FROM: ToolValueLocation = {
+  source: "inputOrResult",
+  inputField: "projectId",
+  resultPath: ["task", "projectId"],
+};
+
 function browser(
   label: string,
   completedLabel: string,
   context?: PaseoToolContext,
+  openTarget: PaseoToolOpenTargetSpec | false = BROWSER_INPUT_OPEN_TARGET,
 ): PaseoToolEntry {
   return {
     label,
     completedLabel,
     ...(context ? { context } : {}),
     detail: { inputOrder: BROWSER_FIELDS },
+    ...(openTarget ? { openTarget } : {}),
   };
 }
 
@@ -171,6 +230,7 @@ export const PASEO_TOOL_CATALOG = {
       inputOrder: AGENT_FIELDS,
       outputFields: ["agentId", "status", "detached", "subscribed", "currentModeId", "cwd"],
     },
+    openTarget: { kind: "agent", idFrom: { source: "result", path: ["agentId"] } },
   },
   send_agent_prompt: {
     label: "Send message",
@@ -181,18 +241,21 @@ export const PASEO_TOOL_CATALOG = {
       inputOrder: AGENT_FIELDS,
       outputFields: ["status", "subscribed", "lastMessage", "permission"],
     },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   subscribe_agent: {
     label: "Subscribe to agent",
     completedLabel: "Subscribed to agent",
     context: targetAgent(),
     detail: { inputOrder: ["agentId", "serverId"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   unsubscribe_agent: {
     label: "Unsubscribe from agent",
     completedLabel: "Unsubscribed from agent",
     context: targetAgent(),
     detail: { inputOrder: ["agentId", "serverId"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   list_agent_subscriptions: {
     label: "List agent subscriptions",
@@ -203,12 +266,14 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Checked agent",
     context: targetAgent(),
     detail: { inputOrder: ["agentId"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   get_agent_activity: {
     label: "Read agent activity",
     completedLabel: "Read agent activity",
     context: targetAgent(),
     detail: { inputOrder: ["agentId", "limit"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   list_agents: {
     label: "List agents",
@@ -233,18 +298,21 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Updated agent",
     context: fieldOrTargetAgent("name"),
     detail: { inputOrder: AGENT_FIELDS },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   set_agent_mode: {
     label: "Set agent mode",
     completedLabel: "Set agent mode",
     context: field("modeId"),
     detail: { inputOrder: ["agentId", "modeId"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   cancel_agent: {
     label: "Cancel agent",
     completedLabel: "Canceled agent",
     context: targetAgent(),
     detail: { inputOrder: ["agentId"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   archive_agent: {
     label: "Archive agent",
@@ -257,6 +325,7 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Unarchived agent",
     context: targetAgent(),
     detail: { inputOrder: ["agentId"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
   kill_agent: {
     label: "Kill agent",
@@ -270,6 +339,7 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Responded to permission",
     context: targetAgent(),
     detail: { inputOrder: ["agentId", "requestId", "response"] },
+    openTarget: AGENT_INPUT_OPEN_TARGET,
   },
 
   // Workspaces and scripts
@@ -278,6 +348,7 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Created workspace",
     context: workspaceContext(),
     detail: { inputOrder: WORKSPACE_FIELDS, outputFields: ["workspaceId", "projectId"] },
+    openTarget: { kind: "workspace", idFrom: { source: "result", path: ["workspaceId"] } },
   },
   list_hosts: { label: "List hosts", completedLabel: "Listed hosts" },
   list_workspaces: {
@@ -301,18 +372,21 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Inspected workspace",
     context: field("workspaceId"),
     detail: { inputOrder: ["workspaceId", "serverId"] },
+    openTarget: WORKSPACE_OPEN_TARGET,
   },
   rename_workspace: {
     label: "Rename workspace",
     completedLabel: "Renamed workspace",
     context: field("title"),
     detail: { inputOrder: ["title", "workspaceId"] },
+    openTarget: WORKSPACE_OPEN_TARGET,
   },
   update_workspace: {
     label: "Update workspace",
     completedLabel: "Updated workspace",
     context: field("title", "workspaceId"),
     detail: { inputOrder: ["title", "workspaceId", "metadata"] },
+    openTarget: WORKSPACE_OPEN_TARGET,
   },
   archive_workspace: {
     label: "Archive workspace",
@@ -331,6 +405,7 @@ export const PASEO_TOOL_CATALOG = {
       inputOrder: ["workspaceId"],
       outputFields: ["workspaceId", "action", "restoredWorktree", "unarchivedAgentIds"],
     },
+    openTarget: WORKSPACE_OPEN_TARGET,
   },
   list_workspace_scripts: {
     label: "List scripts",
@@ -342,6 +417,11 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Started script",
     context: field("scriptName"),
     detail: { inputOrder: ["workspaceId", "scriptName"] },
+    openTarget: {
+      kind: "terminal",
+      idFrom: { source: "result", path: ["script", "terminalId"] },
+      workspaceIdFrom: { source: "input", field: "workspaceId" },
+    },
   },
   stop_workspace_script: {
     label: "Stop script",
@@ -356,6 +436,12 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Created terminal",
     context: field("name", "command"),
     detail: { inputOrder: ["cwd", "workspaceId", "name", "command"] },
+    openTarget: {
+      kind: "terminal",
+      idFrom: { source: "result", path: ["id"] },
+      workspaceIdFrom: { source: "input", field: "workspaceId" },
+      cwdFrom: { source: "inputOrResult", inputField: "cwd", resultPath: ["cwd"] },
+    },
   },
   list_terminals: {
     label: "List terminals",
@@ -367,12 +453,14 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Read terminal",
     context: field("terminalId"),
     detail: { inputOrder: ["terminalId", "lines"] },
+    openTarget: TERMINAL_INPUT_OPEN_TARGET,
   },
   send_terminal_keys: {
     label: "Send keys",
     completedLabel: "Sent keys",
     context: field("keys"),
     detail: { inputOrder: ["terminalId", "keys", "literal"] },
+    openTarget: TERMINAL_INPUT_OPEN_TARGET,
   },
   kill_terminal: {
     label: "Kill terminal",
@@ -385,6 +473,10 @@ export const PASEO_TOOL_CATALOG = {
     label: "Watch change request",
     completedLabel: "Watching change request",
     context: field("url"),
+    openTarget: {
+      kind: "pull_request",
+      idFrom: { source: "inputOrResult", inputField: "url", resultPath: ["url"] },
+    },
   },
   unsubscribe_change_request: {
     label: "Stop watching change request",
@@ -406,6 +498,7 @@ export const PASEO_TOOL_CATALOG = {
       inputOrder: AUTOMATION_FIELDS,
       outputFields: AUTOMATION_OUTPUT,
     },
+    openTarget: { kind: "schedule", idFrom: { source: "result", path: ["id"] } },
   },
   create_heartbeat: {
     label: "Create heartbeat",
@@ -416,12 +509,14 @@ export const PASEO_TOOL_CATALOG = {
       inputOrder: AUTOMATION_FIELDS,
       outputFields: AUTOMATION_OUTPUT,
     },
+    openTarget: { kind: "schedule", idFrom: { source: "result", path: ["id"] } },
   },
   update_schedule: {
     label: "Update schedule",
     completedLabel: "Updated schedule",
     context: field("name", "id"),
     detail: { promptField: "prompt", inputOrder: AUTOMATION_FIELDS },
+    openTarget: SCHEDULE_INPUT_OPEN_TARGET,
   },
   list_schedules: { label: "List schedules", completedLabel: "Listed schedules" },
   inspect_schedule: {
@@ -429,30 +524,35 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Inspected schedule",
     context: field("id"),
     detail: { inputOrder: ["id"] },
+    openTarget: SCHEDULE_INPUT_OPEN_TARGET,
   },
   schedule_logs: {
     label: "Read schedule logs",
     completedLabel: "Read schedule logs",
     context: field("id"),
     detail: { inputOrder: ["id"] },
+    openTarget: SCHEDULE_INPUT_OPEN_TARGET,
   },
   run_schedule_once: {
     label: "Run schedule",
     completedLabel: "Ran schedule",
     context: field("id"),
     detail: { inputOrder: ["id"] },
+    openTarget: SCHEDULE_INPUT_OPEN_TARGET,
   },
   pause_schedule: {
     label: "Pause schedule",
     completedLabel: "Paused schedule",
     context: field("id"),
     detail: { inputOrder: ["id"] },
+    openTarget: SCHEDULE_INPUT_OPEN_TARGET,
   },
   resume_schedule: {
     label: "Resume schedule",
     completedLabel: "Resumed schedule",
     context: field("id"),
     detail: { inputOrder: ["id"] },
+    openTarget: SCHEDULE_INPUT_OPEN_TARGET,
   },
   delete_schedule: {
     label: "Delete schedule",
@@ -489,31 +589,102 @@ export const PASEO_TOOL_CATALOG = {
     detail: { inputOrder: ["provider", "cwd", "settings"] },
   },
 
-  // Images
+  // Media
   generate_image: {
     label: "Generate image",
     completedLabel: "Generated image",
     context: field("prompt"),
     detail: { inputOrder: ["prompt", "images", "model", "size", "quality", "background"] },
+    openTarget: {
+      kind: "file",
+      idFrom: {
+        source: "result",
+        path: ["path"],
+        textPattern: /\bFull-size file:\s*([^\r\n]+)/,
+      },
+    },
   },
   view_video: {
     label: "View video",
     completedLabel: "Viewed video",
     context: field("path"),
     detail: { inputOrder: ["path", "start", "end", "fps", "modalities", "resolution"] },
+    openTarget: { kind: "file", idFrom: { source: "input", field: "path" } },
   },
   transcribe_audio: {
     label: "Transcribe audio",
     completedLabel: "Transcribed audio",
     context: field("path"),
     detail: { inputOrder: ["path", "language"] },
+    openTarget: { kind: "file", idFrom: { source: "input", field: "path" } },
+  },
+
+  // Backlog tasks
+  list_backlog_tasks: {
+    label: "List tasks",
+    completedLabel: "Listed tasks",
+    context: field("query", "projectId"),
+    detail: { inputOrder: ["projectId", "status", "query", "allProjects"] },
+  },
+  get_backlog_task: {
+    label: "Read task",
+    completedLabel: "Read task",
+    context: field("taskId"),
+    detail: { inputOrder: ["taskId", "projectId"] },
+    openTarget: {
+      kind: "task",
+      idFrom: { source: "input", field: "taskId" },
+      projectIdFrom: TASK_PROJECT_ID_FROM,
+    },
+  },
+  create_backlog_task: {
+    label: "Create task",
+    completedLabel: "Created task",
+    context: field("title"),
+    detail: { inputOrder: ["title", "description", "projectId"] },
+    openTarget: {
+      kind: "task",
+      idFrom: { source: "result", path: ["task", "id"] },
+      projectIdFrom: TASK_PROJECT_ID_FROM,
+    },
+  },
+  update_backlog_task: {
+    label: "Update task",
+    completedLabel: "Updated task",
+    context: field("title", "taskId"),
+    detail: { inputOrder: ["taskId", "projectId", "title", "description", "status"] },
+    openTarget: {
+      kind: "task",
+      idFrom: { source: "input", field: "taskId" },
+      projectIdFrom: TASK_PROJECT_ID_FROM,
+    },
+  },
+  resolve_backlog_task: {
+    label: "Resolve task",
+    completedLabel: "Resolved task",
+    context: field("taskId"),
+    detail: { inputOrder: ["taskId", "projectId"] },
+  },
+  delete_backlog_task: {
+    label: "Delete task",
+    completedLabel: "Deleted task",
+    context: field("taskId"),
+    detail: { inputOrder: ["taskId", "projectId"] },
   },
 
   // Browser
-  browser_list_hosts: browser("List browser hosts", "Listed browser hosts"),
-  browser_list_tabs: browser("List browser tabs", "Listed browser tabs"),
-  browser_new_tab: browser("Open browser tab", "Opened browser tab", field("url")),
-  browser_close_tab: browser("Close browser tab", "Closed browser tab", field("browserId")),
+  browser_list_hosts: browser("List browser hosts", "Listed browser hosts", undefined, false),
+  browser_list_tabs: browser("List browser tabs", "Listed browser tabs", undefined, false),
+  browser_new_tab: browser("Open browser tab", "Opened browser tab", field("url"), {
+    kind: "browser",
+    idFrom: {
+      source: "result",
+      path: ["result", "browserId"],
+      textPattern: /\bbrowserId=([0-9a-zA-Z_-]+)/,
+    },
+    workspaceIdFrom: { source: "result", path: ["context", "workspaceId"] },
+  }),
+  browser_close_tab: browser("Close browser tab", "Closed browser tab", field("browserId"), false),
   browser_navigate: browser("Navigate", "Navigated", field("url")),
   browser_back: browser("Go back", "Went back"),
   browser_forward: browser("Go forward", "Went forward"),
@@ -541,4 +712,17 @@ export function getPaseoToolEntry(leafName: string): PaseoToolEntry | undefined 
   return Object.prototype.hasOwnProperty.call(PASEO_TOOL_CATALOG, leafName)
     ? PASEO_TOOL_CATALOG[leafName as PaseoToolName]
     : undefined;
+}
+
+/**
+ * Resolves the catalog leaf name for any Paseo tool call, including OpenCode's unprefixed
+ * `paseo_<tool>` names without MCP identity alongside `mcp__paseo__<tool>` and `paseo.<tool>`.
+ */
+export function resolvePaseoToolLeafName(toolName: string, mcp?: McpToolIdentity): string | null {
+  if (isPaseoToolName(toolName, mcp)) return getPaseoToolLeafName(toolName, mcp);
+  if (mcp) return null;
+  const normalized = toolName.trim().toLowerCase();
+  return normalized.startsWith("paseo_") && !normalized.startsWith("paseo__")
+    ? normalized.slice("paseo_".length)
+    : null;
 }

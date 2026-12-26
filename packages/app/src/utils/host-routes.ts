@@ -412,8 +412,23 @@ export function buildHostRootRoute(serverId: string) {
   return `/h/${encodeSegment(normalized)}` as const;
 }
 
-export function buildSchedulesRoute() {
-  return "/schedules" as const;
+interface SchedulesRouteOptions {
+  serverId?: string;
+  scheduleId?: string;
+}
+
+export function buildSchedulesRoute(options: SchedulesRouteOptions = {}) {
+  const params = new URLSearchParams();
+  const serverId = trimNonEmpty(options.serverId);
+  const scheduleId = trimNonEmpty(options.scheduleId);
+  if (serverId) {
+    params.set("serverId", serverId);
+  }
+  if (scheduleId) {
+    params.set("scheduleId", scheduleId);
+  }
+  const query = params.toString();
+  return query ? (`/schedules?${query}` as const) : ("/schedules" as const);
 }
 
 interface NewWorkspaceRouteOptions {
@@ -432,6 +447,7 @@ interface BacklogRouteOptions {
   displayName?: string;
   /** When true, the backlog screen opens the add-task form immediately. */
   create?: boolean;
+  taskId?: string;
 }
 
 function buildNewWorkspaceSearch(options: NewWorkspaceRouteOptions): string {
@@ -481,6 +497,10 @@ export function buildBacklogRoute(options: BacklogRouteOptions = {}) {
   }
   if (options.create) {
     params.set("create", "1");
+  }
+  const taskId = trimNonEmpty(options.taskId);
+  if (taskId) {
+    params.set("taskId", taskId);
   }
   const query = params.toString();
   return query ? (`/backlog?${query}` as const) : ("/backlog" as const);

@@ -1,9 +1,19 @@
 import type { McpToolIdentity, ToolCallDetail } from "../agent-types.js";
-import { getPaseoToolLeafName, isPaseoToolName } from "../tool-name-normalization.js";
-import { getPaseoToolEntry, PASEO_TOOL_CATALOG, type PaseoToolName } from "./catalog.js";
+import {
+  getPaseoToolEntry,
+  PASEO_TOOL_CATALOG,
+  type PaseoToolName,
+  resolvePaseoToolLeafName,
+} from "./catalog.js";
 import { toSummaryText } from "./summary-text.js";
 
 export { agentNotificationMetadata, getToolCallAgentRef, type AgentRef } from "./agent-ref.js";
+export {
+  getToolCallOpenTarget,
+  type ToolCallOpenTarget,
+  type ToolCallStatus,
+} from "./open-target.js";
+export type { ToolCallOpenTargetKind } from "./catalog.js";
 export { legacyAgentNotificationToolCall, stripAgentMessageHeader } from "./agent-message.js";
 export {
   buildPaseoToolDetailSections,
@@ -32,7 +42,7 @@ export const PASEO_TOOL_NAMES = Object.keys(PASEO_TOOL_CATALOG) as readonly Pase
 export function buildPaseoToolDisplay(input: PaseoToolDisplayInput): PaseoToolDisplay | null {
   // Canonical details own internal lifecycle rows such as worktree setup.
   if (input.detail.type !== "unknown") return null;
-  const leafName = paseoLeafName(input.toolName, input.mcp);
+  const leafName = resolvePaseoToolLeafName(input.toolName, input.mcp);
   if (!leafName) return null;
   const entry = getPaseoToolEntry(leafName);
   if (!entry) return { displayName: humanizeLeafName(leafName) };
@@ -45,7 +55,7 @@ export function buildPaseoToolDisplay(input: PaseoToolDisplayInput): PaseoToolDi
 
 /** A semantic action label for summaries, sharing the tool presentation catalog. */
 export function getPaseoToolActionLabel(toolName: string, mcp?: McpToolIdentity): string | null {
-  const leafName = paseoLeafName(toolName, mcp);
+  const leafName = resolvePaseoToolLeafName(toolName, mcp);
   if (!leafName) return null;
   return getPaseoToolEntry(leafName)?.completedLabel ?? humanizeLeafName(leafName);
 }
@@ -56,17 +66,8 @@ export function getPaseoToolTargetAgentId(
   detail: ToolCallDetail | undefined,
   mcp?: McpToolIdentity,
 ): string | null {
-  if (!detail || !paseoLeafName(toolName, mcp)) return null;
+  if (!detail || !resolvePaseoToolLeafName(toolName, mcp)) return null;
   return readString(readToolInput(detail).agentId) ?? null;
-}
-
-function paseoLeafName(toolName: string, mcp: McpToolIdentity | undefined): string | null {
-  if (isPaseoToolName(toolName, mcp)) return getPaseoToolLeafName(toolName, mcp);
-  if (mcp) return null;
-  const normalized = toolName.trim().toLowerCase();
-  return normalized.startsWith("paseo_") && !normalized.startsWith("paseo__")
-    ? normalized.slice("paseo_".length)
-    : null;
 }
 
 function readToolInput(detail: ToolCallDetail): Readonly<Record<string, unknown>> {

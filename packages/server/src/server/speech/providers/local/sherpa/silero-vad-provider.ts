@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, rename, stat } from "node:fs/promises";
+import { copyFile, mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { Logger } from "pino";
@@ -17,30 +17,49 @@ import {
 const SILERO_VAD_DIR = "silero-vad";
 const SILERO_VAD_FILE = "silero_vad.onnx";
 
+/** Sessions of one process share a copy that is under way. */
+const pendingProvisions = new Map<string, Promise<void>>();
+
+async function isModelInPlace(modelPath: string): Promise<boolean> {
+  try {
+    const s = await stat(modelPath);
+    return s.isFile() && s.size > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function provideModel(destPath: string, logger: Logger): Promise<void> {
+  if (await isModelInPlace(destPath)) return;
+  await mkdir(path.dirname(destPath), { recursive: true });
+  // Renamed into place: a session that starts meanwhile would load a half-written model, and that
+  // aborts the whole speech worker.
+  const partialPath = `${destPath}.${randomUUID()}.tmp`;
+  try {
+    await copyFile(resolveBundledSileroVadModelPath(), partialPath);
+    await rename(partialPath, destPath);
+  } catch (error) {
+    await rm(partialPath, { force: true });
+    // Another process was first. Windows refuses to replace a model that is already in use.
+    if (await isModelInPlace(destPath)) return;
+    throw error;
+  }
+  logger.info({ destPath }, "Copied Silero VAD model to models directory");
+}
+
 /**
  * Ensure the Silero VAD ONNX model exists in modelsDir where native code can
  * read it. The bundled asset lives inside Electron's app.asar which native C++
  * cannot open, so we copy it out on first run using Node.js fs (asar-aware).
  */
 export async function ensureSileroVadModel(modelsDir: string, logger: Logger): Promise<string> {
-  const destDir = path.join(modelsDir, SILERO_VAD_DIR);
-  const destPath = path.join(destDir, SILERO_VAD_FILE);
-
-  try {
-    const s = await stat(destPath);
-    if (s.isFile() && s.size > 0) return destPath;
-  } catch {
-    // not present yet
+  const destPath = path.join(modelsDir, SILERO_VAD_DIR, SILERO_VAD_FILE);
+  let provision = pendingProvisions.get(destPath);
+  if (!provision) {
+    provision = provideModel(destPath, logger).finally(() => pendingProvisions.delete(destPath));
+    pendingProvisions.set(destPath, provision);
   }
-
-  const bundledPath = resolveBundledSileroVadModelPath();
-  await mkdir(destDir, { recursive: true });
-  // Renamed into place: a session that starts meanwhile would load a half-written model, and that
-  // aborts the whole speech worker.
-  const partialPath = `${destPath}.${randomUUID()}.tmp`;
-  await copyFile(bundledPath, partialPath);
-  await rename(partialPath, destPath);
-  logger.info({ destPath }, "Copied Silero VAD model to models directory");
+  await provision;
   return destPath;
 }
 

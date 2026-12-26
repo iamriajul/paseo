@@ -69,6 +69,7 @@ export interface SummaryInput extends SummaryScope {
 interface OwnRequest {
   entry: PromptCacheHistoryEntry;
   atMs: number;
+  /** Context size; 0 when it is unknown. */
   inputTokens: number;
   /** Context added since the previous request; zero after a compaction and on the first. */
   addedTokens: number;
@@ -98,19 +99,29 @@ function eventsBetween(
   return events.slice(firstAfter(events, afterMs), firstAfter(events, untilMs));
 }
 
+/**
+ * Each provider counts the same context in its own tokens, so a switch between them is no growth.
+ * An agent's models with a prompt cache are its own provider's; any two others may differ.
+ */
+function countsTokensAlike(a: PromptCacheHistoryEntry, b: PromptCacheHistoryEntry): boolean {
+  if (hasNoPromptCache(a) !== hasNoPromptCache(b)) return false;
+  return !hasNoPromptCache(a) || a.model === b.model;
+}
+
 function toOwnRequests(requests: readonly PromptCacheHistoryEntry[]): OwnRequest[] {
   const own: OwnRequest[] = [];
   for (const entry of requests) {
     // A warm-up fork's input is not the agent's context: it adds a tail the agent never sends.
     if (entry.kind === "warm-up") continue;
     const previous = own.at(-1);
-    // A provider can answer without usage; that says nothing about the context.
-    const inputTokens = promptCacheInputTokens(entry) || (previous?.inputTokens ?? 0);
-    // Another provider counts the same context in its own tokens, so a switch is no growth.
+    // A provider can answer without usage; the context is then what it was, unless compacted since.
+    const carriedTokens = entry.afterCompaction ? 0 : (previous?.inputTokens ?? 0);
+    const inputTokens = promptCacheInputTokens(entry) || carriedTokens;
     const comparable =
       previous !== undefined &&
+      previous.inputTokens > 0 &&
       !entry.afterCompaction &&
-      hasNoPromptCache(entry) === hasNoPromptCache(previous.entry);
+      countsTokensAlike(entry, previous.entry);
     own.push({
       entry,
       atMs: Date.parse(entry.at),
@@ -151,7 +162,7 @@ function mergeCompactions(
   const all: SessionInsightsCompaction[] = [...earlier, ...journaled];
   for (const [index, compaction] of all.entries()) {
     const nextMs = all[index + 1]?.atMs ?? Number.POSITIVE_INFINITY;
-    const after = own.find((request) => request.atMs >= compaction.atMs);
+    const after = own.find((request) => request.atMs >= compaction.atMs && request.inputTokens > 0);
     if (after && after.atMs < nextMs) compaction.afterTokens = after.inputTokens;
   }
   return all;
@@ -244,7 +255,7 @@ function buildTurns(
     }
     turn.requests += 1;
     turn.addedTokens += request.addedTokens;
-    turn.contextTokens = request.inputTokens;
+    if (request.inputTokens > 0) turn.contextTokens = request.inputTokens;
     if (isAvoidablePromptCacheMiss(request.entry)) turn.misses += 1;
     const usd = price(request.entry);
     if (usd !== null) turn.costUsd = (turn.costUsd ?? 0) + usd;
@@ -451,6 +462,7 @@ function fillSlots(input: {
     if (warmUp) slots.add(atMs, "warmUpCostUsd", usd);
   }
   for (const request of input.own) {
+    if (request.inputTokens === 0) continue;
     const slot = slots.at(request.atMs);
     slot.contextTokens = request.inputTokens;
     slot.peakContextTokens = Math.max(slot.peakContextTokens ?? 0, request.inputTokens);
@@ -537,7 +549,9 @@ export function summarizeSession(input: SummaryInput): SessionInsights | null {
     cacheWindowMs: input.cacheWindowMs,
     nowMs: input.nowMs,
   });
-  const opening = own.findLast((request) => request.atMs < range.startMs);
+  const opening = own.findLast(
+    (request) => request.atMs < range.startMs && request.inputTokens > 0,
+  );
   const actions = events.filter(isAction);
   return {
     session,

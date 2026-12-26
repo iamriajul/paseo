@@ -333,6 +333,42 @@ describe("summarizeSession", () => {
     expect(insights.withoutCache).toEqual({ requests: 1, models: ["gpt-6.1-terra"] });
   });
 
+  it("does not call a switch between two models without a prompt cache growth", () => {
+    const other = (model: string, tokens: number) => ({
+      readTokens: 0,
+      writeTokens: 0,
+      uncachedTokens: tokens,
+      model,
+    });
+    const insights = summarize({
+      requests: [
+        request(0, "turn", 0, other("gpt-6.1-terra", 90_000)),
+        request(1, "turn", 0, other("gemini-4-neon", 120_000)),
+        request(2, "request", 0, other("gemini-4-neon", 125_000)),
+      ],
+    });
+    expect(insights.growth.jumps.map((jump) => jump.addedTokens)).toEqual([5_000]);
+  });
+
+  it("does not know the size after a compaction until a request reports it", () => {
+    const noUsage = { readTokens: 0, writeTokens: 0, uncachedTokens: 0 };
+    const insights = summarize({
+      compactions: [
+        { at: new Date(T0 + 2 * MINUTE).toISOString(), trigger: "manual", preTokens: 500_000 },
+      ],
+      requests: [
+        request(1, "turn", 500),
+        request(3, "turn", 0, { ...noUsage, afterCompaction: true }),
+        request(5, "request", 40),
+      ],
+    });
+    expect(insights.compactions[0]).toMatchObject({ beforeTokens: 500_000, afterTokens: 40_000 });
+    const slotAt = (minute: number) =>
+      insights.slots.find((slot) => slot.startMs === T0 + minute * MINUTE);
+    expect(slotAt(3)?.contextTokens).toBeUndefined();
+    expect(insights.growth.jumps).toEqual([]);
+  });
+
   it("shows work without a prompt cache, and judges the cache without it", () => {
     const gpt = { readTokens: 0, writeTokens: 0, model: "gpt-6.1-terra" };
     const insights = summarize(

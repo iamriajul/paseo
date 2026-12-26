@@ -4248,12 +4248,15 @@ class ClaudeAgentSession implements AgentSession {
    * system prompt, settings, agents, tool policy, TTL env), so its one request reads the session's
    * cache and restarts the TTL for it. MCP servers are deferred tools whose names already sit in
    * the transcript, so the fork starts none; hooks and tools are off so it has no side effects.
+   * The tools of a server that loads eagerly are part of the prefix, and the fork takes those from
+   * the recorded prompt, so it needs a session that has one (`canWarmPromptCache`).
    * Measured with Haiku 5.5 on Claude Code 2.1.314: the fork read the whole prefix, also mid-turn,
    * and the session's own request 8 minutes after its last, 4 after the fork, still read it all.
    */
   async warmPromptCache(): Promise<CacheWarmResult | null> {
     const sessionId = this.claudeSessionId;
     if (this.closed || !sessionId || this.pendingFreshSessionId) return null;
+    if (!this.canWarmPromptCache()) return null;
     const routedSessionId = this.config.providerOptions.sessionAffinityId ?? sessionId;
     const { options } = await this.buildOptions(this.currentMode);
     const warmUp = resolveClaudeWarmUpRequestSettings(this.config.model);
@@ -4321,6 +4324,18 @@ class ClaudeAgentSession implements AgentSession {
     }
     if (!tokens) return null;
     return costUsd === undefined ? tokens : { ...tokens, costUsd };
+  }
+
+  /**
+   * A session launched with `snapshot: false` sends the tools its MCP servers load now, not a
+   * recorded list. A fork starts no servers, so it would send fewer tools, read nothing, and write
+   * the whole context to a cache nobody reads.
+   */
+  canWarmPromptCache(): boolean {
+    const sessionId = this.claudeSessionId;
+    if (!sessionId) return true;
+    return this.planPromptSnapshot(this.buildAppendedSystemPrompt(), { resume: sessionId })
+      .keepRecord;
   }
 
   hasLiveRuntime(): boolean {

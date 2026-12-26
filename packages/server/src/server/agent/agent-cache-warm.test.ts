@@ -1029,7 +1029,7 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
     } as StoredAgentRecord;
   }
 
-  async function bootstrapWith(records: StoredAgentRecord[]) {
+  async function bootstrapWith(records: StoredAgentRecord[], canFork = true) {
     const sendPrompt = vi.fn(async () => ({ disposition: "turn_started" as const }));
     const loadAgent = vi.fn(async () => undefined);
     const warmPromptCache = vi.fn(async () => true);
@@ -1040,6 +1040,7 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
         hasInFlightRun: () => false,
         setCacheWarmCounts: () => undefined,
         recordCacheWarmStop: () => undefined,
+        canWarmPromptCache: () => canFork,
         warmPromptCache,
       } as unknown as AgentManager,
       agentStorage: { listAll: async () => records } as unknown as AgentStorage,
@@ -1059,6 +1060,13 @@ describe("AgentCacheWarmManager after a daemon restart", () => {
     expect(loadAgent).toHaveBeenCalledWith("dormant-1");
     expect(warmPromptCache).toHaveBeenCalledWith("dormant-1");
     expect(sendPrompt).not.toHaveBeenCalled();
+  });
+
+  it("pings an agent on disk whose loaded session cannot warm through a fork", async () => {
+    const { sendPrompt, warmPromptCache } = await bootstrapWith([storedRecord({})], false);
+    await vi.advanceTimersByTimeAsync(48 * MINUTE);
+    expect(warmPromptCache).not.toHaveBeenCalled();
+    expect(sentPrompts(sendPrompt)).toEqual([DEFAULT_CACHE_WARM_PING_PROMPT]);
   });
 
   it("leaves archived, crashed-while-running and Automatic records alone", async () => {

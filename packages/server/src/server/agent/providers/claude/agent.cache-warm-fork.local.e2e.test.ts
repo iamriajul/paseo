@@ -1,5 +1,5 @@
 import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
-// The v2 warm-up contract: three Claude Code behaviours the fork warm-up (`warmPromptCache`)
+// The v2 warm-up contract: four Claude Code behaviours the fork warm-up (`warmPromptCache`)
 // relies on, each measured on a single Claude Code version. This suite runs the Claude Code the
 // daemon would launch against a local stub of the Messages API, so a Claude Code upgrade that
 // breaks one fails here before release (docs/release.md, "Claude Code contract").
@@ -11,6 +11,9 @@ import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js
 //    session, with `CLAUDE_CODE_DISABLE_CLAUDE_MDS` (checked on 2.1.318).
 // 3. The fork leaves the session as it was: the agent's next request carries none of the fork's
 //    turn, so warm-ups leave nothing in the transcript (`persistSession: false`).
+// 4. The fork sends the tools of an MCP server that loads eagerly, though it starts no servers:
+//    they come from the prompt Claude Code recorded (checked on 2.1.358). A session launched
+//    without that record is not forked.
 import { execFileSync } from "node:child_process";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -118,6 +121,24 @@ async function startMessagesStub(): Promise<Stub> {
   };
 }
 
+const MCP_SERVER_SOURCE = `
+import { createInterface } from "node:readline";
+const tool = { name: "lookup", description: "Look up", inputSchema: { type: "object" } };
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined) return;
+  const results = {
+    initialize: {
+      protocolVersion: params?.protocolVersion,
+      capabilities: { tools: {} },
+      serverInfo: { name: "eager", version: "1" },
+    },
+    "tools/list": { tools: [tool] },
+  };
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result: results[method] ?? {} }) + "\\n");
+});
+`;
+
 interface Fixture {
   cwd: string;
   claudeMd: string;
@@ -134,6 +155,8 @@ async function startSession(): Promise<Fixture> {
   await writeFile(path.join(configDir, "settings.json"), "{}");
   const claudeMd = path.join(cwd, "CLAUDE.md");
   await writeFile(claudeMd, "# Project\n\n- the first rule\n");
+  const mcpServer = path.join(cwd, "mcp-server.mjs");
+  await writeFile(mcpServer, MCP_SERVER_SOURCE);
   const stub = await startMessagesStub();
   const client = new ClaudeAgentClient({
     logger: pino({ level: "silent" }),
@@ -152,6 +175,9 @@ async function startSession(): Promise<Fixture> {
     cwd,
     model: "claude-haiku-5-5",
     featureValues: { prompt_cache_ttl: "5m" },
+    mcpServers: {
+      eager: { type: "stdio", command: process.execPath, args: [mcpServer], alwaysLoad: true },
+    },
   });
   const started: Fixture = {
     cwd,
@@ -254,5 +280,24 @@ describe(`v2 warm-up contract on Claude Code ${CLAUDE_CODE_VERSION}`, () => {
     expect(withoutBreakpoints(next.messages.slice(0, first.messages.length))).toEqual(
       withoutBreakpoints(first.messages),
     );
+  }, 90_000);
+
+  test("contract 4: a warm-up fork sends the eager MCP tools, and is not sent where it could not", async () => {
+    const current = await openFixture();
+    const agentRequest = await runTurn(current, "say ok");
+    expect(JSON.stringify(agentRequest.tools)).toContain("mcp__eager__lookup");
+    expect((await warm(current)).tools).toEqual(agentRequest.tools);
+
+    // A session stored before Paseo kept a receipt for the recorded prompt runs without the record.
+    const handle = current.session.describePersistence();
+    if (!handle) throw new Error("The session has no persistence handle");
+    await current.session.close();
+    const { claudePromptSnapshot: _receipt, ...metadata } = handle.metadata ?? {};
+    current.session = await current.client.resumeSession({ ...handle, metadata });
+    await runTurn(current, "say ok again");
+    const sent = current.stub.requests.length;
+    expect(current.session.canWarmPromptCache!()).toBe(false);
+    await expect(current.session.warmPromptCache!()).resolves.toBeNull();
+    expect(current.stub.requests).toHaveLength(sent);
   }, 90_000);
 });

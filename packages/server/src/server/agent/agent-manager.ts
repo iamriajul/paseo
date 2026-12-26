@@ -9747,7 +9747,10 @@ export class AgentManager {
   }
 
   canWarmPromptCache(agentId: string): boolean {
-    return typeof this.agents.get(agentId)?.session?.warmPromptCache === "function";
+    const session = this.agents.get(agentId)?.session;
+    return (
+      typeof session?.warmPromptCache === "function" && session.canWarmPromptCache?.() !== false
+    );
   }
 
   private recordPromptCacheRequest(

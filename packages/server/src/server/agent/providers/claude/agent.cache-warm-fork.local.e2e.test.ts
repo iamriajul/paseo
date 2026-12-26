@@ -1,5 +1,5 @@
 import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
-// The v2 warm-up contract: four Claude Code behaviours the fork warm-up (`warmPromptCache`)
+// The v2 warm-up contract: five Claude Code behaviours the fork warm-up (`warmPromptCache`)
 // relies on, each measured on a single Claude Code version. This suite runs the Claude Code the
 // daemon would launch against a local stub of the Messages API, so a Claude Code upgrade that
 // breaks one fails here before release (docs/release.md, "Claude Code contract").
@@ -14,6 +14,8 @@ import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js
 // 4. The fork sends the tools of an MCP server that loads eagerly, though it starts no servers:
 //    they come from the prompt Claude Code recorded (checked on 2.1.358). A session launched
 //    without that record is not forked.
+// 5. A compaction drops the record, and the next launch that may record renders the prompt again
+//    (checked on 2.1.358). That is when a session without the record gets one.
 import { execFileSync } from "node:child_process";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -148,7 +150,7 @@ interface Fixture {
   close(): Promise<void>;
 }
 
-async function startSession(): Promise<Fixture> {
+async function startSession(systemPrompt?: string): Promise<Fixture> {
   const cwd = await createTempDir(".claude-cache-warm-fork-", { cleanup: "manual" });
   const configDir = path.join(cwd, "config");
   await mkdir(configDir);
@@ -175,6 +177,7 @@ async function startSession(): Promise<Fixture> {
     cwd,
     model: "claude-haiku-5-5",
     featureValues: { prompt_cache_ttl: "5m" },
+    ...(systemPrompt ? { systemPrompt } : {}),
     mcpServers: {
       eager: { type: "stdio", command: process.execPath, args: [mcpServer], alwaysLoad: true },
     },
@@ -222,8 +225,8 @@ afterAll(async () => {
   fixtures = [];
 });
 
-async function openFixture(): Promise<Fixture> {
-  const started = await startSession();
+async function openFixture(systemPrompt?: string): Promise<Fixture> {
+  const started = await startSession(systemPrompt);
   fixtures.push(started);
   return started;
 }
@@ -299,5 +302,33 @@ describe(`v2 warm-up contract on Claude Code ${CLAUDE_CODE_VERSION}`, () => {
     expect(current.session.canWarmPromptCache!()).toBe(false);
     await expect(current.session.warmPromptCache!()).resolves.toBeNull();
     expect(current.stub.requests).toHaveLength(sent);
+  }, 90_000);
+
+  test("contract 5: a compaction drops the recorded prompt, so a session without it records again", async () => {
+    const current = await openFixture("The first append");
+    await runTurn(current, "say ok");
+    const reopenWith = async (systemPrompt: string) => {
+      const handle = current.session.describePersistence();
+      if (!handle) throw new Error("The session has no persistence handle");
+      await current.session.close();
+      current.session = await current.client.resumeSession(handle, { systemPrompt });
+    };
+    await reopenWith("The second append");
+    await runTurn(current, "say ok again");
+    expect(current.session.canWarmPromptCache!()).toBe(false);
+    await collectSessionTurnEvents(current.session, "/compact", {
+      signal: AbortSignal.timeout(30_000),
+    });
+    const compacted = await runTurn(current, "say ok after the compaction");
+
+    await reopenWith("The second append");
+    const reopened = await runTurn(current, "say ok after the reopen");
+    // The agent's own cache survives the reopen, and the old record is not used.
+    expect(reopened.system).toEqual(compacted.system);
+    expect(reopened.tools).toEqual(compacted.tools);
+    expect(JSON.stringify(reopened.system)).toContain("The second append");
+    const fork = await warm(current);
+    expect(fork.system).toEqual(reopened.system);
+    expect(fork.tools).toEqual(reopened.tools);
   }, 90_000);
 });

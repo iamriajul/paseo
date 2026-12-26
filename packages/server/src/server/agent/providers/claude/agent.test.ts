@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -80,6 +81,12 @@ function createCapturingLogger(): { logger: Logger; warnings: unknown[][] } {
     }),
   } as unknown as Logger;
   return { logger, warnings };
+}
+
+/** The state after a first turn: Claude Code named the session and recorded its (empty) append. */
+function bindRecordedSession(session: AgentSession, sessionId = "session-1"): void {
+  const appendHash = createHash("sha256").update("").digest("hex");
+  Object.assign(session, { claudeSessionId: sessionId, promptSnapshot: { sessionId, appendHash } });
 }
 
 describe("convertClaudeHistoryEntry", () => {
@@ -2096,7 +2103,7 @@ describe("ClaudeAgentSession features", () => {
       providerOptions: { prompt_cache_ttl: "5m" },
       mcpServers: { paseo: { type: "http", url: "http://127.0.0.1:1/mcp" } },
     });
-    (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+    bindRecordedSession(session);
 
     try {
       await expect(session.warmPromptCache?.()).resolves.toEqual({
@@ -2160,7 +2167,7 @@ describe("ClaudeAgentSession features", () => {
       thinkingOptionId: "high",
       providerOptions: { prompt_cache_ttl: "5m" },
     });
-    (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+    bindRecordedSession(session);
     try {
       await session.warmPromptCache?.();
       const { options } = queryFactory.mock.calls[0]![0] as { options: Record<string, unknown> };
@@ -2286,7 +2293,7 @@ describe("ClaudeAgentSession features", () => {
       model: "claude-haiku-5-5",
       providerOptions: { prompt_cache_ttl: "5m" },
     });
-    (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+    bindRecordedSession(session);
 
     try {
       await expect(session.warmPromptCache?.()).resolves.toEqual({
@@ -2332,7 +2339,7 @@ describe("ClaudeAgentSession features", () => {
         model: "claude-haiku-5-5",
         providerOptions: { prompt_cache_ttl: "5m" },
       });
-      (session as unknown as { claudeSessionId: string }).claudeSessionId = "session-1";
+      bindRecordedSession(session);
       try {
         await session.warmPromptCache?.();
         const { options } = queryFactory.mock.calls[0]![0] as {
@@ -2378,7 +2385,7 @@ describe("ClaudeAgentSession features", () => {
       model: "claude-haiku-5-5",
       providerOptions: { prompt_cache_ttl: "5m", sessionAffinityId: "root-session" },
     });
-    (session as unknown as { claudeSessionId: string }).claudeSessionId = "fork-session";
+    bindRecordedSession(session, "fork-session");
     try {
       await session.warmPromptCache?.();
       const { options } = queryFactory.mock.calls[0]![0] as {

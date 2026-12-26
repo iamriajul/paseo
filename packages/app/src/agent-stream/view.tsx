@@ -955,18 +955,18 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     // group of block rows, so these hold message ids and never row ids. Only the head
     // changes per streamed delta, so the history set is keyed on mounted history alone.
     const findItems = useMemo(
-      () => [...presentation.tail, ...presentation.head],
-      [presentation.tail, presentation.head],
+      () => [...effectiveStreamItems, ...(effectiveStreamHead ?? [])],
+      [effectiveStreamItems, effectiveStreamHead],
     );
-    const foldedLineMessageIds = useMemo(() => {
-      const ids = new Set<string>();
-      for (const item of findItems) {
+    const foldedLineItemIdByMessageId = useMemo(() => {
+      const ids = new Map<string, string>();
+      for (const item of [...presentation.tail, ...presentation.head]) {
         if (item.kind === "user_message" && item.sender && item.agentFold?.line) {
-          ids.add(getStreamItemMessageId(item));
+          ids.set(getStreamItemMessageId(item), item.id);
         }
       }
       return ids;
-    }, [findItems]);
+    }, [presentation.tail, presentation.head]);
     const mountedHistoryMessageIds = useMemo(
       () => new Set(baseRenderModel.history.map(getStreamItemMessageId)),
       [baseRenderModel.history],
@@ -983,9 +983,9 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const chatFindVisibleMessageIds = useMemo(
       () => ({
         has: (messageId: string) =>
-          mountedMessageIds.has(messageId) && !foldedLineMessageIds.has(messageId),
+          mountedMessageIds.has(messageId) && !foldedLineItemIdByMessageId.has(messageId),
       }),
-      [foldedLineMessageIds, mountedMessageIds],
+      [foldedLineItemIdByMessageId, mountedMessageIds],
     );
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
@@ -1069,19 +1069,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         setTurnExpanded(hostId, true);
         return true;
       }
-      if (foldedLineMessageIds.has(messageId)) {
-        const lineItem = findItems.find(
-          (candidate) => getStreamItemMessageId(candidate) === messageId,
-        );
-        if (lineItem) {
-          openAgentMessage({
-            serverId: resolvedServerId,
-            agentId,
-            id: lineItem.id,
-            display: agentMessagesDisplay,
-          });
-          return true;
-        }
+      const foldedLineItemId = foldedLineItemIdByMessageId.get(messageId);
+      if (foldedLineItemId) {
+        openAgentMessage({
+          serverId: resolvedServerId,
+          agentId,
+          id: foldedLineItemId,
+          display: agentMessagesDisplay,
+        });
+        return true;
       }
       return revealLoadedHistory(messageId);
     });

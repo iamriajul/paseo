@@ -380,3 +380,18 @@ test("an app that connects again hears that the call is resting", async () => {
     { isSpeaking: false, isResting: true },
   ]);
 });
+
+test.each([
+  ["never", null],
+  ["five minutes", 300_000],
+])(
+  "a quiet call set from %s to a shorter time rests without anyone speaking",
+  async (_name, before) => {
+    const { calls, settings } = await start({ restAfterMs: before });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls[0].closed).toBe(false);
+    settings.restAfterMs = REST_AFTER_MS;
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(calls[0].closed).toBe(true);
+  },
+);

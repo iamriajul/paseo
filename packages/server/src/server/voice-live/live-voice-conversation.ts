@@ -32,6 +32,8 @@ const MAX_CONTEXT_CHARS = 2000;
 // The wake listener runs beside the call this long before taking over, so a word that starts as the
 // call closes is not missed.
 const LISTENER_OVERLAP_MS = 1000;
+// How soon a changed setting reaches a call that is already quiet.
+const SETTING_CHECK_MS = 10_000;
 // A user turn whose end never arrived must not keep a silent call open for good.
 const LOST_TURN_END_MS = 120_000;
 // Older speech than this would reach the model too late to be worth answering.
@@ -246,7 +248,11 @@ export class LiveVoiceConversation {
     this.quietTimer = null;
     const restAfterMs = this.options.restAfterMs?.() ?? null;
     const { line, listener } = this;
-    if (line.state !== "open" || restAfterMs === null) return;
+    if (line.state !== "open") return;
+    if (restAfterMs === null) {
+      this.watchQuietIn(SETTING_CHECK_MS);
+      return;
+    }
 
     const quietFor = this.userTurnOpen ? Math.max(restAfterMs, LOST_TURN_END_MS) : restAfterMs;
     const restAt = Math.max(this.lastActivityAt, this.replyAudio.playsUntil()) + quietFor;
@@ -258,12 +264,16 @@ export class LiveVoiceConversation {
     }
     const waitMs = nextStepAt - Date.now();
     if (waitMs > 0) {
-      this.quietTimer = setTimeout(() => this.watchQuiet(), waitMs);
+      this.watchQuietIn(Math.min(waitMs, SETTING_CHECK_MS));
     } else if (listener) {
       this.rest(line, listener);
     } else {
       this.openListener();
     }
+  }
+
+  private watchQuietIn(ms: number): void {
+    this.quietTimer = setTimeout(() => this.watchQuiet(), ms);
   }
 
   private rest(line: Extract<Line, { state: "open" }>, listener: WakeListener): void {

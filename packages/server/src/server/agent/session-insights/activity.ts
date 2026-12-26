@@ -190,6 +190,11 @@ export function compareCacheStrategies(input: {
         }),
       0,
     );
-    return { key: strategy.key, totalUsd: returnsUsd + writesUsd, covered };
+    return {
+      key: strategy.key,
+      totalUsd: returnsUsd + writesUsd,
+      covered,
+      gaps: input.gaps.length,
+    };
   });
 }

@@ -104,13 +104,18 @@ function toOwnRequests(requests: readonly PromptCacheHistoryEntry[]): OwnRequest
     // A warm-up fork's input is not the agent's context: it adds a tail the agent never sends.
     if (entry.kind === "warm-up") continue;
     const previous = own.at(-1);
-    const inputTokens = promptCacheInputTokens(entry);
+    // A provider can answer without usage; that says nothing about the context.
+    const inputTokens = promptCacheInputTokens(entry) || (previous?.inputTokens ?? 0);
+    // Another provider counts the same context in its own tokens, so a switch is no growth.
+    const comparable =
+      previous !== undefined &&
+      !entry.afterCompaction &&
+      hasNoPromptCache(entry) === hasNoPromptCache(previous.entry);
     own.push({
       entry,
       atMs: Date.parse(entry.at),
       inputTokens,
-      addedTokens:
-        previous && !entry.afterCompaction ? Math.max(0, inputTokens - previous.inputTokens) : 0,
+      addedTokens: comparable ? Math.max(0, inputTokens - previous.inputTokens) : 0,
       previousAtMs: previous?.atMs ?? Number.NEGATIVE_INFINITY,
     });
   }
@@ -437,7 +442,8 @@ function fillSlots(input: {
   for (const entry of input.requests) {
     const atMs = Date.parse(entry.at);
     const warmUp = entry.kind === "warm-up";
-    slots.add(atMs, warmUp ? "warmUps" : "requests");
+    // The same requests as the list under the chart, which leaves the uncounted ones out.
+    if (!isUncountedPromptCacheRequest(entry)) slots.add(atMs, warmUp ? "warmUps" : "requests");
     if (isAvoidablePromptCacheMiss(entry)) slots.add(atMs, "misses");
     const usd = input.price(entry);
     if (!usd) continue;
@@ -502,6 +508,15 @@ export function summarizeSession(input: SummaryInput): SessionInsights | null {
   const active = activity.turns.flatMap((turn) => clip(turn, range) ?? []);
   const gaps = activity.gaps.filter((gap) => inRange(gap.endMs));
 
+  // Work without a prompt cache is work, so the chart, the turns and the gaps keep it. It leaves
+  // the agent's cache as it was, so what a cache window would have done is judged without it.
+  const cached = record.requests.filter((entry) => !hasNoPromptCache(entry));
+  const cacheGaps = splitSessionActivity({
+    requests: cached,
+    busy: input.busy,
+    nowMs: input.nowMs,
+  }).gaps.filter((gap) => inRange(gap.endMs));
+
   const slots = fillSlots({
     ...input,
     range,
@@ -549,7 +564,13 @@ export function summarizeSession(input: SummaryInput): SessionInsights | null {
     compactions: compactions.toReversed().slice(0, COMPACTION_LIMIT),
     gaps: countGaps(gaps),
     strategies:
-      cost.workUsd > 0 && gaps.length > 0 ? compareCacheStrategies({ requests, gaps, price }) : [],
+      cost.workUsd > 0 && cacheGaps.length > 0
+        ? compareCacheStrategies({
+            requests: cached.filter((entry) => inRange(Date.parse(entry.at))),
+            gaps: cacheGaps,
+            price,
+          })
+        : [],
     ...summarizeWithoutCache(requests),
     ...(requests.some((entry) => entry.writeInferred) ? { writesInferred: true } : {}),
   };

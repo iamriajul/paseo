@@ -1391,6 +1391,7 @@ The window answers, in this order: how much work, context and cache trouble the 
 - **The answer is bounded** by the slots the screen has room for and short lists, about 20 KB for that session. Slots have lengths a person can name and start on the viewer's hour or day (`slots.ts`).
 - **"What filled the context" is an estimate.** The growth between two requests is shared among the tool calls and messages stored between them by their size, at 3.5 characters a token; the rest is the agent's thinking and replies. A jump names its largest tool call only when that call explains a quarter of it: the largest jumps on real sessions were long stretches of thinking next to a small command.
 - **A warm-up fork's size is not drawn as context**, because the fork adds a tail the agent never sends.
+- **Work on a model without a prompt cache stays on the axis**, in the time worked and in the gaps, because the agent did it at that context size. The cache figures leave it out: requests, hits, misses, warm-up payback and what each window would have cost. A switch to or from such a model counts as no growth, since each provider counts the same context in its own tokens.
 - `agent.insights.get` and `agent.insights.requests.list` are gated on `server_info.features.sessionInsights`; on an older host the window asks for an update.
 - `chartBlue`, `chartOrange` and `chartAqua` in `theme.ts` are the first colors for kinds of data. The set was checked for color-blind separation in both themes; a fourth hue fails that check, so a fourth series is grey.
 

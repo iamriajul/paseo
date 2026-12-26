@@ -332,4 +332,44 @@ describe("summarizeSession", () => {
     expect(insights.totals).toMatchObject({ requests: 1, hits: 1, misses: 0 });
     expect(insights.withoutCache).toEqual({ requests: 1, models: ["gpt-6.1-terra"] });
   });
+
+  it("shows work without a prompt cache, and judges the cache without it", () => {
+    const gpt = { readTokens: 0, writeTokens: 0, model: "gpt-6.1-terra" };
+    const insights = summarize(
+      {
+        requests: [
+          request(0, "turn", 50, FRESH),
+          request(3, "warm-up", 50),
+          request(20, "turn", 0, { ...gpt, uncachedTokens: 90_000 }),
+          request(21, "request", 0, { ...gpt, uncachedTokens: 95_000 }),
+          request(22, "request", 0, { ...gpt, uncachedTokens: 0 }),
+          request(40, "turn", 60, { gapMs: 37 * MINUTE }),
+        ],
+      },
+      { cacheWindowMs: 5 * MINUTE },
+    );
+    const slotAt = (minute: number) =>
+      insights.slots.find((slot) => slot.startMs === T0 + minute * MINUTE);
+    // The agent worked, and its context was that large.
+    expect(slotAt(20)).toMatchObject({ contextTokens: 90_000, activeMs: MINUTE });
+    expect(slotAt(22)?.contextTokens).toBe(95_000);
+    expect(insights.totals.peakContextTokens).toBe(95_000);
+    expect(insights.gaps.reduce((sum, gap) => sum + gap.count, 0)).toBe(2);
+    // Two providers count one context differently, so only the growth inside each is growth.
+    expect(insights.growth.jumps.map((jump) => jump.addedTokens)).toEqual([5_000]);
+    // The bars count what the totals count, plus the session's first request.
+    const counted = insights.slots.reduce(
+      (sum, slot) => sum + (slot.requests ?? 0) + (slot.warmUps ?? 0),
+      0,
+    );
+    expect(counted).toBe(insights.totals.requests + 1);
+    expect(insights.cost.payback).toMatchObject({ kept: 1, lapsed: 0 });
+    // To the cache it was one gap of 40 minutes, not two of 20.
+    expect(insights.strategies.map((entry) => [entry.key, entry.covered, entry.gaps])).toEqual([
+      ["5m", 0, 1],
+      ["5m-warm", 1, 1],
+      ["1h", 1, 1],
+      ["1h-warm", 1, 1],
+    ]);
+  });
 });

@@ -1,4 +1,5 @@
 import {
+  hasNoPromptCache,
   isPromptCacheHit,
   promptCacheInputTokens,
   type PromptCacheHistoryEntry,
@@ -19,7 +20,8 @@ function avoidedRewriteUsd(entry: PromptCacheHistoryEntry, price: RequestPricer)
 
 /**
  * What warm-up bought. An idle stretch is a run of warm-ups between two requests of the agent's
- * own; it paid off when the request after it read the cache.
+ * own; it paid off when the request after it read the cache. A request without a prompt cache says
+ * nothing about it, so the stretch runs on past one.
  */
 export function summarizeWarmUpPayback(input: {
   requests: readonly PromptCacheHistoryEntry[];
@@ -27,7 +29,8 @@ export function summarizeWarmUpPayback(input: {
   cacheWindowMs: number;
   nowMs: number;
 }): SessionInsightsCost["payback"] {
-  const { requests, price } = input;
+  const { price } = input;
+  const requests = input.requests.filter((entry) => !hasNoPromptCache(entry));
   const payback: SessionInsightsCost["payback"] = {
     kept: 0,
     savedUsd: 0,

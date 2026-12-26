@@ -52,7 +52,7 @@ const GAPS: SessionInsights["gaps"] = [
   { key: "under1h", count: 1, totalMs: 900_000 },
   { key: "over1h", count: 0, totalMs: 0 },
 ];
-const STRATEGIES: SessionInsights["strategies"] = [{ key: "5m", totalUsd: 2, covered: 3 }];
+const STRATEGIES: SessionInsights["strategies"] = [{ key: "5m", totalUsd: 2, covered: 3, gaps: 4 }];
 
 describe("GapsSection", () => {
   it("says which Cache window covers each gap for an agent with warm-up", () => {

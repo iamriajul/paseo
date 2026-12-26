@@ -380,7 +380,8 @@ export function ActivityChart({
   onZoomIn: (bar: AxisBar) => void;
 }): ReactElement {
   const { t } = useTranslation();
-  const [hovered, setHovered] = useState<number | null>(null);
+  // Held by its time, like the chosen bar: a live session regroups its bars as requests arrive.
+  const [hoveredMs, setHoveredMs] = useState<number | null>(null);
   const toggle = useCallback(
     (index: number) => onSelect(index === selected ? null : index),
     [onSelect, selected],
@@ -393,7 +394,11 @@ export function ActivityChart({
     [onSelect, selected, bars.length],
   );
   const clear = useCallback(() => onSelect(null), [onSelect]);
-  const active = bars[selected ?? hovered ?? -1];
+  const setHovered = useCallback(
+    (index: number | null) => setHoveredMs(index === null ? null : (bars[index]?.startMs ?? null)),
+    [bars],
+  );
+  const active = selected === null ? bars.find((bar) => bar.startMs === hoveredMs) : bars[selected];
   const zoomIn = useCallback(() => {
     if (active) onZoomIn(active);
   }, [active, onZoomIn]);
@@ -418,7 +423,7 @@ export function ActivityChart({
               bar={bar}
               index={index}
               selected={selected === index}
-              hovered={hovered === index}
+              hovered={hoveredMs === bar.startMs}
               onSelect={toggle}
               onHover={setHovered}
             />

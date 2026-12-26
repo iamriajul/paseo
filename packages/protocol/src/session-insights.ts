@@ -119,6 +119,8 @@ export const SessionCacheStrategySchema = z.object({
   totalUsd: z.number(),
   /** Gaps this strategy came back to with a warm cache. */
   covered: z.number(),
+  /** Gaps in the agent's use of its cache; requests on a model without one do not end a gap. */
+  gaps: z.number(),
 });
 export type SessionCacheStrategy = z.infer<typeof SessionCacheStrategySchema>;
 

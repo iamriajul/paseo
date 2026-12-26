@@ -461,7 +461,10 @@ export function GapsSection({
               <View style={styles.momentBody}>
                 <Text style={styles.text}>{t(`sessionInsights.strategies.${strategy.key}`)}</Text>
                 <Text style={styles.hint}>
-                  {t("sessionInsights.strategies.covered", { covered: strategy.covered, total })}
+                  {t("sessionInsights.strategies.covered", {
+                    covered: strategy.covered,
+                    total: strategy.gaps,
+                  })}
                 </Text>
               </View>
               <Text style={[styles.text, strategy.totalUsd === lowest && styles.strong]}>

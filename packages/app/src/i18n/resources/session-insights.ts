@@ -103,7 +103,8 @@ const en = {
     lowest: "lowest",
   },
   notes: {
-    withoutCache: "Requests with no prompt cache, left out of the counts: {{count}} ({{models}})",
+    withoutCache:
+      "Requests with no prompt cache, left out of the cache counts: {{count}} ({{models}})",
     inferred:
       "Codex reports only the input each request read from the cache. Input it did not read counts as written, and hits and misses follow from the reads.",
     method:
@@ -216,7 +217,7 @@ const ar: SessionInsightsStrings = {
     lowest: "الأقل",
   },
   notes: {
-    withoutCache: "طلبات بلا ذاكرة مؤقتة، مستبعدة من العد: {{count}} ({{models}})",
+    withoutCache: "طلبات بلا ذاكرة مؤقتة، مستبعدة من عدّ الذاكرة المؤقتة: {{count}} ({{models}})",
     inferred:
       "لا يُبلغ Codex إلا عن الإدخال الذي قرأه كل طلب من الذاكرة المؤقتة. ما لم يُقرأ يُعد مكتوبًا، وتُستنتج الإصابات والإخفاقات من القراءات.",
     method:
@@ -328,7 +329,8 @@ const es: SessionInsightsStrings = {
     lowest: "la más baja",
   },
   notes: {
-    withoutCache: "Solicitudes sin caché de prompt, fuera del recuento: {{count}} ({{models}})",
+    withoutCache:
+      "Solicitudes sin caché de prompt, fuera del recuento de caché: {{count}} ({{models}})",
     inferred:
       "Codex solo informa de la entrada que cada solicitud leyó de la caché. La no leída cuenta como escrita, y los aciertos y fallos se deducen de las lecturas.",
     method:
@@ -440,7 +442,7 @@ const fr: SessionInsightsStrings = {
     lowest: "le plus bas",
   },
   notes: {
-    withoutCache: "Requêtes sans cache de prompt, hors décompte : {{count}} ({{models}})",
+    withoutCache: "Requêtes sans cache de prompt, hors décompte du cache : {{count}} ({{models}})",
     inferred:
       "Codex n'indique que l'entrée lue dans le cache par chaque requête. Le reste compte comme écrit, et les succès et échecs en découlent.",
     method:
@@ -552,7 +554,8 @@ const ja: SessionInsightsStrings = {
     lowest: "最安",
   },
   notes: {
-    withoutCache: "プロンプトキャッシュがなく集計から除いたリクエスト: {{count}} ({{models}})",
+    withoutCache:
+      "プロンプトキャッシュがなくキャッシュ集計から除いたリクエスト: {{count}} ({{models}})",
     inferred:
       "Codex は各リクエストがキャッシュから読んだ入力だけを報告します。読まれなかった入力は書き込みとして数え、ヒットとミスは読み取りから判断します。",
     method:
@@ -664,7 +667,7 @@ const ko: SessionInsightsStrings = {
     lowest: "최저",
   },
   notes: {
-    withoutCache: "프롬프트 캐시가 없어 집계에서 제외된 요청: {{count}} ({{models}})",
+    withoutCache: "프롬프트 캐시가 없어 캐시 집계에서 제외된 요청: {{count}} ({{models}})",
     inferred:
       "Codex는 각 요청이 캐시에서 읽은 입력만 보고합니다. 읽지 않은 입력은 쓴 것으로 계산하며, 적중과 미스는 읽기에서 추정합니다.",
     method:
@@ -776,7 +779,8 @@ const ptBR: SessionInsightsStrings = {
     lowest: "a menor",
   },
   notes: {
-    withoutCache: "Solicitações sem cache de prompt, fora da contagem: {{count}} ({{models}})",
+    withoutCache:
+      "Solicitações sem cache de prompt, fora da contagem de cache: {{count}} ({{models}})",
     inferred:
       "O Codex informa só a entrada que cada solicitação leu do cache. O que não foi lido conta como escrito, e acertos e falhas são deduzidos das leituras.",
     method:
@@ -888,7 +892,7 @@ const ru: SessionInsightsStrings = {
     lowest: "минимум",
   },
   notes: {
-    withoutCache: "Запросы без кэша промпта, не учтены: {{count}} ({{models}})",
+    withoutCache: "Запросы без кэша промпта, не учтены в счёте кэша: {{count}} ({{models}})",
     inferred:
       "Codex сообщает только ввод, прочитанный из кэша. Остальное считается записанным, а попадания и промахи выводятся из чтений.",
     method:
@@ -999,7 +1003,7 @@ const zhCN: SessionInsightsStrings = {
     lowest: "最低",
   },
   notes: {
-    withoutCache: "没有提示缓存而未计入的请求:{{count}} ({{models}})",
+    withoutCache: "没有提示缓存而未计入缓存统计的请求:{{count}} ({{models}})",
     inferred:
       "Codex 只报告每个请求从缓存读取的输入。未读取的输入按写入计算,命中与未命中由读取量推断。",
     method:

@@ -1428,16 +1428,19 @@ describe("Suite E: Workspace Tools", () => {
         expect.objectContaining({ workspaceId, archivedAt: expect.any(String) }),
       );
 
-      const restored = await callToolStructured(topLevelClient, "unarchive_workspace", {
-        workspaceId,
-      });
-      expect(restored).toMatchObject({
-        workspaceId,
-        unarchived: true,
-        action: "restore",
-        restoredWorktree: true,
-        unarchivedAgentIds: [agentId],
-      });
+      const [restored, concurrentRestored] = await Promise.all([
+        callToolStructured(topLevelClient, "unarchive_workspace", { workspaceId }),
+        callToolStructured(topLevelClient, "unarchive_workspace", { workspaceId }),
+      ]);
+      for (const result of [restored, concurrentRestored]) {
+        expect(result).toMatchObject({
+          workspaceId,
+          unarchived: true,
+          action: "restore",
+          restoredWorktree: true,
+          unarchivedAgentIds: [agentId],
+        });
+      }
 
       const activeAgain = await callToolStructured(topLevelClient, "list_workspaces", {});
       expect(recordArr(activeAgain.workspaces).map((workspace) => workspace.workspaceId)).toContain(

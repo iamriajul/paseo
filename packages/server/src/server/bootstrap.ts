@@ -1760,6 +1760,14 @@ async function assemblePaseoDaemon({
         upsert: (candidate) => workspaceRegistry.upsert(candidate),
       }),
   });
+  const inFlightRestores = new Map<
+    string,
+    Promise<{
+      workspaceId: string;
+      action: WorkspaceRecoveryAction;
+      unarchivedAgentIds: string[];
+    }>
+  >();
   const restoreWorkspaceExternal = async (
     workspaceId: string,
   ): Promise<{
@@ -1767,54 +1775,74 @@ async function assemblePaseoDaemon({
     action: WorkspaceRecoveryAction;
     unarchivedAgentIds: string[];
   }> => {
-    const archivedBefore = new Set(
-      (await agentStorage.listByWorkspace(workspaceId))
-        .filter((record) => Boolean(record.archivedAt))
-        .map((record) => record.id),
-    );
-    let restoredResult:
-      | {
-          workspaceId: string;
-          action: WorkspaceRecoveryAction;
-          unarchivedAgentIds: string[];
+    const existing = inFlightRestores.get(workspaceId);
+    if (existing) {
+      return existing;
+    }
+    const promise = (async () => {
+      const archivedBefore = new Set(
+        (await agentStorage.listByWorkspace(workspaceId))
+          .filter((record) => Boolean(record.archivedAt))
+          .map((record) => record.id),
+      );
+      const recoveryBefore = await workspaceRecovery.inspect(workspaceId);
+      let restoredResult:
+        | {
+            workspaceId: string;
+            action: WorkspaceRecoveryAction;
+            unarchivedAgentIds: string[];
+          }
+        | undefined;
+      await workspaceArchiveOperations.restore(workspaceId, async () => {
+        const workspace = await workspaceRegistry.get(workspaceId);
+        const runRestore = async () => {
+          const restored = await workspaceRecovery.restore(workspaceId);
+          const after = await agentStorage.listByWorkspace(workspaceId);
+          const unarchivedAgentIds = after
+            .filter((record) => !record.archivedAt && archivedBefore.has(record.id))
+            .map((record) => record.id);
+          const recoveredWorkspace = await workspaceRegistry.get(workspaceId);
+          if (wsServer && recoveredWorkspace) {
+            await wsServer.publishWorkspaceRecovered(recoveredWorkspace);
+          } else {
+            await emitWorkspaceUpdatesExternal([workspaceId]);
+          }
+          restoredResult = { ...restored, unarchivedAgentIds };
+        };
+        if (!workspace) {
+          await runRestore();
+          return;
         }
-      | undefined;
-    await workspaceArchiveOperations.restore(workspaceId, async () => {
-      const workspace = await workspaceRegistry.get(workspaceId);
-      const runRestore = async () => {
-        const restored = await workspaceRecovery.restore(workspaceId);
-        const after = await agentStorage.listByWorkspace(workspaceId);
-        const unarchivedAgentIds = after
-          .filter((record) => !record.archivedAt && archivedBefore.has(record.id))
-          .map((record) => record.id);
-        await emitWorkspaceUpdatesExternal([workspaceId]);
-        restoredResult = { ...restored, unarchivedAgentIds };
-      };
-      if (!workspace) {
-        await runRestore();
-        return;
-      }
-      const checkoutPath = await resolveWorkspaceBackingPath(workspace, {
-        paseoHome: config.paseoHome,
-        paseoWorktreesBaseRoot: config.worktreesRoot,
+        const checkoutPath = await resolveWorkspaceBackingPath(workspace, {
+          paseoHome: config.paseoHome,
+          paseoWorktreesBaseRoot: config.worktreesRoot,
+        });
+        await workspaceArchiveOperations.withCheckout(checkoutPath, runRestore);
       });
-      await workspaceArchiveOperations.withCheckout(checkoutPath, runRestore);
-    });
-    if (restoredResult) {
-      return restoredResult;
+      if (restoredResult) {
+        return restoredResult;
+      }
+      const workspace = await workspaceRegistry.get(workspaceId);
+      if (!workspace || workspace.archivedAt) {
+        throw new Error(`Failed to restore workspace: ${workspaceId}`);
+      }
+      const unarchivedAgentIds = (await agentStorage.listByWorkspace(workspaceId))
+        .filter((record) => !record.archivedAt && archivedBefore.has(record.id))
+        .map((record) => record.id);
+      return {
+        workspaceId,
+        action: recoveryBefore.kind === "recoverable" ? recoveryBefore.action : "unarchive",
+        unarchivedAgentIds,
+      };
+    })();
+    inFlightRestores.set(workspaceId, promise);
+    try {
+      return await promise;
+    } finally {
+      if (inFlightRestores.get(workspaceId) === promise) {
+        inFlightRestores.delete(workspaceId);
+      }
     }
-    const workspace = await workspaceRegistry.get(workspaceId);
-    if (!workspace || workspace.archivedAt) {
-      throw new Error(`Failed to restore workspace: ${workspaceId}`);
-    }
-    const unarchivedAgentIds = (await agentStorage.listByWorkspace(workspaceId))
-      .filter((record) => !record.archivedAt && archivedBefore.has(record.id))
-      .map((record) => record.id);
-    return {
-      workspaceId,
-      action: "unarchive",
-      unarchivedAgentIds,
-    };
   };
 
   setupAutoArchiveOnMerge({

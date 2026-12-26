@@ -41,12 +41,14 @@ function unwrapMcpEnvelope(output: unknown): unknown {
  */
 export function unwrapMcpResult(output: unknown): unknown {
   const unwrapped = unwrapMcpEnvelope(output);
-  if (isRecord(unwrapped) && unwrapped.output !== undefined && isOutputWrapper(unwrapped)) {
+  const parsed =
+    typeof unwrapped === "string" ? (parseJsonText(unwrapped) ?? unwrapped) : unwrapped;
+  if (isRecord(parsed) && parsed.output !== undefined && isOutputWrapper(parsed)) {
     const inner =
-      typeof unwrapped.output === "string"
-        ? (parseJsonText(unwrapped.output) ?? unwrapped.output)
-        : unwrapped.output;
+      typeof parsed.output === "string"
+        ? (parseJsonText(parsed.output) ?? parsed.output)
+        : parsed.output;
     return unwrapMcpEnvelope(inner);
   }
-  return unwrapped;
+  return parsed;
 }

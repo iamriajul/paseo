@@ -207,8 +207,8 @@ function SchedulesScreenContent({
         schedule.id === initialScheduleId &&
         (!initialServerId || schedule.serverId === initialServerId),
     );
-    handledInitialScheduleRef.current = initialScheduleId;
     if (matched) {
+      handledInitialScheduleRef.current = initialScheduleId;
       if (matched.resolved.bucket !== statusFilter) {
         setStatusFilter(matched.resolved.bucket);
       }

@@ -1,8 +1,8 @@
 import type { McpToolIdentity, ToolCallDetail } from "../agent-types.js";
-import { getPaseoToolLeafName, isPaseoToolName } from "../tool-name-normalization.js";
 import {
   getPaseoToolEntry,
   type PaseoToolOpenTargetSpec,
+  resolvePaseoToolLeafName,
   type ToolCallOpenTargetKind,
   type ToolValueLocation,
 } from "./catalog.js";
@@ -54,27 +54,30 @@ export function getToolCallOpenTarget(call: {
     return url ? { kind: "pull_request", id: url } : null;
   }
 
-  if (call.detail?.type !== "unknown" || !isPaseoToolName(call.toolName, call.mcp)) {
-    return null;
-  }
+  if (call.detail?.type !== "unknown") return null;
 
-  const leafName = getPaseoToolLeafName(call.toolName, call.mcp);
+  const leafName = resolvePaseoToolLeafName(call.toolName, call.mcp);
   const spec = leafName ? getPaseoToolEntry(leafName)?.openTarget : undefined;
   if (!spec) return null;
 
   const input = call.detail.input;
-  const result = unwrapMcpResult(call.detail.output);
+  const rawOutput = call.detail.output;
+  const result = unwrapMcpResult(rawOutput);
   if (isFailureResult(result)) return null;
+  let rawText: string | undefined;
+  if (typeof result === "string") rawText = result;
+  else if (typeof rawOutput === "string") rawText = rawOutput;
 
-  return resolveCatalogOpenTarget(spec, input, result);
+  return resolveCatalogOpenTarget(spec, input, result, rawText);
 }
 
 function resolveCatalogOpenTarget(
   spec: PaseoToolOpenTargetSpec,
   input: unknown,
   result: unknown,
+  rawText: string | undefined,
 ): ToolCallOpenTarget | null {
-  const rawId = readLocation(spec.idFrom, input, result);
+  const rawId = readLocation(spec.idFrom, input, result, rawText);
   if (!rawId) return null;
 
   const supportsServerPrefix = spec.kind === "agent" || spec.kind === "workspace";
@@ -83,13 +86,13 @@ function resolveCatalogOpenTarget(
     parsedId.serverId ?? readString(input, "serverId") ?? readString(result, "serverId");
 
   const workspaceId = spec.workspaceIdFrom
-    ? (readLocation(spec.workspaceIdFrom, input, result) ??
+    ? (readLocation(spec.workspaceIdFrom, input, result, rawText) ??
       (spec.kind === "browser" ? readStringAtPath(result, ["result", "workspaceId"]) : undefined))
     : undefined;
   const projectId = spec.projectIdFrom
-    ? readLocation(spec.projectIdFrom, input, result)
+    ? readLocation(spec.projectIdFrom, input, result, rawText)
     : undefined;
-  const cwd = spec.cwdFrom ? readLocation(spec.cwdFrom, input, result) : undefined;
+  const cwd = spec.cwdFrom ? readLocation(spec.cwdFrom, input, result, rawText) : undefined;
 
   return {
     kind: spec.kind,
@@ -105,29 +108,31 @@ function readLocation(
   location: ToolValueLocation,
   input: unknown,
   result: unknown,
+  rawText: string | undefined,
 ): string | undefined {
   switch (location.source) {
     case "input":
       return readString(input, location.field);
     case "result":
-      return readResultLocation(result, location.path, location.textPattern);
+      return readResultLocation(result, rawText, location.path, location.textPattern);
     case "inputOrResult":
       return (
         readString(input, location.inputField) ??
-        readResultLocation(result, location.resultPath, undefined)
+        readResultLocation(result, rawText, location.resultPath, undefined)
       );
   }
 }
 
 function readResultLocation(
   result: unknown,
+  rawText: string | undefined,
   path: readonly string[],
   textPattern: RegExp | undefined,
 ): string | undefined {
   const direct = readStringAtPath(result, path);
   if (direct) return direct;
-  if (textPattern && typeof result === "string") {
-    const match = textPattern.exec(result);
+  if (textPattern && rawText !== undefined) {
+    const match = textPattern.exec(rawText);
     const captured = match?.[1]?.trim();
     if (captured) return captured;
   }

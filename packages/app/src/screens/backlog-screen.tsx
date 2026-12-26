@@ -268,8 +268,8 @@ function ProjectBacklogScreen({
       return;
     }
     const matched = tasks.find((entry) => entry.id === initialTaskId);
-    handledInitialTaskRef.current = initialTaskId;
     if (matched) {
+      handledInitialTaskRef.current = initialTaskId;
       setEditingTask(matched);
     }
   }, [initialTaskId, tasks, tasksQuery.isSuccess]);
@@ -839,8 +839,8 @@ function MasterBacklogScreen({
       (entry) =>
         entry.id === initialTaskId && (!initialServerId || entry.serverId === initialServerId),
     );
-    handledInitialTaskRef.current = initialTaskId;
     if (matched) {
+      handledInitialTaskRef.current = initialTaskId;
       setEditingTask(matched);
     }
   }, [annotatedTasks, initialServerId, initialTaskId, tasksQuery.isSuccess]);

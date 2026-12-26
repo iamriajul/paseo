@@ -79,6 +79,34 @@ describe("getToolCallOpenTarget", () => {
     ).toEqual({ kind: "agent", id: "agt_3", serverId: "srv_pfx" });
   });
 
+  it("resolves OpenCode unprefixed paseo_* tool rows and top-level JSON string results", () => {
+    const input = { title: "OC Worker", workspaceId: "wks_oc", provider: "opencode" };
+    const jsonOutput = JSON.stringify({
+      agentId: "agt_opencode_1",
+      status: "running",
+      cwd: "/repo/oc",
+    });
+
+    expect(
+      getToolCallOpenTarget({
+        toolName: "paseo_create_agent",
+        status: "completed",
+        detail: unknown(input, jsonOutput),
+      }),
+    ).toEqual({ kind: "agent", id: "agt_opencode_1" });
+
+    const sections = buildPaseoToolDetailSections("paseo_create_agent", input, jsonOutput);
+    expect(sections?.at(-1)).toEqual({
+      kind: "fields",
+      title: "Result",
+      fields: [
+        { label: "Agent", value: "agt_opencode_1" },
+        { label: "Status", value: "running" },
+        { label: "Working directory", value: "/repo/oc" },
+      ],
+    });
+  });
+
   it("resolves agent notifications and unarchive_agent, and excludes archive_agent / kill_agent / list_agents", () => {
     expect(
       getToolCallOpenTarget({

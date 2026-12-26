@@ -6,6 +6,8 @@
  * ("Send message"); the context goes in the summary.
  */
 
+import type { McpToolIdentity } from "../agent-types.js";
+import { getPaseoToolLeafName, isPaseoToolName } from "../tool-name-normalization.js";
 import { stripAgentMessageHeader } from "./agent-message.js";
 
 type ToolInput = Readonly<Record<string, unknown>>;
@@ -710,4 +712,17 @@ export function getPaseoToolEntry(leafName: string): PaseoToolEntry | undefined 
   return Object.prototype.hasOwnProperty.call(PASEO_TOOL_CATALOG, leafName)
     ? PASEO_TOOL_CATALOG[leafName as PaseoToolName]
     : undefined;
+}
+
+/**
+ * Resolves the catalog leaf name for any Paseo tool call, including OpenCode's unprefixed
+ * `paseo_<tool>` names without MCP identity alongside `mcp__paseo__<tool>` and `paseo.<tool>`.
+ */
+export function resolvePaseoToolLeafName(toolName: string, mcp?: McpToolIdentity): string | null {
+  if (isPaseoToolName(toolName, mcp)) return getPaseoToolLeafName(toolName, mcp);
+  if (mcp) return null;
+  const normalized = toolName.trim().toLowerCase();
+  return normalized.startsWith("paseo_") && !normalized.startsWith("paseo__")
+    ? normalized.slice("paseo_".length)
+    : null;
 }

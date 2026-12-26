@@ -125,7 +125,7 @@ Paseo uses these paths under the configured OpenAI base URL:
 
 ## Live voice
 
-Live voice is a call with OpenAI's GPT Live. It hears you while it speaks, so you can cut in at any time, and it passes your requests to the agent and tells you the outcome. It needs a [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) Gateway with a ChatGPT sign-in, and counts against that plan's voice limit.
+Live voice is a call with OpenAI's GPT Live. ChatGPT chooses the model version. It hears you while it speaks, so you can cut in at any time, and it passes your requests to the agent and tells you the outcome. It needs a [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) Gateway with a ChatGPT sign-in, and counts against that plan's voice limit.
 
 Turn it on in **Settings > Voice**, or in `config.json`:
 
@@ -142,6 +142,12 @@ Turn it on in **Settings > Voice**, or in `config.json`:
 ```
 
 While it is on, voice mode does not use the `stt` and `tts` settings. When GPT Live is used up or cannot connect, the call uses GPT Realtime. Approvals stay in the app: the voice tells you when the agent needs one, and you tap to answer.
+
+### Resting
+
+An open call counts against your plan even when nobody speaks. After 30 seconds of quiet, Paseo closes the call and the app shows **Resting**. Voice mode stays on: speak, and Paseo opens the call again and passes on what you said while it opened. The first answer after a rest takes a few seconds longer. When the agent finishes, fails or needs an approval, the call opens by itself to tell you.
+
+Change the time under **Settings > Voice > Rest when quiet**, or set `features.voiceMode.live.restAfterSeconds` in `config.json`: `0` for never, or at least `10`. While the call rests, your computer listens for speech with a small local model. If that model cannot run on your host, the call stays open.
 
 ## Environment Variables
 

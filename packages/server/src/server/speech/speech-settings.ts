@@ -8,7 +8,11 @@ import {
   type PersistedConfig,
 } from "../persisted-config.js";
 import { CLIPROXYAPI_STT_MODEL_ENV } from "./providers/cliproxyapi/config.js";
-import { resolveRequestedSpeechProviders, resolveSpeechConfig } from "./speech-config-resolver.js";
+import {
+  DEFAULT_LIVE_REST_AFTER_SECONDS,
+  resolveRequestedSpeechProviders,
+  resolveSpeechConfig,
+} from "./speech-config-resolver.js";
 import type { SpeechService } from "./speech-runtime.js";
 import { LocalSttModelIdSchema, LocalTtsModelIdSchema } from "./providers/local/models.js";
 
@@ -129,6 +133,7 @@ export function readSpeechSettings(persisted: PersistedConfig, env: NodeJS.Proce
         enabled: providers.voiceStt.enabled !== false,
         live: {
           enabled: voiceMode?.live?.enabled === true,
+          restAfterSeconds: voiceMode?.live?.restAfterSeconds ?? DEFAULT_LIVE_REST_AFTER_SECONDS,
           gatewayConfigured: resolveGatewayConfig(persisted.agents?.cliproxyapi, env) !== null,
         },
         ...(voiceMode?.llm ? { llm: voiceMode.llm } : {}),

@@ -17,6 +17,7 @@ export interface HandedOverRequest {
 
 export interface LiveCallEvents {
   audio(pcm: Buffer): void;
+  /** May repeat `true` while the turn goes on. */
   userSpeaking(isSpeaking: boolean): void;
   said(turn: SpokenTurn): void;
   /** The model passed work on to the coding agent. */
@@ -30,6 +31,10 @@ export interface LiveCall {
   readonly model: string;
   /** The user's microphone, PCM16 at `LIVE_SAMPLE_RATE`. */
   hear(pcm: Buffer): void;
+  /** Speech from before the call opened. It is played in full, and the live microphone waits. */
+  replay(pcm: Buffer): void;
+  /** Whether replayed speech is still on its way to the model. */
+  isBehind(): boolean;
   /** Gives the model something to tell the user, once nobody is talking. */
   say(text: string, requestId?: string): void;
   /** Gives the model background it keeps to itself until asked. */

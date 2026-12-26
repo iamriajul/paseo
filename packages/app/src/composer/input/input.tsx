@@ -692,6 +692,7 @@ function MessageInputOverlay({
         toggleMute: () => void;
         inputMode: VoiceInputMode;
         isTransmitting: boolean;
+        isResting: boolean;
         setInputMode: (mode: VoiceInputMode) => void;
         setTransmitting: (transmitting: boolean) => void;
       }
@@ -744,6 +745,7 @@ function MessageInputOverlay({
         onStop={onRealtimeVoiceStop}
         inputMode={voice.inputMode}
         isTransmitting={voice.isTransmitting}
+        isResting={voice.isResting}
         onInputModeChange={voice.setInputMode}
         onTransmitChange={voice.setTransmitting}
       />

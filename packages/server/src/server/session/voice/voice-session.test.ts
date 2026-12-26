@@ -596,7 +596,7 @@ describe("live voice", () => {
       tts: null,
       stt: null,
       // Nothing listens on port 1.
-      liveVoice: { baseUrl: "http://127.0.0.1:1", apiKey: "key" },
+      liveVoice: { gateway: { baseUrl: "http://127.0.0.1:1", apiKey: "key" }, restAfterMs: null },
       voiceBridge: {
         registerVoiceSpeakHandler: (id) => {
           claimed.add(id);
@@ -629,7 +629,7 @@ describe("live voice", () => {
       reasonCode: "models_missing" as const,
       message: "Dictation model is missing",
     };
-    const start = async (liveVoice: { baseUrl: string; apiKey: string } | null) => {
+    const start = async (gateway: { baseUrl: string; apiKey: string } | null) => {
       const host = createFakeHost();
       const voiceSession = new VoiceSession({
         host,
@@ -637,7 +637,7 @@ describe("live voice", () => {
         sessionId: "live-voice-readiness-test",
         tts: null,
         stt: null,
-        liveVoice,
+        liveVoice: gateway && { gateway, restAfterMs: null },
         dictation: {
           getSpeechReadiness: () => ({
             generatedAt: "2026-12-23T00:00:00.000Z",

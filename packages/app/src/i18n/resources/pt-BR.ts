@@ -2828,6 +2828,11 @@ export const ptBR: TranslationResources = {
       holdDesktop: "Segure {{keys}} para falar",
       holdDesktopFallback: "Segure Espaço para falar",
     },
+    resting: {
+      title: "Em repouso",
+      speak: "Em repouso. Fale para retomar.",
+      unmute: "Em repouso. Ative o microfone para falar.",
+    },
   },
   rewind: {
     tooltip: "Voltar para esta mensagem",
@@ -3472,6 +3477,13 @@ export const ptBR: TranslationResources = {
         enabledHint:
           "Converse com o GPT Live e interrompa quando quiser. Usa seu plano do ChatGPT pelo CLIProxyAPI.",
         gatewayMissing: "Configure o CLIProxyAPI neste host para usar a voz ao vivo.",
+        rest: "Repouso no silêncio",
+        restHint:
+          "Encerra a chamada após esse tempo sem fala, para que o silêncio não consuma seu plano do ChatGPT. Fale para retomar.",
+        restNever: "Nunca",
+        restSeconds: "{{value}} segundos",
+        restMinute: "1 minuto",
+        restMinutes: "{{value}} minutos",
       },
       cliproxyapi: {
         modelHint:

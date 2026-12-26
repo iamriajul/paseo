@@ -111,7 +111,7 @@ Paseo 在配置的 OpenAI base URL 下使用以下路径：
 
 ## 实时语音 {#live-voice}
 
-实时语音是与 OpenAI GPT Live 的通话。它说话时也在听，你随时可以打断。它会把你的请求交给智能体，并告诉你结果。使用它需要一个已登录 ChatGPT 的 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 网关，并会占用该套餐的语音额度。
+实时语音是与 OpenAI GPT Live 的通话，模型版本由 ChatGPT 选择。它说话时也在听，你随时可以打断。它会把你的请求交给智能体，并告诉你结果。使用它需要一个已登录 ChatGPT 的 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 网关，并会占用该套餐的语音额度。
 
 在 **Settings > Voice** 中开启，或写入 `config.json`：
 
@@ -128,6 +128,12 @@ Paseo 在配置的 OpenAI base URL 下使用以下路径：
 ```
 
 开启后，语音模式不再使用 `stt` 和 `tts` 设置。GPT Live 额度用完或无法连接时，通话改用 GPT Realtime。审批仍在应用中完成：智能体需要审批时语音会提醒你，由你点按处理。
+
+### 休眠 {#resting}
+
+即使没有人说话，打开的通话也会占用套餐额度。安静 30 秒后，Paseo 会关闭通话，应用显示**休眠中**。语音模式仍然开启：你一说话，Paseo 就重新打开通话，并传送你在此期间说的内容。休眠后的第一次回答会多等几秒。智能体完成、失败或需要审批时，通话会自动打开并告诉你。
+
+在 **Settings > Voice** 的**安静时休眠**中修改时间，或在 `config.json` 中设置 `features.voiceMode.live.restAfterSeconds`：`0` 表示从不休眠，其他值至少为 `10`。休眠期间，你的电脑用一个小型本地模型监听语音。如果主机无法运行该模型，通话会保持打开。
 
 ## 环境变量 {#environment-variables}
 

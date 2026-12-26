@@ -6,6 +6,7 @@ import { Pressable, Text, View } from "react-native";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import Mic from "lucide-react-native/icons/mic";
 import MicOff from "lucide-react-native/icons/mic-off";
+import Moon from "lucide-react-native/icons/moon";
 import Square from "lucide-react-native/icons/square";
 import { FOOTER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
 import { isNative } from "@/constants/platform";
@@ -24,6 +25,7 @@ interface RealtimeVoiceOverlayProps {
   onStop: () => void;
   inputMode: VoiceInputMode;
   isTransmitting: boolean;
+  isResting: boolean;
   onInputModeChange: (mode: VoiceInputMode) => void;
   onTransmitChange: (transmitting: boolean) => void;
 }
@@ -34,6 +36,7 @@ export function RealtimeVoiceOverlay({
   onStop,
   inputMode,
   isTransmitting,
+  isResting,
   onInputModeChange,
   onTransmitChange,
 }: RealtimeVoiceOverlayProps) {
@@ -80,6 +83,13 @@ export function RealtimeVoiceOverlay({
     }
     return t("realtimeVoice.pushToTalk.holdDesktopFallback");
   }, [isPushToTalk, isTransmitting, isCompact, shortcutsAvailable, t]);
+  const hint = useMemo(() => {
+    if (!isResting) return holdHint;
+    if (isPushToTalk)
+      return [t("realtimeVoice.resting.title"), holdHint].filter(Boolean).join(" · ");
+    return t(isMuted ? "realtimeVoice.resting.unmute" : "realtimeVoice.resting.speak");
+  }, [holdHint, isMuted, isPushToTalk, isResting, t]);
+  const HintIcon = isResting ? Moon : Mic;
   const startTransmit = useCallback(() => {
     if (!isPushToTalk || isSwitching) {
       return;
@@ -183,10 +193,10 @@ export function RealtimeVoiceOverlay({
             isSpeaking={isSpeaking}
             orientation="horizontal"
           />
-          {holdHint ? (
-            <View style={styles.hintContainer}>
-              <Mic size={12} color={theme.colors.foregroundMuted} strokeWidth={2} />
-              <Text style={styles.hintText}>{holdHint}</Text>
+          {hint ? (
+            <View style={styles.hintContainer} testID="realtime-voice-hint">
+              <HintIcon size={12} color={theme.colors.foregroundMuted} strokeWidth={2} />
+              <Text style={styles.hintText}>{hint}</Text>
             </View>
           ) : null}
         </View>
@@ -297,6 +307,7 @@ const styles = StyleSheet.create((theme) => ({
     marginTop: theme.spacing[1],
   },
   hintText: {
+    flexShrink: 1,
     fontFamily: theme.fontFamily.ui,
     fontSize: theme.fontSize.sm,
     color: theme.colors.foregroundMuted,

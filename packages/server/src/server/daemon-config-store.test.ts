@@ -2260,6 +2260,16 @@ describe("DaemonConfigStore speech settings", () => {
 
     expect(result.features?.voiceMode.enabled).toBe(true);
     expect(loadPersistedConfig(paseoHome).features?.voiceMode?.enabled).toBe(true);
+    expect(result.features?.voiceMode.live?.restAfterSeconds).toBe(30);
+
+    const never = await store.patch({ features: { voiceMode: { live: { restAfterSeconds: 0 } } } });
+    expect(never.features?.voiceMode.live?.restAfterSeconds).toBe(0);
+    expect(loadPersistedConfig(paseoHome).features?.voiceMode?.live).toEqual({
+      restAfterSeconds: 0,
+    });
+    await expect(
+      store.patch({ features: { voiceMode: { live: { restAfterSeconds: 1 } } } }),
+    ).rejects.toThrow();
   });
 
   test("stores the OpenAI key without ever returning it", async () => {

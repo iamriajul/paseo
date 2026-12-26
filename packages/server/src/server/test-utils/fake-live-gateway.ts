@@ -65,6 +65,9 @@ export class FakeLiveGateway {
           const event = JSON.parse(data.toString()) as GatewayEvent;
           this.received.push(event);
           if (event.type === "session.update") this.send({ type: "session.updated" });
+          if (event.type === "session.close") {
+            this.send({ type: "session.closed", usage: { audio_duration_ms: 4000 } });
+          }
         });
       });
     });

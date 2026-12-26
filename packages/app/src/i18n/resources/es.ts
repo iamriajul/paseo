@@ -2847,6 +2847,11 @@ export const es: TranslationResources = {
       holdDesktop: "Mantén {{keys}} para hablar",
       holdDesktopFallback: "Mantén Espacio para hablar",
     },
+    resting: {
+      title: "En reposo",
+      speak: "En reposo. Habla para reactivarla.",
+      unmute: "En reposo. Activa el micrófono para hablar.",
+    },
   },
   rewind: {
     tooltip: "Rebobinar a este mensaje",
@@ -3490,6 +3495,13 @@ export const es: TranslationResources = {
         enabledHint:
           "Habla con GPT Live e interrúmpelo cuando quieras. Usa tu plan de ChatGPT a través de CLIProxyAPI.",
         gatewayMissing: "Configura CLIProxyAPI en este host para usar la voz en vivo.",
+        rest: "Reposo en silencio",
+        restHint:
+          "Cierra la llamada tras este tiempo sin voz, para que el silencio no consuma tu plan de ChatGPT. Habla para reactivarla.",
+        restNever: "Nunca",
+        restSeconds: "{{value}} segundos",
+        restMinute: "1 minuto",
+        restMinutes: "{{value}} minutos",
       },
       cliproxyapi: {
         modelHint:

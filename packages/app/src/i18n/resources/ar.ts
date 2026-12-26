@@ -2810,6 +2810,11 @@ export const ar: TranslationResources = {
       holdDesktop: "اضغط باستمرار {{keys}} للتحدث",
       holdDesktopFallback: "اضغط باستمرار مسافة للتحدث",
     },
+    resting: {
+      title: "في وضع الراحة",
+      speak: "في وضع الراحة. تحدّث للمتابعة.",
+      unmute: "في وضع الراحة. ألغِ الكتم للتحدث.",
+    },
   },
   rewind: {
     tooltip: "الترجيع إلى هذه الرسالة",
@@ -3492,6 +3497,13 @@ export const ar: TranslationResources = {
         enabledHint:
           "تحدّث مع GPT Live وقاطعه في أي وقت. يستخدم خطة ChatGPT الخاصة بك عبر CLIProxyAPI.",
         gatewayMissing: "أعدّ CLIProxyAPI على هذا المضيف لاستخدام الصوت المباشر.",
+        rest: "الراحة عند الصمت",
+        restHint:
+          "يُغلق المكالمة بعد هذه المدة دون كلام، حتى لا يستهلك الصمت خطة ChatGPT الخاصة بك. تحدّث للمتابعة.",
+        restNever: "أبدًا",
+        restSeconds: "{{value}} ثانية",
+        restMinute: "دقيقة واحدة",
+        restMinutes: "{{value}} دقائق",
       },
       cliproxyapi: {
         modelHint:

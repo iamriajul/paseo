@@ -24,13 +24,17 @@ async function createConversation(configure: (gateway: FakeLiveGateway) => void 
   let agentEvent: (event: AgentStreamEvent) => void = () => {};
   let lastMessage: string | null = "Earlier work.";
   let sendError: string | null = null;
+  const logged: Array<Record<string, unknown>> = [];
   const onEnded = vi.fn();
   const conversation = new LiveVoiceConversation({
     onEnded,
     reconnectBudgetMs: 0,
     agent: { id: "agent-1", title: "Fix login", cwd: "/repo" },
     gateway: { baseUrl, apiKey: API_KEY },
-    logger: pino({ level: "silent" }),
+    logger: pino(
+      { level: "info" },
+      { write: (line: string) => void logged.push(JSON.parse(line)) },
+    ),
     host: {
       emit: (message) => emitted.push(message),
       sendLiveSpokenInput: async (_agentId, text) => {
@@ -51,6 +55,7 @@ async function createConversation(configure: (gateway: FakeLiveGateway) => void 
     gateway,
     conversation,
     onEnded,
+    log: (message: string) => logged.find((line) => line.msg === message),
     emitted,
     sent,
     refuseRequests: (error: string) => {
@@ -228,6 +233,31 @@ describe("GPT Live", () => {
     agentFinished("Too late.");
     conversation.hear({ base64: tone(20, 16000).toString("base64"), format: "audio/pcm" });
     expect(emitted).toHaveLength(before);
+  });
+
+  test("logs what a call used of the plan when it is closed", async () => {
+    const { gateway, conversation, log, onEnded } = await createConversation();
+    await conversation.start();
+    await conversation.stop();
+    expect(gateway.ofType("session.close")).toHaveLength(1);
+    expect(log("Live voice call usage")).toMatchObject({
+      level: 30,
+      audioDurationMs: 4000,
+    });
+    expect(onEnded).not.toHaveBeenCalled();
+  });
+
+  test("logs why the Gateway closed the channel", async () => {
+    const { gateway, conversation, log } = await createConversation();
+    await conversation.start();
+    gateway.channel?.close(1011, "relay closed");
+    await vi.waitFor(
+      () =>
+        expect(log("Live voice call dropped")).toMatchObject({
+          reason: "closed with code 1011: relay closed",
+        }),
+      TIMEOUT,
+    );
   });
 
   test("tries the next ChatGPT sign-in when one has used up its voice", async () => {

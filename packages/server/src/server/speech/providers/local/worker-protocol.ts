@@ -37,6 +37,7 @@ export type LocalSpeechWorkerRequest =
       config: LocalSpeechWorkerConfig;
       sessionId: string;
       kind: LocalSpeechSessionKind;
+      confirmMs?: number;
     }
   | {
       type: "session.append";

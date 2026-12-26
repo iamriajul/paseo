@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import type { PaseoOpenAIConfig, PaseoSpeechConfig } from "../bootstrap.js";
-import type { ResolvedGatewayConfig } from "../agent/gateway/config.js";
+import type { LiveVoiceSettings } from "../voice-live/live-voice-conversation.js";
 import type { LocalSpeechModelId } from "./providers/local/config.js";
 import {
   LocalSpeechModelLibrary,
@@ -332,7 +332,7 @@ export interface SpeechService {
   resolveStt: () => SpeechToTextProvider | null;
   resolveSttLanguage: () => string;
   resolveTts: () => TextToSpeechProvider | null;
-  resolveLiveVoice: () => ResolvedGatewayConfig | null;
+  resolveLiveVoice: () => LiveVoiceSettings | null;
   resolveTurnDetection: () => TurnDetectionProvider | null;
   resolveDictationStt: () => SpeechToTextProvider | null;
   resolveDictationSttLanguage: () => string | undefined;
@@ -760,7 +760,10 @@ export function createSpeechService(
     resolveStt: () => sttService,
     resolveSttLanguage: () => speechConfig?.sttLanguages?.voice ?? "en",
     resolveTts: () => ttsService,
-    resolveLiveVoice: () => speechConfig?.liveVoice?.gateway ?? null,
+    resolveLiveVoice: () => {
+      const { gateway, restAfterMs } = speechConfig?.liveVoice ?? {};
+      return gateway ? { gateway, restAfterMs: restAfterMs ?? null } : null;
+    },
     resolveDictationStt: () => dictationSttService,
     resolveDictationSttLanguage: () => speechConfig?.sttLanguages?.dictation,
     getReadiness: () => lastPublishedReadinessSnapshot ?? computeReadinessSnapshot(),

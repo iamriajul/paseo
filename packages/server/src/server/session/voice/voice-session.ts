@@ -27,8 +27,8 @@ import type { AgentSessionConfig } from "../../agent/agent-sdk-types.js";
 import type { LocalSpeechModelId } from "../../speech/providers/local/models.js";
 import {
   LiveVoiceConversation,
-  type LiveVoiceConversationOptions,
   type LiveVoiceHost,
+  type LiveVoiceSettings,
 } from "../../voice-live/live-voice-conversation.js";
 import { toResolver, type Resolvable } from "../../speech/provider-resolver.js";
 import type { SpeechReadinessSnapshot, SpeechReadinessState } from "../../speech/speech-runtime.js";
@@ -158,8 +158,8 @@ export interface VoiceSessionOptions {
   voice?: {
     turnDetection?: Resolvable<TurnDetectionProvider | null>;
   };
-  /** The Gateway to hold live voice calls through; null runs voice mode on speech-to-text and back. */
-  liveVoice?: Resolvable<LiveVoiceConversationOptions["gateway"] | null>;
+  /** How to hold live voice calls; null runs voice mode on speech-to-text and back. */
+  liveVoice?: Resolvable<LiveVoiceSettings | null>;
   voiceBridge?: {
     registerVoiceSpeakHandler?: (agentId: string, handler: VoiceSpeakHandler) => void;
     unregisterVoiceSpeakHandler?: (agentId: string) => void;
@@ -200,7 +200,7 @@ export class VoiceSession {
   private readonly dictationStreamManager: DictationStreamManager;
   private readonly resolveVoiceTurnDetection: () => TurnDetectionProvider | null;
   private voiceTurnController: VoiceTurnController | null = null;
-  private readonly resolveLiveVoice: () => LiveVoiceConversationOptions["gateway"] | null;
+  private readonly resolveLiveVoice: () => LiveVoiceSettings | null;
   private liveConversation: LiveVoiceConversation | null = null;
   private voiceInputChunkCount = 0;
   private voiceInputBytes = 0;
@@ -413,9 +413,9 @@ export class VoiceSession {
             "set_voice_mode enabling voice for agent",
           );
           await this.stopLiveConversation();
-          const liveGateway = this.resolveLiveVoice();
-          const refreshedAgentId = liveGateway
-            ? await this.startLiveConversation(normalizedAgentId, liveGateway)
+          const liveVoice = this.resolveLiveVoice();
+          const refreshedAgentId = liveVoice
+            ? await this.startLiveConversation(normalizedAgentId, liveVoice.gateway)
             : await this.enableVoiceModeForAgent(normalizedAgentId);
           this.voiceModeAgentId = refreshedAgentId;
           if (this.closed) {
@@ -457,6 +457,7 @@ export class VoiceSession {
             },
           });
         }
+        this.announceLiveRest();
         return;
       }
 
@@ -563,7 +564,7 @@ export class VoiceSession {
   /** The agent keeps its session as it is: the live model does the talking, so it needs no voice prompt or tool. */
   private async startLiveConversation(
     agentId: string,
-    gateway: LiveVoiceConversationOptions["gateway"],
+    gateway: LiveVoiceSettings["gateway"],
   ): Promise<string> {
     const agent = await this.host.loadAgent(agentId);
     if (this.closed) throw new Error("Voice source is closed");
@@ -572,6 +573,8 @@ export class VoiceSession {
       gateway,
       host: { ...this.host, emit: (message) => this.emit(message) },
       logger: this.sessionLogger,
+      restAfterMs: () => this.resolveLiveVoice()?.restAfterMs ?? null,
+      turnDetection: this.resolveVoiceTurnDetection,
       onEnded: () => this.releaseEndedLiveCall(agent.id),
     });
     // Also claims the agent, so two devices cannot hold a call with it at once.
@@ -595,6 +598,11 @@ export class VoiceSession {
   private releaseEndedLiveCall(agentId: string): void {
     this.unregisterVoiceSpeakHandler?.(agentId);
     if (this.voiceModeAgentId === agentId) this.voiceModeAgentId = null;
+  }
+
+  /** An app that connected again has forgotten that the call is resting. */
+  private announceLiveRest(): void {
+    this.liveConversation?.announceRest();
   }
 
   private async stopLiveConversation(): Promise<void> {

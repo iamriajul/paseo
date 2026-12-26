@@ -1,4 +1,5 @@
-import { copyFile, mkdir, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, rename, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { Logger } from "pino";
@@ -34,7 +35,11 @@ export async function ensureSileroVadModel(modelsDir: string, logger: Logger): P
 
   const bundledPath = resolveBundledSileroVadModelPath();
   await mkdir(destDir, { recursive: true });
-  await copyFile(bundledPath, destPath);
+  // Renamed into place: a session that starts meanwhile would load a half-written model, and that
+  // aborts the whole speech worker.
+  const partialPath = `${destPath}.${randomUUID()}.tmp`;
+  await copyFile(bundledPath, partialPath);
+  await rename(partialPath, destPath);
   logger.info({ destPath }, "Copied Silero VAD model to models directory");
   return destPath;
 }
@@ -54,7 +59,7 @@ export class SherpaSileroTurnDetectionProvider implements TurnDetectionProvider 
     });
   }
 
-  createSession(params: { logger: Logger }): TurnDetectionSession {
+  createSession(params: { logger: Logger; confirmMs?: number }): TurnDetectionSession {
     this.logger.debug(
       { sampleRate: this.config.sampleRate, modelPath: this.config.modelPath },
       "Creating Silero VAD turn-detection session",
@@ -64,7 +69,7 @@ export class SherpaSileroTurnDetectionProvider implements TurnDetectionProvider 
         provider: "local",
         component: "silero-vad-session",
       }),
-      config: this.config,
+      config: { ...this.config, confirmMs: params.confirmMs ?? this.config.confirmMs },
     });
   }
 }

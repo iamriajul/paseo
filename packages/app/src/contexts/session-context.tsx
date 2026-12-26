@@ -625,7 +625,8 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
 
     const unsubVoiceInputState = client.on("voice_input_state", (message) => {
       if (message.type !== "voice_input_state") return;
-      voiceRuntime?.onServerSpeechStateChanged(serverId, message.payload.isSpeaking);
+      const { isSpeaking, isResting } = message.payload;
+      voiceRuntime?.onServerSpeechStateChanged(serverId, isSpeaking, isResting);
     });
 
     const unsubTerminalAttention = onFeed("terminal_attention_required", (message) => {

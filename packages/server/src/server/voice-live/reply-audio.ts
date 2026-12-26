@@ -25,6 +25,7 @@ function isAudible(pcm: Buffer): boolean {
 export class ReplyAudio {
   private reply: { id: string; nextChunk: number; silentMs: number } | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private playedAt = 0;
 
   constructor(private readonly emit: (message: SessionOutboundMessage) => void) {}
 
@@ -41,8 +42,14 @@ export class ReplyAudio {
     else this.restartIdleTimer();
   }
 
+  /** When the app will have played what it was sent. GPT Realtime sends faster than it plays. */
+  playsUntil(): number {
+    return this.playedAt;
+  }
+
   /** The user cut in: the app drops what it holds, and later audio is a new reply. */
   interrupt(): void {
+    this.playedAt = 0;
     this.forget();
   }
 
@@ -69,6 +76,7 @@ export class ReplyAudio {
   ): void {
     const chunkIndex = reply.nextChunk;
     reply.nextChunk += 1;
+    this.playedAt = Math.max(this.playedAt, Date.now()) + pcm.length / BYTES_PER_MS;
     this.emit({
       type: "audio_output",
       payload: {

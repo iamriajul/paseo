@@ -5132,6 +5132,8 @@ export const VoiceInputStateMessageSchema = z.object({
   type: z.literal("voice_input_state"),
   payload: z.object({
     isSpeaking: z.boolean(),
+    // The live voice call is closed until someone speaks. Absent means it is not.
+    isResting: z.boolean().optional(),
   }),
 });
 

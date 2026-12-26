@@ -158,10 +158,20 @@ export function resolveRequestedSpeechProviders(params: {
   };
 }
 
-function withoutVoiceProviders(requested: RequestedSpeechProviders): RequestedSpeechProviders {
+/** A quiet live voice call is closed after this long. Zero keeps it open. */
+export const DEFAULT_LIVE_REST_AFTER_SECONDS = 30;
+
+/**
+ * The live model hears and speaks by itself, so no voice models are downloaded or loaded. The
+ * local detector ships with Paseo and is what hears the user while a quiet call rests.
+ */
+function toLiveVoiceProviders(
+  requested: RequestedSpeechProviders,
+  rests: boolean,
+): RequestedSpeechProviders {
   return {
     ...requested,
-    voiceTurnDetection: { ...requested.voiceTurnDetection, enabled: false },
+    voiceTurnDetection: { provider: "local", explicit: false, enabled: rests },
     voiceStt: { ...requested.voiceStt, enabled: false },
     voiceTts: { ...requested.voiceTts, enabled: false },
   };
@@ -182,8 +192,11 @@ export function resolveSpeechConfig(params: {
   const useLiveVoice =
     requested.voiceStt.enabled !== false &&
     params.persisted.features?.voiceMode?.live?.enabled === true;
-  // The live model hears and speaks by itself, so no voice models are downloaded or loaded.
-  const providers = useLiveVoice ? withoutVoiceProviders(requested) : requested;
+  const restAfterSeconds =
+    params.persisted.features?.voiceMode?.live?.restAfterSeconds ?? DEFAULT_LIVE_REST_AFTER_SECONDS;
+  const providers = useLiveVoice
+    ? toLiveVoiceProviders(requested, restAfterSeconds > 0)
+    : requested;
 
   const local = resolveLocalSpeechConfig({
     paseoHome: params.paseoHome,
@@ -209,6 +222,7 @@ export function resolveSpeechConfig(params: {
         ? {
             liveVoice: {
               gateway: resolveGatewayConfig(params.persisted.agents?.cliproxyapi, params.env),
+              restAfterMs: restAfterSeconds > 0 ? restAfterSeconds * 1000 : null,
             },
           }
         : {}),

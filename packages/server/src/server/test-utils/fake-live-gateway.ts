@@ -1,4 +1,4 @@
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import OpusScript from "opusscript";
 import * as werift from "werift";
@@ -38,6 +38,7 @@ export class FakeLiveGateway {
   heardPeak = 0;
   channel: WebSocket | null = null;
   channelPath = "";
+  private closing = false;
   private readonly peers: werift.RTCPeerConnection[] = [];
   private readonly http: Server;
   private readonly sockets = new WebSocketServer({ noServer: true });
@@ -45,11 +46,7 @@ export class FakeLiveGateway {
   constructor() {
     this.http = createServer((request, response) => {
       this.authorizations.add(request.headers.authorization);
-      void this.createCall(request).then(({ status, body }) => {
-        response.writeHead(status, { Location: `/v1/live/rtc_${this.liveSessions.length}` });
-        response.end(body);
-        return undefined;
-      });
+      void this.answerCall(request, response);
     });
     this.http.on("upgrade", (request, socket, head) => {
       this.authorizations.add(request.headers.authorization);
@@ -65,6 +62,9 @@ export class FakeLiveGateway {
           const event = JSON.parse(data.toString()) as GatewayEvent;
           this.received.push(event);
           if (event.type === "session.update") this.send({ type: "session.updated" });
+          if (event.type === "session.close") {
+            this.send({ type: "session.closed", usage: { audio_duration_ms: 4000 } });
+          }
         });
       });
     });
@@ -84,10 +84,23 @@ export class FakeLiveGateway {
   }
 
   async close(): Promise<void> {
+    this.closing = true;
     this.channel?.terminate();
     await Promise.all(this.peers.map((peer) => peer.close()));
     this.http.closeAllConnections();
     await new Promise((resolve) => this.http.close(resolve));
+  }
+
+  private async answerCall(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    try {
+      const { status, body } = await this.createCall(request);
+      response.writeHead(status, { Location: `/v1/live/rtc_${this.liveSessions.length}` });
+      response.end(body);
+    } catch (error) {
+      // A test may end while a call is being opened, which closes the peer under it.
+      if (!this.closing) throw error;
+      response.destroy();
+    }
   }
 
   private async createCall(request: IncomingMessage): Promise<{ status: number; body: string }> {

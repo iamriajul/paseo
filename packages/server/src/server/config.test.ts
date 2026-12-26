@@ -86,6 +86,7 @@ describe("server config", () => {
     });
     expect(config.speech?.liveVoice).toEqual({
       gateway: { baseUrl: "http://gateway.local", apiKey: "key" },
+      restAfterMs: 30_000,
     });
   });
 

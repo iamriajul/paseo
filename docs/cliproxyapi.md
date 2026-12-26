@@ -187,10 +187,26 @@ GPT Live goes first and GPT Realtime takes over when it is used up or cannot con
 
 GPT Live constraints that shape the code, none of them documented by OpenAI:
 
+- Paseo names no model version. ChatGPT chooses it, and accepts any name in the request, even an invented one, so a name in a log or a request says nothing about the version in use.
+- An open call counts against the plan in silence too, and the call route refuses the API's own standby. See [resting](#resting-a-quiet-call).
 - The microphone must go over WebRTC, so the daemon is a WebRTC peer. The reply's sound comes back on the WebSocket and is played from there.
 - Instructions are fixed when the call opens. ChatGPT replaces `instructions` with its own persona but keeps a `developer` message in `initial_items`. A session that names a voice, a language or tools is dropped.
 - One context append holds at most 500 bytes. The model speaks what arrives as `speakable` by itself, and refuses `response.create`.
 - A plan's voice limit answers `429 usage_limit_reached`. CLIProxyAPI picks the next sign-in on each try, so the daemon tries three times.
+
+### Resting a quiet call
+
+After `features.voiceMode.live.restAfterSeconds` (30 by default, 0 for never) in which nobody speaks, the daemon closes the call and listens with the local Silero detector instead. Voice mode stays on. GPT Realtime follows the same rule. `live-voice-conversation.ts` owns the states, `wake-listener.ts` the detector.
+
+- The detector starts one second before the call closes and has to be running first. A host without it keeps the call open, because the user could not wake it, and logs that.
+- Speech opens a new call with the kept history. Opening takes 2 to 3 s, so what was said meanwhile is held, with about half a second before the first word. GPT Live gets it at the pace it was spoken: nobody has tested what its WebRTC side makes of faster audio. Later pauses are left out until the model has caught up. GPT Realtime takes the held audio at once.
+- Speech has to last 300 ms to wake a call, against 800 ms for the detector's normal use. At 800 ms a lone "yes" does nothing.
+- A result, a failure or an approval request of the agent opens a call and is spoken. Progress notes do not. A result that arrives during a rest is given without its request id, because the id belongs to the closed call.
+- The daemon log has `Live voice call resting`, `Live voice call waking` and, when GPT Live reports it, `Live voice call usage` with `audioDurationMs`.
+
+### When a call drops
+
+`Live voice call dropped` carries the close code and reason. CLIProxyAPI passes on the code OpenAI closed with, and sends `1011: relay closed` itself when its own connection to OpenAI broke. Paseo's keepalive, audio pacing and appends are not known to cause either. Paseo opens the call again by itself.
 
 The WebRTC connection goes to the address in CLIProxyAPI's answer: ChatGPT's own, or CLIProxyAPI's when `live-media-relay` is on. The daemon needs outbound UDP to it.
 

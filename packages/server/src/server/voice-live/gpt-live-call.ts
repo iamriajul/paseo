@@ -18,6 +18,8 @@ const CREATE_TIMEOUT_MS = 20_000;
 // CLIProxyAPI moves to the next ChatGPT sign-in on each try, so one used-up plan is not the end.
 const CREATE_ATTEMPTS = 3;
 const MAX_APPEND_BYTES = 500;
+// How long to wait for the model to say what the call used before hanging up.
+const CLOSE_TIMEOUT_MS = 1000;
 
 const LimitResponseSchema = z.object({
   error: z.object({
@@ -51,6 +53,9 @@ const DelegationEventSchema = z.object({
     id: z.string().min(1),
     content: z.array(z.object({ type: z.string(), text: z.string().nullish() })).nullish(),
   }),
+});
+const ClosedEventSchema = z.object({
+  usage: z.object({ audio_duration_ms: z.number().nullish() }).passthrough(),
 });
 const ErrorEventSchema = z.object({
   error: z.object({ code: z.string().nullish(), message: z.string().nullish() }),
@@ -123,13 +128,19 @@ async function createCallOnce(options: OpenLiveCallOptions, offer: string): Prom
       type: "application/json",
     }),
   );
+  // Put together first: `fetch` streams a form in the background, and if that stream closes early it
+  // fails with a rejection nobody can catch.
+  const encoded = new Response(form);
+  const contentType = encoded.headers.get("Content-Type") ?? "multipart/form-data";
+  const requestBody = await encoded.arrayBuffer();
   const response = await fetch(`${options.gateway.baseUrl}/v1/live`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${options.gateway.apiKey}`,
       "OpenAI-Alpha": "quicksilver=v2",
+      "Content-Type": contentType,
     },
-    body: form,
+    body: requestBody,
     signal: AbortSignal.any([options.signal, AbortSignal.timeout(CREATE_TIMEOUT_MS)]),
   });
   const body = await response.text();
@@ -214,8 +225,7 @@ class TurnReader {
   }
 
   private userSpoke(id: string): void {
-    if (this.userTurn) return;
-    this.userTurn = id;
+    this.userTurn ??= id;
     this.events.userSpeaking(true);
   }
 
@@ -228,12 +238,19 @@ class TurnReader {
   }
 }
 
-/** GPT Live on a ChatGPT sign-in: a WebRTC call for the microphone, a socket for the rest. */
+/**
+ * GPT Live on a ChatGPT sign-in: a WebRTC call for the microphone, a socket for the rest. ChatGPT
+ * chooses the model version. It accepts any name, so naming one would prove nothing.
+ */
 export async function openGptLiveCall(options: OpenLiveCallOptions): Promise<LiveCall> {
   const { events, gateway, logger, signal } = options;
   let socket: LiveSocket | null = null;
   // A call that fails while it opens is reported by the opening, not as a drop.
-  let state: "opening" | "running" | "ended" = "opening";
+  let state: "opening" | "running" | "closing" | "ended" = "opening";
+  let resolveClosed!: () => void;
+  const closed = new Promise<void>((resolve) => {
+    resolveClosed = resolve;
+  });
   const send = (event: LiveSocketEvent) => socket?.send(event);
   const turns = new TurnReader(events);
   let peer: AudioPeer | null = null;
@@ -246,6 +263,7 @@ export async function openGptLiveCall(options: OpenLiveCallOptions): Promise<Liv
 
   function dropped(reason: string): void {
     if (state === "ended") return;
+    if (state === "closing") return resolveClosed();
     const wasRunning = state === "running";
     void end().catch((error: unknown) =>
       logger.warn({ err: error }, "Closing a dropped voice call failed"),
@@ -257,7 +275,18 @@ export async function openGptLiveCall(options: OpenLiveCallOptions): Promise<Liv
     return state === "ended";
   }
 
+  function logUsage(event: LiveSocketEvent): void {
+    const parsed = ClosedEventSchema.safeParse(event);
+    const usage = parsed.success ? parsed.data.usage : undefined;
+    logger.info({ audioDurationMs: usage?.audio_duration_ms, usage }, "Live voice call usage");
+  }
+
   function onEvent(event: LiveSocketEvent): void {
+    if (event.type === "session.closed") {
+      logUsage(event);
+      return dropped("the model ended the call");
+    }
+    if (state === "closing") return;
     switch (event.type) {
       case "session.output_audio.delta": {
         const audio = AudioEventSchema.safeParse(event);
@@ -283,8 +312,6 @@ export async function openGptLiveCall(options: OpenLiveCallOptions): Promise<Liv
           .trim();
         return events.handedOver({ id, text: text || turns.openUserWords() });
       }
-      case "session.closed":
-        return dropped("the model ended the call");
       case "error": {
         const failure = ErrorEventSchema.safeParse(event);
         const code = failure.success ? failure.data.error.code : undefined;
@@ -336,12 +363,18 @@ export async function openGptLiveCall(options: OpenLiveCallOptions): Promise<Liv
   return {
     model: "gpt-live",
     hear: (pcm) => microphone.hear(pcm),
+    replay: (pcm) => microphone.replay(pcm),
+    isBehind: () => microphone.isBehind(),
     // The model picks its own moment to speak. It refuses `response.create` on such a call.
     say: (text, requestId) => append("speakable", text, requestId),
     note: (text) => append("commentary", text),
     async close() {
-      if (isEnded()) return;
+      if (state !== "running") return;
+      state = "closing";
       send({ type: "session.close" });
+      const timeout = setTimeout(resolveClosed, CLOSE_TIMEOUT_MS);
+      await closed;
+      clearTimeout(timeout);
       await end();
     },
   };

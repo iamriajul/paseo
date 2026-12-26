@@ -257,6 +257,9 @@ export async function openGptRealtimeCall(options: OpenLiveCallOptions): Promise
   return {
     model: MODEL,
     hear: (pcm) => microphone.feed(pcm),
+    // This model takes audio faster than it was spoken, so it catches up at once.
+    replay: (pcm) => send({ type: "input_audio_buffer.append", audio: pcm.toString("base64") }),
+    isBehind: () => false,
     say(text) {
       send(toMessageItem("system", text));
       prompter.request();

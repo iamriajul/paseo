@@ -2853,6 +2853,11 @@ export const en = {
       holdDesktop: "Hold {{keys}} to talk",
       holdDesktopFallback: "Hold Space to talk",
     },
+    resting: {
+      title: "Resting",
+      speak: "Resting. Speak to wake it.",
+      unmute: "Resting. Unmute to talk.",
+    },
   },
   rewind: {
     tooltip: "Rewind to this message",
@@ -3624,6 +3629,13 @@ export const en = {
         enabledHint:
           "Talk with GPT Live, and cut in at any time. Uses your ChatGPT plan through CLIProxyAPI.",
         gatewayMissing: "Set up CLIProxyAPI on this host to use live voice.",
+        rest: "Rest when quiet",
+        restHint:
+          "Closes the call after this long without speech, so silence does not use up your ChatGPT plan. Speak to wake it.",
+        restNever: "Never",
+        restSeconds: "{{value}} seconds",
+        restMinute: "1 minute",
+        restMinutes: "{{value}} minutes",
       },
       cliproxyapi: {
         modelHint:

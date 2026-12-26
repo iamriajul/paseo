@@ -1154,6 +1154,20 @@
               "properties": {
                 "enabled": {
                   "type": "boolean"
+                },
+                "restAfterSeconds": {
+                  "description": "Close the call after this many seconds in which nobody speaks, and open it again on speech. 0 keeps it open.",
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 0
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 86400
+                    }
+                  ]
                 }
               },
               "additionalProperties": false

@@ -422,6 +422,27 @@ describe("voice runtime", () => {
     expect(runtime.getTelemetrySnapshot().isSpeaking).toBe(false);
   });
 
+  it("shows that the live call is resting until it wakes or the host has to say so again", async () => {
+    const adapter = createSessionAdapter();
+    const { runtime } = createRuntime();
+    runtime.registerSession(adapter);
+    await runtime.startVoice("server-1", "agent-1");
+
+    runtime.onServerSpeechStateChanged("server-1", false, true);
+    expect(runtime.getSnapshot()).toMatchObject({ isResting: true, phase: "listening" });
+    // The microphone keeps going to the host, which listens for speech.
+    runtime.handleCapturePcm(new Uint8Array([1, 0]));
+    expect(adapter.sendVoiceAudioChunk).toHaveBeenCalledTimes(1);
+    // Hosts that never rest a call leave the field out.
+    runtime.onServerSpeechStateChanged("server-1", false);
+    expect(runtime.getSnapshot().isResting).toBe(false);
+
+    runtime.onServerSpeechStateChanged("server-1", false, true);
+    runtime.updateSessionConnection("server-1", false);
+    runtime.updateSessionConnection("server-1", true);
+    expect(runtime.getSnapshot().isResting).toBe(false);
+  });
+
   it("stops assistant playback immediately when server speech starts", async () => {
     const adapter = createSessionAdapter();
     const { runtime, engine } = createRuntime();

@@ -39,6 +39,7 @@ const EMPTY_SNAPSHOT: VoiceRuntimeSnapshot = {
   activeAgentId: null,
   inputMode: "always",
   isTransmitting: false,
+  isResting: false,
 };
 
 const EMPTY_TELEMETRY: VoiceRuntimeTelemetrySnapshot = {

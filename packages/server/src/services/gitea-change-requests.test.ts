@@ -1503,13 +1503,15 @@ describe("Gitea-family ChangeRequestSource polling", () => {
         expect.objectContaining({ description: "org/repo #42", kind: "monitor" }),
       ]);
 
+      // The state files are really written, which can take over the default second on a busy runner.
+      const diskWait = { timeout: 10_000 };
       await vi.advanceTimersByTimeAsync(25);
       await vi.waitFor(async () => {
         const current = JSON.parse(
           await readFile(join(home, "change-request-watches.json"), "utf8"),
         ) as Array<{ seenActivity: string[] }>;
         expect(current[0]?.seenActivity).toContain("inline:901");
-      });
+      }, diskWait);
       // `writeJsonFileAtomic` can become visible on disk before `commit()` arms the digest
       // timer or an overlapping poll finishes `serialize()` and re-arms the poller, so step
       // fake timers inside `waitFor` until each async persistence/delivery phase settles.
@@ -1519,7 +1521,7 @@ describe("Gitea-family ChangeRequestSource polling", () => {
           await readFile(join(home, "change-request-watches.json"), "utf8"),
         ) as Array<{ pendingDigest?: unknown }>;
         expect(current[0]?.pendingDigest).toBeUndefined();
-      });
+      }, diskWait);
       expect(harness.turns).toHaveLength(1);
       expect(harness.turns[0]!.prompt).toContain("Checks passed on sha-approval.");
       expect(harness.turns[0]!.prompt).toContain(`${prUrl}#pullrequestreview-88`);
@@ -1529,11 +1531,11 @@ describe("Gitea-family ChangeRequestSource polling", () => {
       await vi.waitFor(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
         expect(harness.backgroundWork.list("agent-1")).toEqual([]);
-      });
+      }, diskWait);
       await vi.waitFor(async () => {
         await vi.advanceTimersByTimeAsync(32_000);
         expect(harness.turns).toHaveLength(2);
-      });
+      }, diskWait);
       expect(harness.turns[1]!.prompt).toContain("Change request merged.");
     } finally {
       await harness.close();

@@ -170,6 +170,15 @@ function withSelected(options: SpeechModelOption[], selected: string): SpeechMod
   return [...options, { value: selected, label: selected }];
 }
 
+// How long a quiet live voice call stays open, in seconds. Zero keeps it open.
+const LIVE_REST_OPTIONS = [30, 60, 300, 0] as const;
+
+/** The offered times, with one set in config.json kept in the list. */
+export function buildLiveRestOptions(selected: number): number[] {
+  const options: number[] = [...LIVE_REST_OPTIONS];
+  return options.includes(selected) ? options : [selected, ...options];
+}
+
 // What a page row says about a site before it is opened.
 export type SpeechSiteSummary =
   | { kind: "local"; model: string | null }

@@ -2897,6 +2897,11 @@ export const fr: TranslationResources = {
       holdDesktop: "Maintenez {{keys}} pour parler",
       holdDesktopFallback: "Maintenez Espace pour parler",
     },
+    resting: {
+      title: "En veille",
+      speak: "En veille. Parlez pour reprendre.",
+      unmute: "En veille. Réactivez le micro pour parler.",
+    },
   },
   rewind: {
     tooltip: "Revenir à ce message",
@@ -3592,6 +3597,13 @@ export const fr: TranslationResources = {
         enabledHint:
           "Parlez avec GPT Live et coupez-lui la parole à tout moment. Utilise votre forfait ChatGPT via CLIProxyAPI.",
         gatewayMissing: "Configurez CLIProxyAPI sur cet hôte pour utiliser la voix en direct.",
+        rest: "Veille en cas de silence",
+        restHint:
+          "Ferme l’appel après ce délai sans parole, pour que le silence n’entame pas votre forfait ChatGPT. Parlez pour reprendre.",
+        restNever: "Jamais",
+        restSeconds: "{{value}} secondes",
+        restMinute: "1 minute",
+        restMinutes: "{{value}} minutes",
       },
       cliproxyapi: {
         modelHint:

@@ -39,8 +39,7 @@ jobs:
   # this target. Dispatching this workflow builds it regardless. See
   # docs/fork-release.md#release-targets.
   release-targets:
-    # Fork: ANDROID_RUNNER picks the Linux runner for the fork APK build. See docs/fork-release.md#android-runner.
-    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     outputs:
       android-apk: ${{ steps.resolve.outputs.android-apk }}
     steps:
@@ -60,8 +59,7 @@ jobs:
     if: ${{ !github.event.inputs.nightly_version && needs.release-targets.outputs.android-apk == 'true' }}
     permissions:
       contents: write
-    # Fork: ANDROID_RUNNER picks the Linux runner for the fork APK build. See docs/fork-release.md#android-runner.
-    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -100,8 +98,7 @@ jobs:
       packages: read
       id-token: write
       attestations: write
-    # Fork: ANDROID_RUNNER picks the Linux runner for the fork APK build. See docs/fork-release.md#android-runner.
-    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

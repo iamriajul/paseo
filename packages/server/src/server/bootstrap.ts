@@ -433,7 +433,7 @@ export interface PaseoSpeechConfig {
   sttLanguages?: PaseoSpeechSttLanguages;
   local?: PaseoLocalSpeechConfig;
   /** Set when voice mode talks to a live voice model instead of using the three voice providers. */
-  liveVoice?: { gateway: ResolvedGatewayConfig | null };
+  liveVoice?: { gateway: ResolvedGatewayConfig | null; restAfterMs: number | null };
 }
 
 export type DaemonLifecycleIntent =

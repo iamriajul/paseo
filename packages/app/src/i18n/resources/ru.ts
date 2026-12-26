@@ -2871,6 +2871,11 @@ export const ru: TranslationResources = {
       holdDesktop: "Удерживайте {{keys}} чтобы говорить",
       holdDesktopFallback: "Удерживайте пробел чтобы говорить",
     },
+    resting: {
+      title: "Пауза",
+      speak: "Пауза. Заговорите, чтобы продолжить.",
+      unmute: "Пауза. Включите микрофон.",
+    },
   },
   rewind: {
     tooltip: "Вернуться к этому сообщению",
@@ -3564,6 +3569,13 @@ export const ru: TranslationResources = {
         enabledHint:
           "Говорите с GPT Live и перебивайте в любой момент. Использует ваш план ChatGPT через CLIProxyAPI.",
         gatewayMissing: "Чтобы использовать живой голос, настройте CLIProxyAPI на этом хосте.",
+        rest: "Пауза в тишине",
+        restHint:
+          "Закрывает звонок, если столько времени никто не говорит, чтобы тишина не расходовала ваш план ChatGPT. Заговорите, чтобы продолжить.",
+        restNever: "Никогда",
+        restSeconds: "{{value}} секунд",
+        restMinute: "1 минута",
+        restMinutes: "{{value}} минут",
       },
       cliproxyapi: {
         modelHint:

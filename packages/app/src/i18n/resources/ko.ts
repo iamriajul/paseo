@@ -2851,6 +2851,11 @@ export const ko: TranslationResources = {
       holdDesktop: "{{keys}}를 길게 눌러 말하세요",
       holdDesktopFallback: "스페이스를 길게 눌러 말하세요",
     },
+    resting: {
+      title: "쉬는 중",
+      speak: "쉬는 중입니다. 말하면 다시 시작합니다.",
+      unmute: "쉬는 중입니다. 음소거를 해제하고 말하세요.",
+    },
   },
   rewind: {
     tooltip: "이 메시지로 되감기",
@@ -3542,6 +3547,13 @@ export const ko: TranslationResources = {
         enabledHint:
           "GPT Live와 대화하고 언제든지 끼어들 수 있습니다. CLIProxyAPI를 통해 ChatGPT 요금제를 사용합니다.",
         gatewayMissing: "실시간 음성을 사용하려면 이 호스트에 CLIProxyAPI를 설정하세요.",
+        rest: "조용할 때 쉬기",
+        restHint:
+          "이 시간 동안 아무도 말하지 않으면 통화를 닫아 침묵이 ChatGPT 요금제를 소모하지 않게 합니다. 말하면 다시 시작합니다.",
+        restNever: "안 함",
+        restSeconds: "{{value}}초",
+        restMinute: "1분",
+        restMinutes: "{{value}}분",
       },
       cliproxyapi: {
         modelHint:

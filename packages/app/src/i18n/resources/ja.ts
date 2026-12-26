@@ -2848,6 +2848,11 @@ export const ja: TranslationResources = {
       holdDesktop: "{{keys}}を長押しして話す",
       holdDesktopFallback: "Spaceを長押しして話す",
     },
+    resting: {
+      title: "休止中",
+      speak: "休止中です。話すと再開します。",
+      unmute: "休止中です。ミュートを解除して話してください。",
+    },
   },
   rewind: {
     tooltip: "このメッセージに巻き戻す",
@@ -3495,6 +3500,13 @@ export const ja: TranslationResources = {
         enabledHint:
           "GPT Live と会話し、いつでも割り込めます。CLIProxyAPI 経由で ChatGPT プランを使用します。",
         gatewayMissing: "ライブ音声を使うには、このホストで CLIProxyAPI を設定してください。",
+        rest: "無音時に休止",
+        restHint:
+          "この時間だれも話さないと通話を閉じ、無音で ChatGPT プランを消費しないようにします。話すと再開します。",
+        restNever: "しない",
+        restSeconds: "{{value}} 秒",
+        restMinute: "1 分",
+        restMinutes: "{{value}} 分",
       },
       cliproxyapi: {
         modelHint:

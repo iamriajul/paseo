@@ -10,6 +10,7 @@ import {
   ServerInfoStatusPayloadSchema,
   SessionInboundMessageSchema,
   SessionOutboundMessageSchema,
+  VoiceInputStateMessageSchema,
   WSHelloMessageSchema,
   WorkspaceSetupSnapshotSchema,
   WorkspaceSetupProgressMessageSchema,
@@ -869,6 +870,18 @@ test("speech config reads remain compatible with clients before features and fut
       features: { voiceMode: { stt: { provider: "future", region: "eu" } } },
     }).features?.voiceMode?.stt,
   ).toEqual({ provider: "future", region: "eu" });
+});
+
+test("a resting voice call reads as an ordinary quiet one on older clients", () => {
+  const resting = {
+    type: "voice_input_state" as const,
+    payload: { isSpeaking: false, isResting: true },
+  };
+  expect(VoiceInputStateMessageSchema.parse(resting)).toEqual(resting);
+  const quiet = { type: "voice_input_state" as const, payload: { isSpeaking: false } };
+  expect(VoiceInputStateMessageSchema.parse(quiet)).toEqual(quiet);
+  const releasedPayload = VoiceInputStateMessageSchema.shape.payload.omit({ isResting: true });
+  expect(releasedPayload.parse(resting.payload)).toEqual(quiet.payload);
 });
 
 describe("provider metrics", () => {

@@ -187,7 +187,15 @@ const FeatureVoiceModeSchema = z
       .optional(),
     tts: SpeechTtsConfigSchema.optional(),
     live: z
-      .object({ enabled: z.boolean().optional() })
+      .object({
+        enabled: z.boolean().optional(),
+        restAfterSeconds: z
+          .union([z.literal(0), z.number().int().min(10).max(86_400)])
+          .optional()
+          .describe(
+            "Close the call after this many seconds in which nobody speaks, and open it again on speech. 0 keeps it open.",
+          ),
+      })
       .strict()
       .optional()
       .describe("Talk to GPT Live or GPT Realtime through CLIProxyAPI. Replaces stt and tts."),

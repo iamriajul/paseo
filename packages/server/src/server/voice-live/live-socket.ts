@@ -69,7 +69,10 @@ export function openLiveSocket(options: OpenLiveSocketOptions): Promise<LiveSock
       if (event) options.onEvent(event);
     });
     socket.on("error", (error) => end(error.message));
-    socket.on("close", (code) => end(`closed with code ${code}`));
+    socket.on("close", (code, reason) => {
+      const text = reason.toString();
+      end(`closed with code ${code}${text ? `: ${text}` : ""}`);
+    });
   });
 }
 

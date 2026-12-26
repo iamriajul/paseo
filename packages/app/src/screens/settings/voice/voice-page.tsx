@@ -3,15 +3,18 @@ import { View } from "react-native";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { StyleSheet } from "react-native-unistyles";
-import type { SpeechSettingsPatch } from "@getpaseo/protocol/speech/rpc-schemas";
+import type { SpeechSettings, SpeechSettingsPatch } from "@getpaseo/protocol/speech/rpc-schemas";
 import {
   SettingsCard,
   SettingsDetailRow,
   SettingsRow,
+  SettingsRowChildren,
   SettingsSection,
   SettingsSelect,
 } from "@/components/settings";
 import { Alert } from "@/components/ui/alert";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { DropdownTrigger } from "@/components/ui/dropdown-trigger";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/contexts/toast-api-context";
@@ -23,6 +26,7 @@ import { TRANSLATION_LANGUAGES } from "@/voice/translation-languages";
 import { SpeechProviderSheet } from "./speech-provider-sheet";
 import { useLocalSpeechModels } from "./use-local-speech-models";
 import {
+  buildLiveRestOptions,
   getSpeechSite,
   summarizeSpeechSite,
   type SpeechSiteId,
@@ -30,6 +34,8 @@ import {
 } from "./voice-settings";
 
 type SavePatch = (patch: SpeechSettingsPatch) => Promise<unknown>;
+type LiveVoiceSettings = NonNullable<SpeechSettings["voiceMode"]["live"]>;
+type LiveVoicePatch = NonNullable<NonNullable<SpeechSettingsPatch["voiceMode"]>["live"]>;
 const EMPTY_ENV_OVERRIDES: Record<string, string> = {};
 
 // The sheet mounts fresh for every open (docs/forms.md); `openCount` keys each mount.
@@ -81,8 +87,8 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
     (enabled: boolean) => saveSwitch({ voiceMode: { enabled } }),
     [saveSwitch],
   );
-  const setLiveVoiceEnabled = useCallback(
-    (enabled: boolean) => saveSwitch({ voiceMode: { live: { enabled } } }),
+  const saveLiveVoice = useCallback(
+    (live: LiveVoicePatch) => saveSwitch({ voiceMode: { live } }),
     [saveSwitch],
   );
   const openSheet = useCallback((siteId: SpeechSiteId) => {
@@ -169,24 +175,7 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
             value={features.voiceMode.enabled}
             onChange={setVoiceModeEnabled}
           />
-          {liveVoice ? (
-            <SettingsRow
-              label={t("settings.voice.live.enabled")}
-              hint={t(
-                liveVoice.gatewayConfigured
-                  ? "settings.voice.live.enabledHint"
-                  : "settings.voice.live.gatewayMissing",
-              )}
-            >
-              <Switch
-                value={liveVoice.enabled}
-                onValueChange={setLiveVoiceEnabled}
-                disabled={!liveVoice.gatewayConfigured && !liveVoice.enabled}
-                accessibilityLabel={t("settings.voice.live.enabled")}
-                testID="voice-live-switch"
-              />
-            </SettingsRow>
-          ) : null}
+          {liveVoice ? <LiveVoiceRows settings={liveVoice} onChange={saveLiveVoice} /> : null}
           {liveVoice?.enabled
             ? null
             : siteRow("voiceMode.stt", t("settings.voice.sites.voiceModeStt"))}
@@ -254,6 +243,97 @@ function FeatureSwitchRow({
         accessibilityLabel={label}
       />
     </SettingsRow>
+  );
+}
+
+function LiveVoiceRows({
+  settings,
+  onChange,
+}: {
+  settings: LiveVoiceSettings;
+  onChange: (patch: LiveVoicePatch) => void;
+}) {
+  const { t } = useTranslation();
+  const { enabled, gatewayConfigured, restAfterSeconds } = settings;
+  const setEnabled = useCallback((value: boolean) => onChange({ enabled: value }), [onChange]);
+  const setRestAfter = useCallback(
+    (value: number) => onChange({ restAfterSeconds: value }),
+    [onChange],
+  );
+  const hint = gatewayConfigured
+    ? t("settings.voice.live.enabledHint")
+    : t("settings.voice.live.gatewayMissing");
+  return (
+    <>
+      <SettingsRow label={t("settings.voice.live.enabled")} hint={hint}>
+        <Switch
+          value={enabled}
+          onValueChange={setEnabled}
+          disabled={!gatewayConfigured && !enabled}
+          accessibilityLabel={t("settings.voice.live.enabled")}
+          testID="voice-live-switch"
+        />
+      </SettingsRow>
+      {enabled && restAfterSeconds !== undefined ? (
+        <SettingsRowChildren>
+          <LiveRestRow value={restAfterSeconds} onChange={setRestAfter} />
+        </SettingsRowChildren>
+      ) : null}
+    </>
+  );
+}
+
+function liveRestLabel(t: TFunction, seconds: number): string {
+  if (seconds === 0) return t("settings.voice.live.restNever");
+  if (seconds === 60) return t("settings.voice.live.restMinute");
+  if (seconds % 60 === 0) return t("settings.voice.live.restMinutes", { value: seconds / 60 });
+  return t("settings.voice.live.restSeconds", { value: seconds });
+}
+
+function LiveRestRow({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const { t } = useTranslation();
+  const label = t("settings.voice.live.rest");
+  const selected = liveRestLabel(t, value);
+  return (
+    <SettingsRow label={label} hint={t("settings.voice.live.restHint")}>
+      <DropdownMenu>
+        <DropdownTrigger
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${selected}`}
+          testID="voice-live-rest"
+        >
+          {selected}
+        </DropdownTrigger>
+        <DropdownMenuContent side="bottom" align="end" width={200}>
+          {buildLiveRestOptions(value).map((option) => (
+            <LiveRestOption
+              key={option}
+              value={option}
+              selected={option === value}
+              onSelect={onChange}
+            />
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SettingsRow>
+  );
+}
+
+function LiveRestOption({
+  value,
+  selected,
+  onSelect,
+}: {
+  value: number;
+  selected: boolean;
+  onSelect: (value: number) => void;
+}) {
+  const { t } = useTranslation();
+  const select = useCallback(() => onSelect(value), [onSelect, value]);
+  return (
+    <DropdownMenuItem selected={selected} onSelect={select}>
+      {liveRestLabel(t, value)}
+    </DropdownMenuItem>
   );
 }
 

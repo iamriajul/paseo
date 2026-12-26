@@ -47,6 +47,8 @@ export interface VoiceRuntimeSnapshot {
   activeAgentId: string | null;
   inputMode: VoiceInputMode;
   isTransmitting: boolean;
+  /** The host closed the live call because nobody spoke. Speaking opens it again. */
+  isResting: boolean;
 }
 
 export interface VoiceRuntimeTelemetrySnapshot {
@@ -135,6 +137,7 @@ const INITIAL_SNAPSHOT: VoiceRuntimeSnapshot = {
   activeAgentId: null,
   inputMode: "always",
   isTransmitting: false,
+  isResting: false,
 };
 
 const INITIAL_TELEMETRY: VoiceRuntimeTelemetrySnapshot = {
@@ -154,7 +157,8 @@ function snapshotsEqual(left: VoiceRuntimeSnapshot, right: VoiceRuntimeSnapshot)
     left.activeServerId === right.activeServerId &&
     left.activeAgentId === right.activeAgentId &&
     left.inputMode === right.inputMode &&
-    left.isTransmitting === right.isTransmitting
+    left.isTransmitting === right.isTransmitting &&
+    left.isResting === right.isResting
   );
 }
 
@@ -190,7 +194,7 @@ export interface VoiceRuntime {
   onAssistantAudioStarted(serverId: string): void;
   onAssistantAudioFinished(serverId: string): void;
   onTranscriptionResult(serverId: string, text: string): void;
-  onServerSpeechStateChanged(serverId: string, isSpeaking: boolean): void;
+  onServerSpeechStateChanged(serverId: string, isSpeaking: boolean, isResting?: boolean): void;
   onTurnEvent(serverId: string, agentId: string, eventType: TurnEventType): void;
 }
 
@@ -608,7 +612,8 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       return;
     }
 
-    patchSnapshot((prev) => ({ ...prev, isVoiceSwitching: true }));
+    // The host says so again if the call is still resting.
+    patchSnapshot((prev) => ({ ...prev, isVoiceSwitching: true, isResting: false }));
     try {
       await activeSession.adapter.setVoiceMode(true, state.snapshot.activeAgentId);
       state.transportReady = true;
@@ -977,11 +982,12 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       stopCue();
     },
 
-    onServerSpeechStateChanged(serverId, isSpeaking) {
+    onServerSpeechStateChanged(serverId, isSpeaking, isResting = false) {
       if (serverId !== state.snapshot.activeServerId || !state.snapshot.isVoiceMode) {
         return;
       }
 
+      patchSnapshot({ isResting });
       state.serverSpeechDetected = isSpeaking;
       state.serverSpeechStartedAt = isSpeaking ? (state.serverSpeechStartedAt ?? Date.now()) : null;
       if (isSpeaking) {

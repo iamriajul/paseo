@@ -111,8 +111,13 @@ test("live voice takes the place of the listening and speaking settings", async 
   await expect(page.getByTestId("voice-site-voiceMode.tts")).toHaveCount(0);
   await expect(page.getByTestId("voice-site-dictation.stt")).toBeVisible();
 
+  await page.getByRole("button", { name: "Rest when quiet: 30 seconds" }).click();
+  await page.getByText("5 minutes", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Rest when quiet: 5 minutes" })).toBeVisible();
+
   await page.reload();
   await expect(liveVoice).toBeChecked();
+  await expect(page.getByRole("button", { name: "Rest when quiet: 5 minutes" })).toBeVisible();
   await liveVoice.click();
   await expect(page.getByTestId("voice-site-voiceMode.stt")).toBeVisible();
 });

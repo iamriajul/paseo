@@ -909,7 +909,7 @@ grep -q "packages: platform-tools" .github/workflows/android-apk-release.yml
 
 **`ANDROID_RUNNER` picks the fork APK runner, scales `--max-workers`, and guards Namespace image gaps**
 
-`publish-fork-android-apk` uses `${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}` so builds can move to larger Namespace runners without a commit. `scripts/android-build-resources.mjs` computes `--max-workers` from cores and RAM (keeping `2` on GitHub's 4-vCPU / 16 GB runner) and enables the 10 GB `/mnt/paseo-swap` file only below 32 GB. Node setup runs before `emit-release-env.mjs`, missing CLI tools (`curl`, `jq`, `unzip`) are installed on demand, GitHub-specific toolchain cleanup paths are existence-checked, and `$ANDROID_HOME` is created and chowned if absent so minimal runner images work alongside `ubuntu-latest`. [fork-release.md](fork-release.md#android-runner) has the commands.
+`publish-fork-android-apk` uses `${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}` so builds can move to larger Namespace runners without a commit. The small jobs around it stay on `ubuntu-latest`. `scripts/android-build-resources.mjs` computes `--max-workers` from cores and RAM (keeping `2` on GitHub's 4-vCPU / 16 GB runner) and enables the 10 GB `/mnt/paseo-swap` file only below 32 GB. Node setup runs before `emit-release-env.mjs`, missing CLI tools (`curl`, `jq`, `unzip`) are installed on demand, GitHub-specific toolchain cleanup paths are existence-checked, and `$ANDROID_HOME` is created and chowned if absent so minimal runner images work alongside `ubuntu-latest`. [fork-release.md](fork-release.md#android-runner) has the commands.
 
 ```bash
 node --test --test-name-pattern "ANDROID_RUNNER" scripts/ci-workflow.test.mjs
@@ -2411,11 +2411,14 @@ Official voice mode transcribes a finished sentence, waits for the agent, and re
 - The daemon is the WebRTC peer (`werift` and `opusscript`, both plain JavaScript and loaded on the first call), so the Gateway key stays on the host and the app keeps its one audio path.
 - Live audio uses the format `pcm-stream`. The app joins those chunks without gaps, where official playback waits for each chunk to end. An older app plays the same chunks as PCM, with gaps.
 - The agent keeps its session: no voice prompt, no `speak` tool.
+- A quiet call is closed after 30 seconds and opened again on speech or when the agent has something to say, because ChatGPT counts silence against the plan. [Resting a quiet call](cliproxyapi.md#resting-a-quiet-call) has the rules. For this the local detector stays on with live voice, `createSession` of a detector takes `confirmMs`, and `voice_input_state` has an optional `isResting`, which older apps ignore.
+- The detector's model is renamed into place after its first copy. A session that started during the copy loaded half a file, and that aborted the speech worker.
 - `config-environment.ts` lets `PASEO_CLIPROXYAPI_*` through to the config loader. Without that, voice and dictation do not see a Gateway set by environment variables.
 
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/voice-live --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/voice/voice-session.test.ts packages/server/src/server/speech/speech-config-resolver.test.ts packages/server/src/server/config.test.ts --bail=1 -t "live voice"
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/speech/providers/local/worker-client.test.ts packages/server/src/server/speech/providers/local/sherpa/silero-vad-provider.test.ts --bail=1
 npm test --workspace=@getpaseo/app -- src/voice/voice-runtime.test.ts src/audio/pcm/native-stream.test.ts --bail=1
 ```
 

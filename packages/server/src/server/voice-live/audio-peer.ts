@@ -11,6 +11,8 @@ export interface AudioPeer {
   readonly offer: string;
   connect(answer: string): Promise<void>;
   hear(pcm: Buffer): void;
+  replay(pcm: Buffer): void;
+  isBehind(): boolean;
   onDropped(listener: (reason: string) => void): void;
   close(): Promise<void>;
 }
@@ -94,6 +96,8 @@ export async function createAudioPeer(): Promise<AudioPeer> {
       clock = new MicrophoneClock(sendFrame);
     },
     hear: (pcm) => clock?.feed(pcm),
+    replay: (pcm) => clock?.replay(pcm),
+    isBehind: () => clock?.isBehind() ?? false,
     onDropped(listener) {
       connection.connectionStateChange.subscribe((state) => {
         if (!closed && (state === "failed" || state === "closed")) listener(`audio ${state}`);

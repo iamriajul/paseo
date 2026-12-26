@@ -26,6 +26,15 @@ export class MicrophoneClock {
     this.queued = queued.subarray(Math.max(0, queued.length - MAX_BACKLOG_BYTES));
   }
 
+  /** Queues speech recorded before the call was open. All of it is played, at the pace it was said. */
+  replay(pcm: Buffer): void {
+    this.queued = Buffer.concat([this.queued, pcm]);
+  }
+
+  isBehind(): boolean {
+    return this.queued.length > 0;
+  }
+
   stop(): void {
     clearInterval(this.timer);
   }

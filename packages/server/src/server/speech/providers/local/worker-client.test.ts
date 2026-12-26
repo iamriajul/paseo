@@ -405,13 +405,16 @@ describe("LocalSpeechWorkerClient", () => {
   it("forwards VAD session events through the shared worker", async () => {
     const { client, workers } = createClient();
     const provider = new WorkerBackedTurnDetectionProvider(client);
-    const session = provider.createSession({ logger: pino({ level: "silent" }) });
+    const session = provider.createSession({
+      logger: pino({ level: "silent" }),
+      confirmMs: 300,
+    });
     const startedPromise = once(session as EventEmitter, "speech_started");
     const stoppedPromise = once(session as EventEmitter, "speech_stopped");
 
     const connect = session.connect();
     const createRequest = workers[0].sent[0];
-    expect(createRequest).toMatchObject({ type: "session.create", kind: "vad" });
+    expect(createRequest).toMatchObject({ type: "session.create", kind: "vad", confirmMs: 300 });
     workers[0].respond(createRequest, { requiredSampleRate: 16000 });
     await connect;
 

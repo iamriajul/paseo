@@ -2790,6 +2790,11 @@ export const zhCN: TranslationResources = {
       holdDesktop: "按住{{keys}}说话",
       holdDesktopFallback: "按住空格说话",
     },
+    resting: {
+      title: "休眠中",
+      speak: "休眠中，说话即可唤醒。",
+      unmute: "休眠中，取消静音即可说话。",
+    },
   },
   rewind: {
     tooltip: "回退到此消息",
@@ -3429,6 +3434,12 @@ export const zhCN: TranslationResources = {
         enabled: "实时语音",
         enabledHint: "与 GPT Live 对话，随时可以打断。通过 CLIProxyAPI 使用你的 ChatGPT 套餐。",
         gatewayMissing: "要使用实时语音，请先在此主机上配置 CLIProxyAPI。",
+        rest: "安静时休眠",
+        restHint: "在这段时间内没有人说话时关闭通话，避免静音消耗你的 ChatGPT 套餐。说话即可唤醒。",
+        restNever: "从不",
+        restSeconds: "{{value}} 秒",
+        restMinute: "1 分钟",
+        restMinutes: "{{value}} 分钟",
       },
       cliproxyapi: {
         modelHint:

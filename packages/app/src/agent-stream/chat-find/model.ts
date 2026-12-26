@@ -23,12 +23,6 @@ export function enabledChatFindFilterCount(filters: ChatFindFilters): number {
   );
 }
 
-/**
- * A message the host says contains the query. `count` is the host's estimate of its
- * occurrences until a reveal replaces it with the rendered count, so the whole-chat
- * position the widget shows is exact for every message that has been on screen. The
- * wire field is optional; the search boundary fills it in, so the interior trusts it.
- */
 /** Role matching host search locations, unwrapping plugin replacements and incoming agent calls. */
 function messageRole(item: StreamItem): "user" | "assistant" | null {
   const source = item.kind === "plugin" ? item.source : item;
@@ -38,6 +32,12 @@ function messageRole(item: StreamItem): "user" | "assistant" | null {
   return null;
 }
 
+/**
+ * A message the host says contains the query. `count` is the host's estimate of its
+ * occurrences until a reveal replaces it with the rendered count, so the whole-chat
+ * position the widget shows is exact for every message that has been on screen. The
+ * wire field is optional; the search boundary fills it in, so the interior trusts it.
+ */
 type Location = Omit<AgentTimelineSearchPayload["locations"][number], "count"> & {
   count: number;
 };

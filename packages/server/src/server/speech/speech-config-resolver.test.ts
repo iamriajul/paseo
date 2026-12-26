@@ -323,7 +323,10 @@ describe("resolveSpeechConfig", () => {
 
 describe("live voice", () => {
   const gateway = { enabled: true, baseUrl: "http://gateway.local", apiKey: "key" };
-  const resolve = (voiceMode: { enabled: boolean; live: { enabled: boolean } }) =>
+  const resolve = (voiceMode: {
+    enabled: boolean;
+    live: { enabled: boolean; restAfterSeconds?: number };
+  }) =>
     resolveSpeechConfig({
       paseoHome: "/tmp/paseo-home",
       env: {} as NodeJS.ProcessEnv,
@@ -337,11 +340,21 @@ describe("live voice", () => {
     const speech = resolve({ enabled: true, live: { enabled: true } });
     expect(speech.liveVoice).toEqual({
       gateway: { baseUrl: "http://gateway.local", apiKey: "key" },
+      restAfterMs: 30_000,
     });
     expect(speech.providers.voiceStt.enabled).toBe(false);
     expect(speech.providers.voiceTts.enabled).toBe(false);
-    expect(speech.providers.voiceTurnDetection.enabled).toBe(false);
     expect(speech.providers.dictationStt.enabled).toBe(true);
+  });
+
+  test("keeps the local detector to wake a resting call, unless calls never rest", () => {
+    const minute = resolve({ enabled: true, live: { enabled: true, restAfterSeconds: 60 } });
+    expect(minute.liveVoice?.restAfterMs).toBe(60_000);
+    expect(minute.providers.voiceTurnDetection).toMatchObject({ provider: "local", enabled: true });
+    expect(minute.local).toBeDefined();
+    const never = resolve({ enabled: true, live: { enabled: true, restAfterSeconds: 0 } });
+    expect(never.liveVoice?.restAfterMs).toBeNull();
+    expect(never.providers.voiceTurnDetection.enabled).toBe(false);
   });
 
   test("stays off with voice mode, and by default", () => {

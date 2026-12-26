@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LocalSpeechModel } from "@getpaseo/protocol/speech/rpc-schemas";
 import {
+  buildLiveRestOptions,
   buildOpenAiModelOptions,
   getSpeechSite,
   formatLanguages,
@@ -138,5 +139,12 @@ describe("voice settings", () => {
         localModels: catalog,
       }),
     ).toEqual({ kind: "cliproxyapi", model: "whisper-large-v3", missingGateway: true });
+  });
+});
+
+describe("live voice rest", () => {
+  it("offers a fixed list, and keeps a time that was set in config.json", () => {
+    expect(buildLiveRestOptions(60)).toEqual([30, 60, 300, 0]);
+    expect(buildLiveRestOptions(90)).toEqual([90, 30, 60, 300, 0]);
   });
 });

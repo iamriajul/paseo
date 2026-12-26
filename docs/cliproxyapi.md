@@ -168,6 +168,10 @@ Every agent with Paseo tools gets `generate_image` while CLIProxyAPI is set up, 
 
 Voice typing (`features.dictation.stt`) and Voice mode listening (`features.voiceMode.stt`) can use `provider: "cliproxyapi"` in Settings → Voice or `config.json` (or `PASEO_DICTATION_STT_PROVIDER=cliproxyapi`). Paseo sends recordings to `${baseUrl}/v1/audio/transcriptions` using the configured `agents.cliproxyapi` gateway credentials and defaults the model to `chatgpt-transcribe` (override with `model` or `PASEO_CLIPROXYAPI_STT_MODEL` for any OpenAI-compatible transcription model CLIProxyAPI serves).
 
+## Polish and Translate
+
+The voice typing buttons Polish and Translate, and Translate in the composer's + menu, send the draft to `/v1/chat/completions` when no custom metadata endpoint is set up. The daemon picks from `/v1/models`: the newest Haiku, then Gemini Flash, then GPT mini or nano, moving on when one fails. A Gateway without a small model gets the first text model it lists. All tries share 25 s.
+
 ## Live voice
 
 With `features.voiceMode.live.enabled`, Voice mode is a call with a live voice model instead of speech-to-text, agent, text-to-speech. The code is in `packages/server/src/server/voice-live`.

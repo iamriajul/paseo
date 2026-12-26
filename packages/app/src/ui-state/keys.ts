@@ -56,6 +56,28 @@ export function toWireComposerKey(clientDraftKey: string): string | null {
   return null;
 }
 
+/** The host names a file after the key and cuts it at 200 characters, so a longer one could clash. */
+const MAX_WIRE_KEY_CHARS = 180;
+
+/**
+ * Map a workspace attachment scope to its daemon wire key.
+ *
+ * - workspace-attachments:server={serverId}:workspace={workspaceId} or :cwd={path}
+ * - workspace-attachments:draft={draftId}
+ */
+export function toWireWorkspaceAttachmentsKey(scopeKey: string): string | null {
+  const [prefix, ...segments] = scopeKey.trim().split(":");
+  if (prefix !== "workspace-attachments") {
+    return null;
+  }
+  const portable = segments.filter((segment) => !segment.startsWith("server="));
+  if (portable.length === 0) {
+    return null;
+  }
+  const key = [prefix, ...portable].join(":");
+  return key.length <= MAX_WIRE_KEY_CHARS ? key : null;
+}
+
 /**
  * Build a review wire key from the same parts as buildReviewDraftKey, without serverId.
  * Prefer workspaceId when present.

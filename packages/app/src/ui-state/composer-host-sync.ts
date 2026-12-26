@@ -1,183 +1,212 @@
-import type { UserComposerAttachment } from "@/attachments/types";
+import { getAttachmentKey } from "@/composer/attachments/workspace-cleanup";
+import { hasDraftContent } from "@/composer/draft/input-draft-core";
+import {
+  NEW_WORKSPACE_PICKER_ATTACHMENT_OWNER,
+  type UserComposerAttachment,
+  type WorkspaceComposerAttachment,
+} from "@/attachments/types";
+import { useWorkspaceAttachmentsStore } from "@/attachments/workspace-attachments-store";
 import { useDraftStore } from "@/stores/draft-store";
-import { toWireComposerKey } from "./keys";
+import { isUserComposerAttachment } from "@/stores/draft-store/state";
+import {
+  canonicalJson,
+  HostDraftSync,
+  type HostDraftClient,
+  type LocalDraftPort,
+  type SharedDraft,
+  type WireAttachment,
+} from "./host-draft-sync";
+import { toWireComposerKey, toWireWorkspaceAttachmentsKey } from "./keys";
+import { parseSharedWorkspaceAttachment } from "./workspace-attachment-schema";
 
-const DEBOUNCE_MS = 300;
+/**
+ * A draft is saved again after every pause in typing, so one long transcript or issue body must not
+ * travel with each of them. Something larger stays on the device it was attached on.
+ */
+const MAX_SHARED_ATTACHMENT_CHARS = 64_000;
 
-const pendingUpserts = new Map<string, ReturnType<typeof setTimeout>>();
+/** Kept for the life of the app, so a composer that remounts still knows what the host has. */
+const syncs = new Map<string, HostDraftSync>();
 
-export interface ComposerHostSyncClient {
-  getUiState: (input: {
-    namespace: "composer" | "review";
-    key: string;
-  }) => Promise<{ error: string | null; record: { text?: string; updatedAt: string } | null }>;
-  upsertUiState: (input: {
-    namespace: "composer" | "review";
-    key: string;
-    record: {
-      text?: string;
-      lifecycle?: "active" | "abandoned" | "sent";
-      updatedAt: string;
-    };
-  }) => Promise<unknown>;
-  clearUiState: (input: {
-    namespace: "composer" | "review";
-    key: string;
-    updatedAt: string;
-  }) => Promise<unknown>;
+function getSync(serverId: string, localKey: string, create: () => HostDraftSync): HostDraftSync {
+  const key = `${serverId}|${localKey}`;
+  let sync = syncs.get(key);
+  if (!sync) {
+    sync = create();
+    syncs.set(key, sync);
+  }
+  return sync;
 }
 
-export function applyRemoteComposerRecord(input: {
-  clientDraftKey: string;
-  text: string;
-  updatedAtIso: string;
-}): void {
-  const store = useDraftStore.getState();
-  const existing = store.getDraftInput(input.clientDraftKey);
-  // LWW: remote wins if we have no local, or remote timestamp is newer than local updatedAt.
-  const localRecord = useDraftStore.getState().drafts[input.clientDraftKey];
-  if (localRecord?.lifecycle === "active") {
-    const localIso = new Date(localRecord.updatedAt).toISOString();
-    if (localIso.localeCompare(input.updatedAtIso) > 0) {
-      return;
-    }
-    if (localIso === input.updatedAtIso && existing?.text === input.text) {
-      return;
-    }
-  }
+export function resetComposerHostSyncForTests(): void {
+  syncs.clear();
+}
 
-  store.saveDraftInput({
-    draftKey: input.clientDraftKey,
-    draft: {
-      text: input.text,
-      attachments: existing?.attachments ?? [],
+/** Null for a draft that belongs to this device only. */
+export function getComposerDraftSync(serverId: string, draftKey: string): HostDraftSync | null {
+  const wireKey = toWireComposerKey(draftKey);
+  if (!wireKey) return null;
+  return getSync(
+    serverId,
+    draftKey,
+    () => new HostDraftSync(wireKey, createComposerDraftPort(draftKey)),
+  );
+}
+
+/**
+ * Elements picked on a page and pull request context belong to a workspace, not to one chat, so
+ * they are saved beside the drafts under a key of their own.
+ */
+export function getWorkspaceAttachmentsSync(
+  serverId: string,
+  scopeKey: string,
+): HostDraftSync | null {
+  const wireKey = toWireWorkspaceAttachmentsKey(scopeKey);
+  if (!wireKey) return null;
+  return getSync(
+    serverId,
+    scopeKey,
+    () => new HostDraftSync(wireKey, createWorkspaceAttachmentsPort(scopeKey)),
+  );
+}
+
+/** An image's bytes are on this device, and the picker's choice belongs to the screen it is on. */
+function followsUser(attachment: UserComposerAttachment): boolean {
+  if (attachment.kind === "image") return false;
+  if (attachment.kind === "github_pr" && attachment.owner === NEW_WORKSPACE_PICKER_ATTACHMENT_OWNER)
+    return false;
+  return isSmallEnough(attachment);
+}
+
+function isSmallEnough(attachment: object): boolean {
+  return JSON.stringify(attachment).length <= MAX_SHARED_ATTACHMENT_CHARS;
+}
+
+function toWire(attachment: object): WireAttachment {
+  return { ...attachment };
+}
+
+function toSharedDraft(text: string, attachments: WireAttachment[]): SharedDraft {
+  return text.length > 0 || attachments.length > 0 ? { text, attachments } : null;
+}
+
+export function createComposerDraftPort(draftKey: string): LocalDraftPort {
+  const store = useDraftStore;
+  return {
+    read() {
+      store.getState().flushDraftText(draftKey);
+      const input = store.getState().getDraftInput(draftKey);
+      return {
+        draft: toSharedDraft(
+          input?.text ?? "",
+          (input?.attachments ?? []).filter(followsUser).map(toWire),
+        ),
+        editedAt: store.getState().drafts[draftKey]?.updatedAt ?? 0,
+      };
     },
-  });
-}
-
-export async function hydrateComposerFromHost(input: {
-  client: ComposerHostSyncClient;
-  clientDraftKey: string;
-  /** False once the user has typed: that text is newer than the saved draft and wins. */
-  shouldApply?: () => boolean;
-}): Promise<void> {
-  const wireKey = toWireComposerKey(input.clientDraftKey);
-  if (!wireKey) {
-    return;
-  }
-  const payload = await input.client.getUiState({
-    namespace: "composer",
-    key: wireKey,
-  });
-  if (payload.error || !payload.record) {
-    return;
-  }
-  if (input.shouldApply && !input.shouldApply()) {
-    return;
-  }
-  applyRemoteComposerRecord({
-    clientDraftKey: input.clientDraftKey,
-    text: payload.record.text ?? "",
-    updatedAtIso: payload.record.updatedAt,
-  });
-}
-
-export function scheduleComposerHostUpsert(input: {
-  client: ComposerHostSyncClient;
-  clientDraftKey: string;
-  text: string;
-  attachments: readonly UserComposerAttachment[];
-}): void {
-  const wireKey = toWireComposerKey(input.clientDraftKey);
-  if (!wireKey) {
-    return;
-  }
-
-  const existingTimer = pendingUpserts.get(input.clientDraftKey);
-  if (existingTimer) {
-    clearTimeout(existingTimer);
-  }
-
-  const timer = setTimeout(() => {
-    pendingUpserts.delete(input.clientDraftKey);
-    const updatedAt = new Date().toISOString();
-    void input.client
-      .upsertUiState({
-        namespace: "composer",
-        key: wireKey,
-        record: {
-          text: input.text,
-          // Attachments stay device-local in Phase A; only text is authoritative on host.
-          lifecycle: "active",
-          updatedAt,
+    isEmpty() {
+      const record = store.getState().drafts[draftKey];
+      return record?.lifecycle !== "active" || !hasDraftContent(record.input);
+    },
+    apply({ draft, editedAt, includesAttachments }) {
+      const kept = (store.getState().getDraftInput(draftKey)?.attachments ?? []).filter(
+        (attachment) => !followsUser(attachment),
+      );
+      const received = (draft?.attachments ?? []).flatMap((attachment: unknown) =>
+        isUserComposerAttachment(attachment) ? [attachment] : [],
+      );
+      store.getState().applyHostDraft({
+        draftKey,
+        draft: {
+          text: draft?.text ?? "",
+          attachments: [...received, ...kept],
         },
-      })
-      .catch((error: unknown) => {
-        console.warn("[ui-state] composer upsert failed", error);
+        editedAt,
+        includesAttachments,
       });
-  }, DEBOUNCE_MS);
-
-  pendingUpserts.set(input.clientDraftKey, timer);
+    },
+    subscribe(listener) {
+      return store.subscribe((state, previous) => {
+        if (state.drafts[draftKey] !== previous.drafts[draftKey]) listener();
+      });
+    },
+  };
 }
 
+/** The review attachment is left out: review comments have their own sync. */
+function toSharedWorkspaceAttachment(attachment: WorkspaceComposerAttachment) {
+  if (attachment.kind === "review") return null;
+  if (attachment.kind !== "browser_element") {
+    return isSmallEnough(attachment) ? attachment : null;
+  }
+  // The element's description says what was picked. Its picture is a file on this device.
+  const { screenshot: _screenshot, ...element } = attachment.attachment;
+  const shared = { kind: attachment.kind, attachment: element };
+  return isSmallEnough(shared) ? shared : null;
+}
+
+export function createWorkspaceAttachmentsPort(scopeKey: string): LocalDraftPort {
+  const store = useWorkspaceAttachmentsStore;
+  const current = () => store.getState().attachmentsByScope[scopeKey] ?? [];
+  const readShared = () =>
+    current().flatMap((attachment) => toSharedWorkspaceAttachment(attachment) ?? []);
+  // The store keeps no times. An empty list the user never touched has none either.
+  let seen = canonicalJson([]);
+  let editedAt = 0;
+
+  return {
+    read() {
+      const attachments = readShared().map(toWire);
+      const json = canonicalJson(attachments);
+      if (json !== seen) {
+        seen = json;
+        editedAt = Date.now();
+      }
+      return { draft: toSharedDraft("", attachments), editedAt };
+    },
+    isEmpty: () => current().length === 0,
+    apply(version) {
+      const existing = current();
+      const local = new Map(
+        existing.map((attachment) => [getAttachmentKey(attachment), attachment] as const),
+      );
+      const received = (version.draft?.attachments ?? []).flatMap((wire) => {
+        const attachment = parseSharedWorkspaceAttachment(wire);
+        // This device's own copy may have the picture.
+        return attachment ? [local.get(getAttachmentKey(attachment)) ?? attachment] : [];
+      });
+      const kept = existing.filter((attachment) => !toSharedWorkspaceAttachment(attachment));
+      store.getState().setWorkspaceAttachments({ scopeKey, attachments: [...received, ...kept] });
+      seen = canonicalJson(readShared().map(toWire));
+      editedAt = version.editedAt;
+    },
+    subscribe(listener) {
+      return store.subscribe((state, previous) => {
+        if (state.attachmentsByScope[scopeKey] !== previous.attachmentsByScope[scopeKey]) {
+          listener();
+        }
+      });
+    },
+  };
+}
+
+/** Clears a draft no composer on this device has open. */
 export async function clearComposerOnHost(input: {
-  client: ComposerHostSyncClient;
+  client: Pick<HostDraftClient, "clearUiState">;
   clientDraftKey: string;
 }): Promise<void> {
   const wireKey = toWireComposerKey(input.clientDraftKey);
   if (!wireKey) {
     return;
-  }
-  const existingTimer = pendingUpserts.get(input.clientDraftKey);
-  if (existingTimer) {
-    clearTimeout(existingTimer);
-    pendingUpserts.delete(input.clientDraftKey);
   }
   try {
     await input.client.clearUiState({
       namespace: "composer",
       key: wireKey,
       updatedAt: new Date().toISOString(),
+      ageMs: 0,
     });
   } catch (error: unknown) {
     console.warn("[ui-state] composer clear failed", error);
-  }
-}
-
-export function handleUiStateUpdatedForComposer(input: {
-  message: {
-    type: string;
-    namespace?: string;
-    key?: string;
-    record?: { text?: string; updatedAt?: string } | null;
-    updatedAt?: string;
-  };
-  /** Map wire key → open client draft keys that should receive the update. */
-  resolveClientDraftKeys: (wireKey: string) => string[];
-}): void {
-  if (input.message.type !== "ui_state.updated") {
-    return;
-  }
-  if (input.message.namespace !== "composer" || !input.message.key) {
-    return;
-  }
-  const clientKeys = input.resolveClientDraftKeys(input.message.key);
-  if (input.message.record == null) {
-    for (const clientKey of clientKeys) {
-      useDraftStore.getState().clearDraftInput({ draftKey: clientKey, lifecycle: "abandoned" });
-    }
-    return;
-  }
-  const text = input.message.record.text ?? "";
-  const updatedAt = input.message.record.updatedAt ?? input.message.updatedAt ?? "";
-  if (!updatedAt) {
-    return;
-  }
-  for (const clientKey of clientKeys) {
-    applyRemoteComposerRecord({
-      clientDraftKey: clientKey,
-      text,
-      updatedAtIso: updatedAt,
-    });
   }
 }

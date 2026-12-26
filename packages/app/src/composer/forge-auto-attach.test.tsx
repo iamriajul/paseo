@@ -132,6 +132,7 @@ function createWrapper() {
 
 function useHarness(client: ForgeSearchClient, input: HarnessInput = {}) {
   const [text, setText] = useState(input.initialText ?? "");
+  const [receivedText, setReceivedText] = useState<string>();
   const [searchClient, setSearchClient] = useState(client);
   const [workingDirectory, setWorkingDirectory] = useState(input.initialCwd ?? cwd);
   const [attachments, setAttachments] = useState<UserComposerAttachment[]>(
@@ -140,6 +141,7 @@ function useHarness(client: ForgeSearchClient, input: HarnessInput = {}) {
   const autoAttach = useComposerForgeAutoAttach({
     enabled: input.enabled ?? true,
     text,
+    receivedText,
     remoteUrl: input.remote ?? remoteUrl,
     attachments,
     client: searchClient,
@@ -154,6 +156,14 @@ function useHarness(client: ForgeSearchClient, input: HarnessInput = {}) {
   return {
     text,
     setText,
+    startNextMessage: () => {
+      setReceivedText(undefined);
+      setText("");
+    },
+    receiveText: (received: string) => {
+      setReceivedText(received);
+      setText(received);
+    },
     setSearchClient,
     setWorkingDirectory,
     attachments,
@@ -189,6 +199,30 @@ describe("useComposerForgeAutoAttach", () => {
     expect(result.current.attachments).toEqual([{ kind: "forge_change_request", item: pr101 }]);
     expect(result.current.isResolving).toBe(false);
     expect(client.calls).toEqual([{ cwd, query: "101", limit: 20 }]);
+    vi.useRealTimers();
+  });
+
+  it("does not attach links in text that arrived from another device with its attachments", async () => {
+    vi.useFakeTimers();
+    const client = createSearchClient([pr101, issue202]);
+    const { result } = renderHook(() => useHarness(client), { wrapper: createWrapper() });
+    const received = "Removed there: https://github.com/acme/paseo/pull/101";
+
+    act(() => result.current.receiveText(received));
+    await flushDebounce();
+    expect(result.current.attachments).toEqual([]);
+
+    act(() => result.current.setText(`${received} https://github.com/acme/paseo/issues/202`));
+    await flushDebounce();
+    expect(result.current.attachments).toEqual([{ kind: "forge_issue", item: issue202 }]);
+
+    act(() => {
+      result.current.startNextMessage();
+      result.current.setAttachments([]);
+    });
+    act(() => result.current.setText("Look again: https://github.com/acme/paseo/pull/101"));
+    await flushDebounce();
+    expect(result.current.attachments).toEqual([{ kind: "forge_change_request", item: pr101 }]);
     vi.useRealTimers();
   });
 

@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
 import { daemonWsRoutePattern } from "../support/helpers/daemon-port";
@@ -10,6 +12,7 @@ import { seedWorkspace } from "../support/helpers/seed-client";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import {
   composerLocator,
+  openAttachmentMenu,
   expectComposerVisible,
   fillComposerDraft,
   enterComposerFullscreen,
@@ -334,5 +337,80 @@ test("shows dictation failure when the terminal prompt starts it by shortcut", a
   } finally {
     await profiles.restore();
     await workspace.cleanup();
+  }
+});
+
+/** Answers every chat completion with `text`, or with an error while `text` is null. */
+async function startTranslationModel() {
+  const model = { text: null as string | null };
+  const server = createServer((request, response) => {
+    request.resume();
+    response.setHeader("Content-Type", "application/json");
+    response.statusCode = model.text === null ? 500 : 200;
+    const content = JSON.stringify({ text: model.text });
+    response.end(JSON.stringify({ choices: [{ message: { content } }] }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return { model, baseUrl: `http://127.0.0.1:${port}/v1`, close: () => server.close() };
+}
+
+test("translates what was said or typed and leaves sending to the user", async ({
+  page,
+  e2eWorkerClient,
+}) => {
+  test.setTimeout(180_000);
+  const agent = await seedMockAgentWorkspace({
+    repoPrefix: "dictation-translate-",
+    title: "Dictation translate",
+  });
+  const translation = await startTranslationModel();
+  const customEndpoint = {
+    enabled: true,
+    baseUrl: translation.baseUrl,
+    apiKey: "",
+    model: "small",
+  };
+  await installSyntheticMicrophone(page);
+  const harness = await installDictationFailureHarness(page);
+  const translateButton = page.getByRole("button", { name: "Translate to English", exact: true });
+  try {
+    await openAgentRoute(page, agent);
+    await expectComposerVisible(page);
+    await startDictationByMic(page);
+    await harness.waitForAudio();
+    await expect(translateButton).toHaveCount(0);
+    await e2eWorkerClient.patchDaemonConfig({ metadataGeneration: { customEndpoint } });
+    await expect(translateButton).toBeVisible();
+
+    await translateButton.click();
+    await expect(composerLocator(page)).toHaveValue(TRANSCRIPT);
+    await expect(page.getByText("Couldn't translate.", { exact: false })).toBeVisible();
+
+    translation.model.text = "Translated prompt";
+    await openAttachmentMenu(page);
+    await page.getByText("Translate to English", { exact: true }).click();
+    await expect(composerLocator(page)).toHaveValue("Translated prompt");
+    await page.getByTestId("composer-translated-action").click();
+    await expect(composerLocator(page)).toHaveValue(TRANSCRIPT);
+
+    await fillComposerDraft(page, "");
+    await startDictationByMic(page);
+    await translateButton.click();
+    await expect(composerLocator(page)).toHaveValue("Translated prompt");
+
+    await fillComposerDraft(page, "hola");
+    await openAttachmentMenu(page);
+    await page.getByText("Translate to English", { exact: true }).click();
+    await expect(page.getByTestId("composer-translated-action")).toBeVisible();
+    await fillComposerDraft(page, "Translated prompt, and more");
+    await expect(page.getByTestId("composer-translated-action")).toHaveCount(0);
+    await expect(composerLocator(page)).toHaveValue("Translated prompt, and more");
+  } finally {
+    await e2eWorkerClient.patchDaemonConfig({
+      metadataGeneration: { customEndpoint: { ...customEndpoint, enabled: false } },
+    });
+    translation.close();
+    await agent.cleanup();
   }
 });

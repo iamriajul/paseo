@@ -224,6 +224,14 @@ export const zhCN: TranslationResources = {
     },
   },
   composer: {
+    translate: {
+      done: "已翻译为 {{language}}",
+      undo: "撤销",
+    },
+    draftSync: {
+      changedElsewhere: "此草稿在另一台设备上也有更改",
+      useOther: "使用另一版本",
+    },
     schedule: {
       schedulePrompt: "定时提示词",
       editScheduledPrompt: "编辑定时提示词",
@@ -583,6 +591,9 @@ export const zhCN: TranslationResources = {
       polish: "用AI润色转写",
       polishing: "正在润色转写…",
       polishFailed: "无法润色此转写",
+      translate: "翻译为 {{language}}",
+      translating: "正在翻译为 {{language}}…",
+      translateFailed: "翻译失败。原文已保留在输入框中。",
       failed: "听写失败：{{error}}",
       failedRetry: "听写失败。点按重试。",
     },
@@ -3414,6 +3425,11 @@ export const zhCN: TranslationResources = {
         missingKey: "缺少 API 密钥",
         baseUrl: "基础 URL",
         baseUrlHint: "用于兼容 OpenAI 的服务器。留空则使用 OpenAI。",
+      },
+      translate: {
+        label: "翻译为",
+        hint: "听写时的翻译按钮以及输入框 + 菜单使用的语言。",
+        modelMissing: "请在此主机上配置 CLIProxyAPI 或自定义元数据端点以使用翻译。",
       },
       live: {
         enabled: "实时语音",

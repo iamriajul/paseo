@@ -116,3 +116,18 @@ test("live voice takes the place of the listening and speaking settings", async 
   await liveVoice.click();
   await expect(page.getByTestId("voice-site-voiceMode.stt")).toBeVisible();
 });
+
+test("saves the language Translate writes in on the host", async ({ page, e2eWorkerClient }) => {
+  const readLanguage = async () =>
+    (await e2eWorkerClient.getDaemonConfig()).config.features?.dictation.translateTo;
+  try {
+    await openVoiceSettings(page);
+    await page.getByRole("button", { name: "Translate to: English" }).click();
+    await page.getByText("Deutsch", { exact: true }).click();
+    await expect(page.getByRole("button", { name: "Translate to: Deutsch" })).toBeVisible();
+    await expect.poll(readLanguage).toBe("de");
+  } finally {
+    await e2eWorkerClient.patchDaemonConfig({ features: { dictation: { translateTo: null } } });
+  }
+  await expect.poll(readLanguage).toBe("en");
+});

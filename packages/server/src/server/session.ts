@@ -230,12 +230,14 @@ import {
   type WorkspaceNamingContext,
 } from "./agent/prompt-attachments.js";
 import type { StructuredGenerationDaemonConfig } from "./agent/structured-generation-providers.js";
-import {
-  isMetadataCustomEndpointReady,
-  listMetadataOpenAIModels,
-} from "./agent/metadata-openai-client.js";
+import { listMetadataOpenAIModels } from "./agent/metadata-openai-client.js";
 import { lookupModelsDevModel } from "./models-dev/catalog.js";
-import { polishWithCustomEndpoint } from "./session/voice/voice-dictation-polish.js";
+import {
+  buildDictationPolishPrompt,
+  buildDictationTranslatePrompt,
+  DEFAULT_TRANSLATION_LANGUAGE,
+  rewriteDictation,
+} from "./session/voice/voice-dictation-rewrite.js";
 import {
   getAgentStreamEventTurnId,
   type AgentPersistenceHandle,
@@ -2531,68 +2533,38 @@ export class Session {
   private async handleVoiceDictationPolishRequest(
     msg: Extract<SessionInboundMessage, { type: "voice.dictation.polish.request" }>,
   ): Promise<void> {
-    const endpoint = this.daemonConfigStore.get().metadataGeneration.customEndpoint;
-    if (!isMetadataCustomEndpointReady(endpoint)) {
-      this.emit({
-        type: "voice.dictation.polish.response",
-        payload: {
-          requestId: msg.requestId,
-          polishedText: null,
-          error: {
-            code: "endpoint_not_configured",
-            message: "Custom metadata endpoint is not configured",
-          },
-        },
-      });
-      return;
-    }
-    if (!msg.text.trim()) {
-      this.emit({
-        type: "voice.dictation.polish.response",
-        payload: {
-          requestId: msg.requestId,
-          polishedText: null,
-          error: { code: "empty_text", message: "Text must not be empty" },
-        },
-      });
-      return;
-    }
-    try {
-      const result = await polishWithCustomEndpoint({ text: msg.text, endpoint });
-      if ("error" in result) {
-        this.emit({
-          type: "voice.dictation.polish.response",
-          payload: {
-            requestId: msg.requestId,
-            polishedText: null,
-            error: {
-              code:
-                result.error.code === "endpoint_not_configured"
-                  ? "endpoint_not_configured"
-                  : "rewrite_failed",
-              message: result.error.message,
-            },
-          },
-        });
-        return;
-      }
-      this.emit({
-        type: "voice.dictation.polish.response",
-        payload: { requestId: msg.requestId, polishedText: result.polishedText, error: null },
-      });
-    } catch (error) {
-      this.emit({
-        type: "voice.dictation.polish.response",
-        payload: {
-          requestId: msg.requestId,
-          polishedText: null,
-          error: {
-            code: "rewrite_failed",
-            message: error instanceof Error ? error.message : String(error),
-          },
-        },
-      });
-    }
+    const { text, error } = await rewriteDictation({
+      ...this.dictationRewriteBackends(),
+      text: msg.text,
+      buildPrompt: buildDictationPolishPrompt,
+    });
+    this.emit({
+      type: "voice.dictation.polish.response",
+      payload: { requestId: msg.requestId, polishedText: text, error },
+    });
+  }
+
+  private async handleVoiceDictationTranslateRequest(
+    msg: Extract<SessionInboundMessage, { type: "voice.dictation.translate.request" }>,
+  ): Promise<void> {
+    const language =
+      this.daemonConfigStore.get().features?.dictation.translateTo ?? DEFAULT_TRANSLATION_LANGUAGE;
+    const { text, error } = await rewriteDictation({
+      ...this.dictationRewriteBackends(),
+      text: msg.text,
+      buildPrompt: (draft) => buildDictationTranslatePrompt(draft, language),
+    });
+    this.emit({
+      type: "voice.dictation.translate.response",
+      payload: { requestId: msg.requestId, translatedText: text, error },
+    });
+  }
+
+  private dictationRewriteBackends() {
+    return {
+      endpoint: this.daemonConfigStore.get().metadataGeneration.customEndpoint,
+      gateway: this.providerSnapshotManager.getGatewayConfig(),
+    };
   }
 
   public getRuntimeMetrics(): SessionRuntimeMetrics {
@@ -4643,6 +4615,8 @@ export class Session {
         return Promise.resolve();
       case "voice.dictation.polish.request":
         return this.handleVoiceDictationPolishRequest(msg);
+      case "voice.dictation.translate.request":
+        return this.handleVoiceDictationTranslateRequest(msg);
       case "models.dev.lookup_model.request":
         return this.handleModelsDevLookupModelRequest(msg);
       default:

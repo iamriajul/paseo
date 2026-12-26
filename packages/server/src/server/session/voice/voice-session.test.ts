@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import type { VoiceSpeakHandler } from "../../voice-types.js";
 import { EventEmitter } from "node:events";
 import pino from "pino";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { VoiceSession, type VoiceSessionHost } from "./voice-session.js";
 import type { ManagedAgent } from "../../agent/agent-manager.js";
@@ -529,6 +529,56 @@ describe("VoiceSession streaming transcription", () => {
     await voiceSession.handleSetVoiceMode(false, VOICE_AGENT_ID, "req-off");
 
     expect(order).toEqual(["unregister-speak", "unregister-ctx", `reload:${VOICE_AGENT_ID}`]);
+  });
+
+  test("turning voice mode off leaves running work alone and restores the agent once it ends", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { voiceSession, host } = createVoiceSession();
+    const reloads: string[] = [];
+    let isRunning = false;
+    host.hasActiveAgentRun = () => isRunning;
+    host.reloadAgentSession = async (agentId) => {
+      reloads.push(agentId);
+      return { id: agentId } as unknown as ManagedAgent;
+    };
+    await voiceSession.handleSetVoiceMode(true, VOICE_AGENT_ID, "req-on");
+    reloads.length = 0;
+
+    isRunning = true;
+    await voiceSession.handleSetVoiceMode(false, VOICE_AGENT_ID, "req-off");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reloads).toEqual([]);
+
+    isRunning = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reloads).toEqual([VOICE_AGENT_ID]);
+  });
+
+  test("voice mode started again before the restore keeps its own setup", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { voiceSession, host } = createVoiceSession();
+    let isRunning = false;
+    let reloads = 0;
+    host.hasActiveAgentRun = () => isRunning;
+    host.reloadAgentSession = async (agentId) => {
+      reloads += 1;
+      return { id: agentId } as unknown as ManagedAgent;
+    };
+    await voiceSession.handleSetVoiceMode(true, VOICE_AGENT_ID, "req-on");
+    isRunning = true;
+    await voiceSession.handleSetVoiceMode(false, VOICE_AGENT_ID, "req-off");
+    isRunning = false;
+    await voiceSession.handleSetVoiceMode(true, VOICE_AGENT_ID, "req-on-again");
+    reloads = 0;
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reloads).toBe(0);
   });
 
   const ownPolicy: ToolPolicy = {

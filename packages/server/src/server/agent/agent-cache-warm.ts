@@ -890,7 +890,12 @@ export class AgentCacheWarmManager {
   }
 
   private async warmThroughFork(agentId: string): Promise<boolean> {
-    if (!this.agentManager.getAgent(agentId)) await this.loadAgent(agentId);
+    if (!this.agentManager.getAgent(agentId)) {
+      await this.loadAgent(agentId);
+      // Only the loaded session knows whether a fork reads its cache. A stored agent is idle, so
+      // a ping can go out instead.
+      if (!this.agentManager.canWarmPromptCache(agentId)) return this.sendCacheWarmPing(agentId);
+    }
     return this.agentManager.warmPromptCache(agentId);
   }
 

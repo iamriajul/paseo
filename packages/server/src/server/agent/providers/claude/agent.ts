@@ -156,6 +156,7 @@ import {
   type ClaudeOptions,
   type ClaudeQueryFactory,
 } from "./query.js";
+import { hasDroppedRecordedPrompt } from "./recorded-prompt.js";
 import {
   findSteeredMessageParent,
   realClaudeRewindSdk,
@@ -4248,12 +4249,15 @@ class ClaudeAgentSession implements AgentSession {
    * system prompt, settings, agents, tool policy, TTL env), so its one request reads the session's
    * cache and restarts the TTL for it. MCP servers are deferred tools whose names already sit in
    * the transcript, so the fork starts none; hooks and tools are off so it has no side effects.
+   * The tools of a server that loads eagerly are part of the prefix, and the fork takes those from
+   * the recorded prompt, so it needs a session that has one (`canWarmPromptCache`).
    * Measured with Haiku 5.5 on Claude Code 2.1.314: the fork read the whole prefix, also mid-turn,
    * and the session's own request 8 minutes after its last, 4 after the fork, still read it all.
    */
   async warmPromptCache(): Promise<CacheWarmResult | null> {
     const sessionId = this.claudeSessionId;
     if (this.closed || !sessionId || this.pendingFreshSessionId) return null;
+    if (!this.canWarmPromptCache()) return null;
     const routedSessionId = this.config.providerOptions.sessionAffinityId ?? sessionId;
     const { options } = await this.buildOptions(this.currentMode);
     const warmUp = resolveClaudeWarmUpRequestSettings(this.config.model);
@@ -4321,6 +4325,18 @@ class ClaudeAgentSession implements AgentSession {
     }
     if (!tokens) return null;
     return costUsd === undefined ? tokens : { ...tokens, costUsd };
+  }
+
+  /**
+   * A session launched with `snapshot: false` sends the tools its MCP servers load now, not a
+   * recorded list. A fork starts no servers, so it would send fewer tools, read nothing, and write
+   * the whole context to a cache nobody reads.
+   */
+  canWarmPromptCache(): boolean {
+    const sessionId = this.claudeSessionId;
+    if (!sessionId) return true;
+    return this.planPromptSnapshot(this.buildAppendedSystemPrompt(), { resume: sessionId })
+      .keepRecord;
   }
 
   hasLiveRuntime(): boolean {
@@ -5403,8 +5419,9 @@ class ClaudeAgentSession implements AgentSession {
    * Decides whether a launch may leave `systemPrompt.snapshot` at the SDK default, which reuses
    * the prompt Claude Code recorded on the conversation's first request, and the receipt that
    * holds once the launch starts. A resume keeps the record only while its receipt shows the
-   * same append. Otherwise it sends `snapshot: false` from then on: Claude Code records nothing
-   * in that mode, so its record keeps the old append. Reads state only; launchQuery commits.
+   * same append. Otherwise it sends `snapshot: false` until a compaction drops the record
+   * (`reattachPromptRecord`): Claude Code records nothing in that mode, so its record keeps the
+   * old append. Reads state only; launchQuery commits.
    */
   private planPromptSnapshot(
     appendedSystemPrompt: string,
@@ -5429,6 +5446,35 @@ class ClaudeAgentSession implements AgentSession {
     return {
       keepRecord: false,
       receipt: { sessionId: binding.resume, detached: true },
+      unboundAppendHash: null,
+    };
+  }
+
+  /**
+   * Lets a session that launches without the record go back to it once a compaction dropped the old
+   * one: this launch then records the current append. The compaction rewrote the cache anyway, and
+   * with a record the session can warm through a fork again.
+   */
+  private async reattachPromptRecord(
+    plan: ClaudePromptSnapshotPlan,
+    appendedSystemPrompt: string,
+    binding: Pick<ClaudeOptions, "resume">,
+  ): Promise<ClaudePromptSnapshotPlan> {
+    if (plan.keepRecord || !binding.resume) return plan;
+    try {
+      const transcriptPath = await this.resolveHistoryPath(binding.resume);
+      if (!transcriptPath || !(await hasDroppedRecordedPrompt(transcriptPath))) return plan;
+    } catch (error) {
+      this.logger.warn(
+        { err: error },
+        "Could not tell whether the recorded prompt is still in use",
+      );
+      return plan;
+    }
+    const appendHash = createHash("sha256").update(appendedSystemPrompt).digest("hex");
+    return {
+      keepRecord: true,
+      receipt: { sessionId: binding.resume, appendHash },
       unboundAppendHash: null,
     };
   }
@@ -5597,7 +5643,11 @@ class ClaudeAgentSession implements AgentSession {
     } else if (this.claudeSessionId) {
       sessionBinding.resume = this.claudeSessionId;
     }
-    const promptSnapshot = this.planPromptSnapshot(appendedSystemPrompt, sessionBinding);
+    const promptSnapshot = await this.reattachPromptRecord(
+      this.planPromptSnapshot(appendedSystemPrompt, sessionBinding),
+      appendedSystemPrompt,
+      sessionBinding,
+    );
 
     const base: ClaudeOptions = {
       cwd: this.config.cwd,

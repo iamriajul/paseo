@@ -88,6 +88,8 @@ import {
 } from "@/chat-display/use-agent-chat-display";
 import { AgentMessageGroupLine, AgentMessageLine } from "./agent-message-fold/rows";
 import {
+  openAgentMessage,
+  openAgentMessageGroup,
   toggleAgentMessage,
   toggleAgentMessageGroup,
   useAgentMessageFoldState,
@@ -960,6 +962,19 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     // Chat find and the chat outline address messages, and an assistant message is a
     // group of block rows, so these hold message ids and never row ids. Only the head
     // changes per streamed delta, so the history set is keyed on mounted history alone.
+    const findItems = useMemo(
+      () => [...effectiveStreamItems, ...(effectiveStreamHead ?? [])],
+      [effectiveStreamItems, effectiveStreamHead],
+    );
+    const foldedLineItemIdByMessageId = useMemo(() => {
+      const ids = new Map<string, string>();
+      for (const item of [...presentation.tail, ...presentation.head]) {
+        if (item.kind === "user_message" && item.sender && item.agentFold?.line) {
+          ids.set(getStreamItemMessageId(item), item.id);
+        }
+      }
+      return ids;
+    }, [presentation.tail, presentation.head]);
     const mountedHistoryMessageIds = useMemo(
       () => new Set(baseRenderModel.history.map(getStreamItemMessageId)),
       [baseRenderModel.history],
@@ -973,6 +988,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           mountedHistoryMessageIds.has(messageId) || liveHeadMessageIds.has(messageId),
       };
     }, [baseRenderModel.segments.liveHead, mountedHistoryMessageIds]);
+    const chatFindVisibleMessageIds = useMemo(
+      () => ({
+        has: (messageId: string) =>
+          mountedMessageIds.has(messageId) && !foldedLineItemIdByMessageId.has(messageId),
+      }),
+      [foldedLineItemIdByMessageId, mountedMessageIds],
+    );
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
     const chatOutline = useChatOutline({
@@ -1043,7 +1065,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const revealLoadedMessage = useStableEvent((messageId: string): boolean => {
       const groupHostId = presentation.agentMessages.hostIdByFoldedMessageId.get(messageId);
       if (groupHostId) {
-        toggleAgentMessageGroup({
+        openAgentMessageGroup({
           serverId: resolvedServerId,
           agentId,
           hostId: groupHostId,
@@ -1053,6 +1075,16 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       const hostId = presentation.turns.hostIdByFoldedMessageId.get(messageId);
       if (hostId && !expandedTurnHostIds.has(hostId)) {
         setTurnExpanded(hostId, true);
+        return true;
+      }
+      const foldedLineItemId = foldedLineItemIdByMessageId.get(messageId);
+      if (foldedLineItemId) {
+        openAgentMessage({
+          serverId: resolvedServerId,
+          agentId,
+          id: foldedLineItemId,
+          display: agentMessagesDisplay,
+        });
         return true;
       }
       return revealLoadedHistory(messageId);
@@ -1749,10 +1781,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [expandedToolCallGroups, warmUpStretches, footerWarmUpHostId, servedByLines],
     );
 
-    const findItems = useMemo(
-      () => [...effectiveStreamItems, ...(effectiveStreamHead ?? [])],
-      [effectiveStreamItems, effectiveStreamHead],
-    );
     return (
       <ChatFind
         agentId={agentId}
@@ -1762,7 +1790,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         items={findItems}
         viewportRef={viewportRef}
         revealLoadedMessage={revealLoadedMessage}
-        visibleMessageIds={mountedMessageIds}
+        visibleMessageIds={chatFindVisibleMessageIds}
       >
         <ToolCallSheetProvider>
           <AssistantSelectionCopySurface style={stylesheet.container}>

@@ -256,6 +256,7 @@ interface ParsedListWorkspacesArgs {
   query?: string;
   projectId?: string;
   cwd?: string;
+  includeArchived: boolean;
   includeBackground: boolean;
   limit: number;
 }
@@ -286,6 +287,7 @@ function parseListWorkspacesArgs(args: Record<string, unknown>): ParsedListWorks
     query: normalizeOptionalString(args.query),
     projectId: normalizeOptionalString(args.projectId),
     cwd: normalizeOptionalString(args.cwd),
+    includeArchived: args.includeArchived === true,
     includeBackground: args.includeBackground === true,
     limit: typeof args.limit === "number" ? args.limit : 20,
   };
@@ -551,6 +553,11 @@ export function createHostResolver(input: {
           },
           async listWorkspaces(args) {
             const parsed = parseListWorkspacesArgs(args);
+            if (parsed.includeArchived) {
+              throw new PaseoToolInputError(
+                "includeArchived is only supported when listing workspaces on the local host",
+              );
+            }
 
             if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
               return result(await fetchRemoteWorkspacesDirect(client, parsed, destination));

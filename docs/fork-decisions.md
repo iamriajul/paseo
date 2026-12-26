@@ -444,6 +444,7 @@ grep -q "serverBrowserVideoListeners" packages/client/src/daemon-client-core.ts
 grep -q "encodeServerBrowserVideoKeyframeRequest" packages/client/src/daemon-client-core.ts
 grep -q "src/server/server-browser/tab-video-extension" packages/server/package.json
 npx vitest run packages/protocol/src/binary-frames/server-browser.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/server-browser/engine-mode.test.ts src/server-browser/use-server-browser-opener.test.ts --bail=1
 ```
 
 ## guest-webview-focus
@@ -885,6 +886,16 @@ grep -q "max-old-space-size=4096" nix/desktop-package.nix
 
 ```bash
 grep -q "packages: platform-tools" .github/workflows/android-apk-release.yml
+```
+
+## fork-apk-android-runner
+
+**`ANDROID_RUNNER` picks the fork APK runner, scales `--max-workers`, and guards Namespace image gaps**
+
+`publish-fork-android-apk` uses `${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}` so builds can move to larger Namespace runners without a commit. `scripts/android-build-resources.mjs` computes `--max-workers` from cores and RAM (keeping `2` on GitHub's 4-vCPU / 16 GB runner) and enables the 10 GB `/mnt/paseo-swap` file only below 32 GB. Node setup runs before `emit-release-env.mjs`, missing CLI tools (`curl`, `jq`, `unzip`) are installed on demand, GitHub-specific toolchain cleanup paths are existence-checked, and `$ANDROID_HOME` is created and chowned if absent so minimal runner images work alongside `ubuntu-latest`. [fork-release.md](fork-release.md#android-runner) has the commands.
+
+```bash
+node --test --test-name-pattern "ANDROID_RUNNER" scripts/ci-workflow.test.mjs
 ```
 
 ## fork-apk-scripts-exist
@@ -2358,6 +2369,17 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1 -t "keeps the video frames of"
 ```
 
+## transcribe-audio
+
+**agents can transcribe WhatsApp voice notes, audio files, and video soundtracks through CLIProxyAPI**
+
+`transcribe_audio` shares the host media demuxer checks and `ffmpeg` helpers from `agent/video/` and `agent/gateway/transcription.ts`. It accepts WhatsApp `.opus`/`.ogg`, `.m4a`, `.mp3`, `.wav`, `.aac`, `.flac`, `.webm`, `.amr`, and video containers (`.mp4`, `.mov`, `.mkv`, `.avi`), forwards optional `language`, converts formats CLIProxyAPI does not accept natively into mono WAV chunks, splits long or oversized files at `view_video`'s 600s window and 20 MiB upload limits with progress ticks, and returns duration plus timestamped segments. It is listed—and added to MCP instructions—only when CLIProxyAPI is configured, and composer drag-and-drop attaches `.opus`, `.ogg`, and `.m4a` files with host paths the agent can read on web and desktop.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/tools/audio-tools.test.ts packages/server/src/server/agent/tools/tool-registry.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/composer/attachments/drop.test.ts --bail=1
+```
+
 ## live-voice
 
 **voice mode can be a call with GPT Live, with GPT Realtime behind it**
@@ -2385,6 +2407,16 @@ npm test --workspace=@getpaseo/app -- src/voice/voice-runtime.test.ts src/audio/
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/utils/run-git-command-trace.integration.test.ts --bail=1
 ```
 
+## collapse-punctuation-replies
+
+**a reply whose text is only punctuation or whitespace never stays as the visible reply of a collapsed turn**
+
+When an agent finishes a turn with `.` or whitespace, `findLastReplyIndex` in `packages/app/src/agent-stream/turn-collapse/model.ts` skips it so the last real reply stays visible and the `.` folds into the summary row. When the turn has no real reply, the summary row folds the entire turn including `.`. Replies with words, emojis, or Markdown images stay visible, and a turn still running is unchanged.
+
+```bash
+npm test --workspace=@getpaseo/app -- src/agent-stream/turn-collapse/model.test.ts --bail=1
+```
+
 ## fetch-agent-reads-no-history
 
 **the test that fetching one agent reads no full history ignores the cache warm-up's own read**
@@ -2393,4 +2425,25 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/uti
 
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/daemon-e2e/agent-rpc-durability.e2e.test.ts --bail=1 -t "project record is gone"
+```
+
+## chat-find-filters
+
+**chat find filters matches across user messages, agent-sent rows, and assistant replies**
+
+`PaneFind` adds a filter menu behind the `chatFindFilters` host feature flag, backed by an optional `filters` object on `agent.timeline.search.request`. `searchTimeline` classifies `user_message` rows with `item.resume` or `isCacheWarmPrompt` and `agent_message` tool calls (`agentMessage.event === "message"`) under `agentMessages`, plain `user_message` rows under `myMessages`, and `assistant_message` rows under `assistantReplies`. `view.tsx` feeds `presentation.tail`/`head` to `ChatFind` and unfolds collapsed agent-message rows on reveal so matches in incoming agent messages can highlight on web and native.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/chat-search/index.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/agent-stream/chat-find/model.test.ts --bail=1
+```
+
+## mcp-unarchive-tools
+
+**MCP exposes unarchive_workspace, unarchive_agent, and includeArchived workspace listing**
+
+`paseo-tools.ts` registers `unarchive_workspace` (`workspace.manage`, using `bootstrap.ts`'s `WorkspaceRecoveryService` pipeline and `unarchiveWorkspaceAgents` so deleted worktrees and workspace-archived agents restore identically to the app) and `unarchive_agent` (`workspace.write`, using `unarchiveAgentState`), and adds `includeArchived` to `list_workspaces` backed by `WorkspaceDirectory.queryWorkspaces` and `WorkspaceDiscoveryItemSchema.archivedAt`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/workspace-directory.test.ts packages/server/src/server/agent/tools/tool-registry.test.ts --bail=1
 ```

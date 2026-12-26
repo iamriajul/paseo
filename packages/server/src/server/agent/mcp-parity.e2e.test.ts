@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { experimental_createMCPClient } from "ai";
@@ -810,6 +811,44 @@ describe("Suite A: Core Fixes", () => {
     }
   });
 
+  test("unarchive_agent restores an archived agent, handles already-active cleanly, and rejects missing agents", async () => {
+    let agentId: string | null = null;
+    try {
+      agentId = await createTopLevelAgent();
+      const activeResult = await callToolStructured(topLevelClient, "unarchive_agent", {
+        agentId,
+      });
+      expect(activeResult).toMatchObject({ agentId, success: true, alreadyActive: true });
+
+      await callToolStructured(topLevelClient, "archive_agent", { agentId });
+      const hiddenList = await callToolStructured(topLevelClient, "list_agents", {
+        includeArchived: false,
+      });
+      expect(recordArr(hiddenList.agents).map((agent) => agent.agentId)).not.toContain(agentId);
+      const archivedList = await callToolStructured(topLevelClient, "list_agents", {
+        includeArchived: true,
+      });
+      expect(recordArr(archivedList.agents)).toContainEqual(
+        expect.objectContaining({ agentId, archivedAt: expect.any(String) }),
+      );
+
+      const restored = await callToolStructured(topLevelClient, "unarchive_agent", {
+        agentId,
+      });
+      expect(restored).toEqual({ agentId, success: true });
+      const restoredList = await callToolStructured(topLevelClient, "list_agents", {});
+      expect(recordArr(restoredList.agents).map((agent) => agent.agentId)).toContain(agentId);
+
+      const missing = await topLevelClient.callTool({
+        name: "unarchive_agent",
+        args: { agentId: "00000000-0000-4000-8000-000000000404" },
+      });
+      expect(missing.isError).toBe(true);
+    } finally {
+      await archiveAgentIfPresent(agentId);
+    }
+  });
+
   test("update_agent updates name and labels", async () => {
     let agentId: string | null = null;
     try {
@@ -1327,6 +1366,101 @@ describe("Suite E: Workspace Tools", () => {
         .catch(() => undefined);
     }
   }, 30_000);
+
+  test("unarchive_workspace restores an archived worktree workspace and its agents, handles already-active and missing workspaces", async () => {
+    const branchName = `parity-unarchive-${Date.now()}`;
+    const created = await callToolStructured(topLevelClient, "create_workspace", {
+      isolation: "worktree",
+      path: worktreeRepoCwd,
+      baseBranch: "main",
+      branchName,
+    });
+    const workspaceId = str(created.workspaceId);
+    const worktreeCwd = str(created.cwd);
+    try {
+      const child = await callToolStructured(topLevelClient, "create_agent", {
+        workspaceId,
+        title: "Workspace worker",
+        provider: "claude/claude-test-model",
+        initialPrompt: "Say done.",
+      });
+      const agentId = str(child.agentId);
+      await waitFor({
+        timeoutMs: 5000,
+        intervalMs: 50,
+        label: `agent ${agentId} to finish initial prompt`,
+        check: () => {
+          const snapshot = daemonHandle.daemon.agentManager.getAgent(agentId);
+          return snapshot?.lifecycle === "idle" ? snapshot : null;
+        },
+      });
+
+      const alreadyActive = await callToolStructured(topLevelClient, "unarchive_workspace", {
+        workspaceId,
+      });
+      expect(alreadyActive).toMatchObject({
+        workspaceId,
+        unarchived: false,
+        alreadyActive: true,
+        action: "already_active",
+        restoredWorktree: false,
+        unarchivedAgentIds: [],
+      });
+
+      const archived = await callToolStructured(topLevelClient, "archive_workspace", {
+        workspaceId,
+      });
+      expect(archived).toEqual({
+        workspaceId,
+        archivedAgentIds: [agentId],
+        removedDirectory: true,
+      });
+
+      const withoutArchived = await callToolStructured(topLevelClient, "list_workspaces", {});
+      expect(
+        recordArr(withoutArchived.workspaces).map((workspace) => workspace.workspaceId),
+      ).not.toContain(workspaceId);
+
+      const withArchived = await callToolStructured(topLevelClient, "list_workspaces", {
+        includeArchived: true,
+      });
+      expect(recordArr(withArchived.workspaces)).toContainEqual(
+        expect.objectContaining({ workspaceId, archivedAt: expect.any(String) }),
+      );
+
+      const [restored, concurrentRestored] = await Promise.all([
+        callToolStructured(topLevelClient, "unarchive_workspace", { workspaceId }),
+        callToolStructured(topLevelClient, "unarchive_workspace", { workspaceId }),
+      ]);
+      for (const result of [restored, concurrentRestored]) {
+        expect(result).toMatchObject({
+          workspaceId,
+          unarchived: true,
+          action: "restore",
+          restoredWorktree: true,
+          unarchivedAgentIds: [agentId],
+        });
+      }
+
+      const activeAgain = await callToolStructured(topLevelClient, "list_workspaces", {});
+      expect(recordArr(activeAgain.workspaces).map((workspace) => workspace.workspaceId)).toContain(
+        workspaceId,
+      );
+      const agentsAgain = await callToolStructured(topLevelClient, "list_agents", { workspaceId });
+      expect(recordArr(agentsAgain.agents).map((agent) => agent.agentId)).toContain(agentId);
+      expect(existsSync(worktreeCwd)).toBe(true);
+
+      const missing = await topLevelClient.callTool({
+        name: "unarchive_workspace",
+        args: { workspaceId: "wks_missing_unarchive" },
+      });
+      expect(missing.isError).toBe(true);
+    } finally {
+      await topLevelClient
+        .callTool({ name: "archive_workspace", args: { workspaceId, force: true } })
+        .catch(() => undefined);
+    }
+  }, 45_000);
 
   test("agent-scoped workspace creation inherits visibility and permits an explicit false override", async () => {
     const parentWorkspace = await callToolStructured(topLevelClient, "create_workspace", {

@@ -1569,6 +1569,7 @@ describe("WorkspaceDirectory.queryWorkspaces and getWorkspace", () => {
           input.onListActive?.();
           return input.workspaces.filter((w) => !w.archivedAt);
         },
+        listAll: async () => input.workspaces,
         get: async (id) => input.workspaces.find((w) => w.workspaceId === id) ?? null,
       },
       listAgentPayloads: async (workspaceIds) => {
@@ -2074,5 +2075,38 @@ describe("WorkspaceDirectory.queryWorkspaces and getWorkspace", () => {
     expect(page2.entries.map((e) => e.id)).toEqual(["wks_running"]);
     expect(page2.pageInfo).toMatchObject({ hasMore: true, totalCount: 3 });
     expect(builtIds).toEqual(["wks_running"]);
+  });
+
+  test("queryWorkspaces hides archived workspaces by default and includes them with includeArchived", async () => {
+    const active = createPersistedWorkspaceRecord({
+      workspaceId: "wks_active",
+      projectId: prjAlpha.projectId,
+      cwd: "/repo/alpha/active",
+      kind: "worktree",
+      displayName: "active",
+      createdAt: "2026-06-01T10:00:00.000Z",
+      updatedAt: "2026-06-01T10:00:00.000Z",
+    });
+    const archived = createPersistedWorkspaceRecord({
+      workspaceId: "wks_archived",
+      projectId: prjAlpha.projectId,
+      cwd: "/repo/alpha/archived",
+      kind: "worktree",
+      displayName: "archived",
+      createdAt: "2026-06-02T10:00:00.000Z",
+      updatedAt: "2026-06-02T10:00:00.000Z",
+      archivedAt: "2026-06-03T10:00:00.000Z",
+    });
+    const directory = makeQueryWorkspaceHarness({
+      projects: [prjAlpha],
+      workspaces: [active, archived],
+    });
+
+    const withoutArchived = await directory.queryWorkspaces({});
+    expect(withoutArchived.workspaces.map((w) => w.id)).toEqual(["wks_active"]);
+
+    const withArchived = await directory.queryWorkspaces({ includeArchived: true });
+    expect(withArchived.workspaces.map((w) => w.id)).toEqual(["wks_archived", "wks_active"]);
+    expect(withArchived.workspaces[0]?.archivedAt).toBe("2026-06-03T10:00:00.000Z");
   });
 });

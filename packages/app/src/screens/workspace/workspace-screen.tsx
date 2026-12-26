@@ -2009,7 +2009,8 @@ function WorkspaceScreenContent({
   // there, and open-service-url.ts reads anything that is not `false` as
   // success — so a handler that silently declined suppressed the vscodeProxyUri
   // and external fallbacks and left the link doing nothing at all.
-  // Fork: with the host's server browser on, workspace URLs open there (docs/server-browser.md).
+  // Fork: when the host's server browser is on, workspace URLs follow serverBrowser.newTabTarget
+  // (docs/server-browser.md).
   useServerBrowserSync(normalizedServerId);
   const openServerBrowserTarget = useCallback(
     (target: WorkspaceTabTarget) => {

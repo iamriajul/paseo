@@ -47,6 +47,13 @@ function createProgressNotifier(context?: McpToolContext): (() => void) | undefi
 export const AGENT_MCP_INSTRUCTIONS =
   "When you mention a workspace or its preview to the user, write the `link` or `previewLink` from Paseo's workspace tools so one tap opens it in the Paseo app.";
 
+export function buildAgentMcpInstructions(hasAudioTranscription: boolean): string {
+  if (!hasAudioTranscription) {
+    return AGENT_MCP_INSTRUCTIONS;
+  }
+  return `${AGENT_MCP_INSTRUCTIONS} Use \`transcribe_audio\` to transcribe attached or workspace audio and video files.`;
+}
+
 export async function createAgentMcpServer(options: AgentMcpServerOptions): Promise<McpServer> {
   return createPaseoMcpServer(await createPaseoToolCatalog(options), {
     name: "agent-mcp",
@@ -61,7 +68,7 @@ export function createPaseoMcpServer(
 ): McpServer {
   // Declaring the capability up front keeps tools/list answering with an empty list.
   const server = new McpServer(info, {
-    instructions: AGENT_MCP_INSTRUCTIONS,
+    instructions: buildAgentMcpInstructions(catalog.tools.has("transcribe_audio")),
     capabilities: { tools: {} },
   });
 

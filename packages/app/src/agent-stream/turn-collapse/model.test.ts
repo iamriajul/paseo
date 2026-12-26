@@ -431,4 +431,62 @@ describe("collapseTurns", () => {
       ]);
     });
   });
+
+  describe("punctuation-only replies", () => {
+    const replyText = (id: string, text: string): StreamItem => ({
+      kind: "assistant_message",
+      id,
+      text,
+      timestamp: at,
+    });
+
+    it("folds a trailing punctuation-only reply and keeps the last real reply visible", () => {
+      const items = [
+        user("u1"),
+        shell("c1"),
+        replyText("real", "Done."),
+        shell("c2"),
+        replyText("dot", "."),
+      ];
+      const result = collapse(items);
+      expect(ids(result.tail)).toEqual(["u1", "turn-summary:u1", "real"]);
+      expect(result.hostIdByFoldedMessageId.get("dot")).toBe("u1");
+      expect(result.hostIdByHiddenRowId.get("c2")).toBe("u1");
+
+      const expanded = collapse(items, { expandedHostIds: new Set(["u1"]) });
+      expect(ids(expanded.tail)).toEqual(["u1", "turn-summary:u1", "c1", "real", "c2", "dot"]);
+    });
+
+    it("folds the whole turn into the summary row when there is only a punctuation or whitespace reply", () => {
+      for (const text of [".", "...", " — ", "   \n  ", ""]) {
+        const dot = replyText("dot", text);
+        const items = [user("u1"), shell("c1"), dot];
+        const result = collapse(items);
+        expect(ids(result.tail)).toEqual(["u1", "turn-summary:u1"]);
+        expect(result.hostIdByFoldedMessageId.get("dot")).toBe("u1");
+
+        const expanded = collapse(items, { expandedHostIds: new Set(["u1"]) });
+        expect(ids(expanded.tail)).toEqual(["u1", "turn-summary:u1", "c1", "dot"]);
+      }
+      const standalone = collapse([user("u1"), replyText("dot", ".")]);
+      expect(ids(standalone.tail)).toEqual(["u1", "turn-summary:u1"]);
+    });
+
+    it.each([
+      ["word", "ok"],
+      ["emoji", "👍"],
+      ["heart emoji", "❤️"],
+      ["image", "![img](https://example.com/a.png)"],
+      ["symbol-path image", "![](.)"],
+    ])("keeps a %s reply visible", (_label, text) => {
+      const visible = replyText("visible", text);
+      const result = collapse([user("u1"), shell("c1"), visible]);
+      expect(ids(result.tail)).toEqual(["u1", "turn-summary:u1", "visible"]);
+    });
+
+    it("leaves a turn still running unchanged", () => {
+      const items = [user("u1"), shell("c1"), replyText("dot", ".")];
+      expect(collapse(items, { isLatestTurnOpen: true }).tail).toEqual(items);
+    });
+  });
 });

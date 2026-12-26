@@ -2868,12 +2868,22 @@ export const FetchAgentTimelineRequestMessageSchema = z.object({
   mergeWindow: z.boolean().optional(),
 });
 
+export const AgentTimelineSearchFiltersSchema = z.object({
+  myMessages: z.boolean().optional(),
+  agentMessages: z.boolean().optional(),
+  assistantReplies: z.boolean().optional(),
+});
+
+export type AgentTimelineSearchFilters = z.infer<typeof AgentTimelineSearchFiltersSchema>;
+
 export const AgentTimelineSearchRequestMessageSchema = z.object({
   type: z.literal("agent.timeline.search.request"),
   agentId: z.string(),
   requestId: z.string(),
   query: z.string(),
   cursor: z.number().int().nonnegative().optional(),
+  // COMPAT(chatFindFilters): added in v0.22.904, remove optional compatibility shim when floor >= v0.22.904.
+  filters: AgentTimelineSearchFiltersSchema.optional(),
 });
 
 export const AgentTimelineListPromptsRequestMessageSchema = z.object({
@@ -5721,6 +5731,8 @@ export const ServerInfoStatusPayloadSchema = z
         scheduledPrompt: z.boolean().optional(),
         // COMPAT(rateLimitCooldownControls): added in v0.12.0, remove after 2027-04-18.
         rateLimitCooldownControls: z.boolean().optional(),
+        // COMPAT(chatFindFilters): added in v0.22.904, remove after 2027-12-26.
+        chatFindFilters: z.boolean().optional(),
       })
       .optional(),
   })

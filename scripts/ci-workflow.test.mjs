@@ -22,6 +22,7 @@ import {
   resolveReleaseTargets,
 } from "./release-targets.mjs";
 
+import { computeAndroidBuildResources } from "./android-build-resources.mjs";
 import { PUBLISH_WORKSPACES } from "./publish-release-packages.mjs";
 
 const repoRoot = new URL("../", import.meta.url);
@@ -1246,6 +1247,54 @@ test("MACOS_RUNNER moves only the Apple Silicon release build", () => {
   }
   const resolve = jobBlocks(readFileSync(desktopReleasePath, "utf8")).get("release-targets");
   assert.match(resolve.join("\n"), /^          MACOS_RUNNER: \$\{\{ vars\.MACOS_RUNNER \}\}$/m);
+});
+
+test("ANDROID_RUNNER configures the fork APK runner, adaptive workers, and setup guards", () => {
+  const workflowSource = readFileSync(
+    new URL(".github/workflows/android-apk-release.yml", repoRoot),
+    "utf8",
+  );
+  const fork = jobBlocks(workflowSource).get("publish-fork-android-apk").join("\n");
+  assert.match(fork, /^    runs-on: \$\{\{ vars\.ANDROID_RUNNER \|\| 'ubuntu-latest' \}\}$/m);
+  assert.ok(fork.indexOf("Setup Node") < fork.indexOf("emit-release-env.mjs"));
+  assert.match(fork, /if \[\[ -e "\$dir" \]\]; then/);
+  assert.match(fork, /sdk_dir="\$\{ANDROID_HOME:-\/usr\/local\/lib\/android\/sdk\}"/);
+  assert.match(fork, /eval "\$\(node scripts\/android-build-resources\.mjs\)"/);
+  assert.match(fork, /if \[\[ "\$needs_swap" == "true" \]\]/);
+  assert.match(fork, /--max-workers="\$max_workers"/);
+  assert.doesNotMatch(fork.replace(/^\s*#.*$/gm, ""), /--max-workers=2\b/);
+
+  const gib = 1024 ** 3;
+  assert.deepEqual(computeAndroidBuildResources({ cpuCount: 4, totalMemBytes: 15.6 * gib }), {
+    maxWorkers: 2,
+    needsSwap: true,
+    memGiB: 16,
+  });
+  assert.deepEqual(computeAndroidBuildResources({ cpuCount: 4, totalMemBytes: 16 * gib }), {
+    maxWorkers: 2,
+    needsSwap: true,
+    memGiB: 16,
+  });
+  assert.deepEqual(computeAndroidBuildResources({ cpuCount: 8, totalMemBytes: 31.2 * gib }), {
+    maxWorkers: 8,
+    needsSwap: false,
+    memGiB: 32,
+  });
+  assert.deepEqual(computeAndroidBuildResources({ cpuCount: 16, totalMemBytes: 63 * gib }), {
+    maxWorkers: 16,
+    needsSwap: false,
+    memGiB: 63,
+  });
+  assert.deepEqual(computeAndroidBuildResources({ cpuCount: 32, totalMemBytes: 63 * gib }), {
+    maxWorkers: 18,
+    needsSwap: false,
+    memGiB: 63,
+  });
+  assert.deepEqual(computeAndroidBuildResources({ cpuCount: 2, totalMemBytes: 7.8 * gib }), {
+    maxWorkers: 1,
+    needsSwap: true,
+    memGiB: 8,
+  });
 });
 
 test("Nix desktop packaging resolves the workspace-local builder", () => {

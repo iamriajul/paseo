@@ -16,10 +16,16 @@ import { Button } from "@/components/ui/button";
 import { usePaneFocus } from "@/panels/pane-context";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { hasActiveOverlay } from "@/keyboard";
+import { useHostFeature } from "@/runtime/host-features";
 import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
 import { ChatFindModel } from "./model";
 import { onChatFindRequest } from "./open-request";
-import { CHAT_FIND_FAILURE_TEXT, chatFindStatusText, createChatFindHostOperations } from "./shared";
+import {
+  buildChatFindFilterConfig,
+  CHAT_FIND_FAILURE_TEXT,
+  chatFindStatusText,
+  createChatFindHostOperations,
+} from "./shared";
 import { createFindViewport } from "./viewport.web";
 import type { ChatFindProps, ChatFindExpansionProps, ChatFindPlainTextProps } from "./types";
 
@@ -118,6 +124,11 @@ export function ChatFind({
     model.close();
     viewportRef.current?.focus?.();
   }, [model, viewportRef]);
+  const canFilter = useHostFeature(serverId, "chatFindFilters");
+  const filter = useMemo(
+    () => (canFilter ? buildChatFindFilterConfig(state.filters, model.toggleFilter, t) : undefined),
+    [canFilter, model.toggleFilter, state.filters, t],
+  );
   const status = chatFindStatusText(state, t);
   return (
     <div ref={root} tabIndex={-1} style={ROOT_STYLE}>
@@ -134,6 +145,7 @@ export function ChatFind({
             onNext={model.next}
             onPrevious={model.previous}
             onClose={close}
+            filter={filter}
           />
           {state.failure && (
             <View style={styles.error}>

@@ -132,10 +132,20 @@ function canHostSummary(item: StreamItem): boolean {
   );
 }
 
+const ONLY_PUNCTUATION_OR_SPACE = /^[\p{P}\s]*$/u;
+const MARKDOWN_IMAGE = /!\[[^\]]*\]\([^)]+\)/;
+
+function isPunctuationOnlyReply(item: StreamItem): boolean {
+  const reply = getAssistantReply(item);
+  if (!reply) return false;
+  if (MARKDOWN_IMAGE.test(reply.text)) return false;
+  return ONLY_PUNCTUATION_OR_SPACE.test(reply.text);
+}
+
 function findLastReplyIndex(tail: StreamItem[], start: number, end: number): number {
   for (let index = end - 1; index >= start; index -= 1) {
     const item = tail[index]!;
-    if (!getAssistantReply(item)) continue;
+    if (!getAssistantReply(item) || isPunctuationOnlyReply(item)) continue;
     const messageId = getStreamItemMessageId(item);
     // A transformer can split one reply into several cards; keep the whole reply visible.
     while (index > start) {
@@ -146,6 +156,18 @@ function findLastReplyIndex(tail: StreamItem[], start: number, end: number): num
     return index;
   }
   return -1;
+}
+
+/** The exclusive end of the visible reply starting at `replyIndex`. */
+function findReplyEnd(tail: StreamItem[], replyIndex: number, turnEnd: number): number {
+  const messageId = getStreamItemMessageId(tail[replyIndex]!);
+  let end = replyIndex + 1;
+  while (end < turnEnd) {
+    const item = tail[end]!;
+    if (!getAssistantReply(item) || getStreamItemMessageId(item) !== messageId) break;
+    end += 1;
+  }
+  return end;
 }
 
 function collectCallIds(
@@ -213,14 +235,28 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
         ? lastTurnStart(tail, runStart, runEnd)
         : runEnd;
     const replyIndex = findLastReplyIndex(tail, runStart, foldEnd);
-    if (!hasHost || replyIndex < 0 || input.unfoldedHostIds.has(host.id)) {
+    const hasAnyReply =
+      replyIndex >= 0 ||
+      tail.slice(runStart, foldEnd).some((item) => getAssistantReply(item) !== null);
+    if (!hasHost || !hasAnyReply || input.unfoldedHostIds.has(host.id)) {
       output.push(...tail.slice(runStart, runEnd));
       return;
     }
-    // The reply keeps the rows after it in its own turn; later wakes that sent no message fold.
-    const replyEnd = nextTurnStart(tail, replyIndex, foldEnd);
-    const before = tail.slice(runStart, replyIndex);
-    const after = tail.slice(replyEnd, foldEnd);
+    let replySpanStart = foldEnd;
+    let replySpanEnd = foldEnd;
+    if (replyIndex >= 0) {
+      const turnEnd = nextTurnStart(tail, replyIndex, foldEnd);
+      const visibleReplyEnd = findReplyEnd(tail, replyIndex, turnEnd);
+      const hasTrailingFoldedReply = tail
+        .slice(visibleReplyEnd, turnEnd)
+        .some((item) => getAssistantReply(item) !== null);
+      // The reply keeps the rows after it in its own turn unless a punctuation-only reply
+      // followed it; in that case fold the trailing work and "." into the summary row too.
+      replySpanStart = replyIndex;
+      replySpanEnd = hasTrailingFoldedReply ? visibleReplyEnd : turnEnd;
+    }
+    const before = tail.slice(runStart, replySpanStart);
+    const after = tail.slice(replySpanEnd, foldEnd);
     const folded = after.length ? [...before, ...after] : before;
     if (folded.length === 0) {
       output.push(...tail.slice(runStart, runEnd));
@@ -258,7 +294,7 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
       return expanded ? revealed : revealed.filter((item) => staysVisibleWhenCollapsed(item));
     };
     output.push(summary, ...shown(before));
-    output.push(...tail.slice(replyIndex, replyEnd));
+    output.push(...tail.slice(replySpanStart, replySpanEnd));
     output.push(...shown(after));
     output.push(...tail.slice(foldEnd, runEnd));
   };

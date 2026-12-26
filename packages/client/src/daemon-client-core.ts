@@ -19,6 +19,7 @@ import {
 import { messageTooLargeError } from "./daemon-client-transport-utils.js";
 import type { HostAdd, HostUpdate, HostDirectory } from "@getpaseo/protocol/hosts";
 import type {
+  AgentTimelineSearchFilters,
   DaemonPermission,
   McpServerAccess,
   McpServerConfigureAuthPatch,
@@ -1176,6 +1177,7 @@ export interface AgentTimelineSearchOptions {
   agentId: string;
   query: string;
   cursor?: number;
+  filters?: AgentTimelineSearchFilters;
 }
 
 export type AgentTimelineSearchPayload = Extract<
@@ -5305,11 +5307,19 @@ export class DaemonClientCore {
     agentId,
     query,
     cursor,
+    filters,
   }: AgentTimelineSearchOptions): Promise<AgentTimelineSearchPayload> {
     const requestId = this.createRequestId();
     const payload = await this.sendCorrelatedSessionRequest({
       requestId,
-      message: { type: "agent.timeline.search.request", requestId, agentId, query, cursor },
+      message: {
+        type: "agent.timeline.search.request",
+        requestId,
+        agentId,
+        query,
+        cursor,
+        ...(filters ? { filters } : {}),
+      },
       responseType: "agent.timeline.search.response",
     });
     if (payload.error) throw new Error(payload.error);

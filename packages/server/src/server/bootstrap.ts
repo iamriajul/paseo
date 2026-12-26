@@ -1,5 +1,8 @@
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
-import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
+import {
+  resolveWorkspaceBackingPath,
+  unarchiveWorkspaceAgents,
+} from "./workspace-archive-service.js";
 import { createRestartRecovery } from "./agent/restart-recovery/index.js";
 import {
   sendPreparedPromptToAgent,
@@ -149,6 +152,11 @@ import { createForgeResolver } from "../services/forge-resolver.js";
 import { createGitHubService } from "../services/github-service.js";
 import { createPaseoWorktree as createRegisteredPaseoWorktree } from "./paseo-worktree-service.js";
 import { createWorkspaceProvisioningService } from "./session/workspace-provisioning/workspace-provisioning-service.js";
+import {
+  createWorkspaceRecoveryService,
+  syncCheckoutWorktreeManagerRecords,
+  type WorkspaceRecoveryAction,
+} from "./session/workspace-recovery/workspace-recovery-service.js";
 import { createPaseoWorktreeWorkflow } from "./worktree-session.js";
 import { DownloadTokenStore } from "./file-download/token-store.js";
 import { formatAttachmentContentDisposition } from "./file-download/content-disposition.js";
@@ -1761,6 +1769,112 @@ async function assemblePaseoDaemon({
     overrides?: Partial<ArchiveDependencies>,
   ): WorkspaceArchive =>
     workspaceArchiveFactory(buildDaemonWorkspaceArchiveDependencies(overrides));
+  const workspaceRecovery = createWorkspaceRecoveryService({
+    paseoHome: config.paseoHome,
+    worktreesRoot: config.worktreesRoot,
+    worktreeManagers: pluginRuntime,
+    getWorkspace: (workspaceId) => workspaceRegistry.get(workspaceId),
+    getProject: (projectId) => projectRegistry.get(projectId),
+    isDirectory: async (target) => (await stat(target).catch(() => null))?.isDirectory() ?? false,
+    unarchiveWorkspace: async (workspace) => {
+      await workspaceProvisioning.ensureWorkspaceRecordUnarchived(workspace);
+    },
+    waitForDeferredPublication: (workspaceId) =>
+      workspaceRegistry.waitForDeferredPublication?.(workspaceId) ?? Promise.resolve(false),
+    isCheckoutUntrusted: (checkoutPath) => isCheckoutUntrusted(workspaceRegistry, checkoutPath),
+    syncCheckoutWorktreeManager: ({ worktreeRoot, worktreeManagerPluginId, excludeWorkspaceId }) =>
+      syncCheckoutWorktreeManagerRecords({
+        worktreeRoot,
+        worktreeManagerPluginId,
+        excludeWorkspaceId,
+        listAll: () => workspaceRegistry.listAll(),
+        upsert: (candidate) => workspaceRegistry.upsert(candidate),
+      }),
+  });
+  const inFlightRestores = new Map<
+    string,
+    Promise<{
+      workspaceId: string;
+      action: WorkspaceRecoveryAction;
+      unarchivedAgentIds: string[];
+    }>
+  >();
+  const restoreWorkspaceExternal = async (
+    workspaceId: string,
+  ): Promise<{
+    workspaceId: string;
+    action: WorkspaceRecoveryAction;
+    unarchivedAgentIds: string[];
+  }> => {
+    const existing = inFlightRestores.get(workspaceId);
+    if (existing) {
+      return existing;
+    }
+    const promise = (async () => {
+      const archivedBefore = new Set(
+        (await agentStorage.listByWorkspace(workspaceId))
+          .filter((record) => Boolean(record.archivedAt))
+          .map((record) => record.id),
+      );
+      const recoveryBefore = await workspaceRecovery.inspect(workspaceId);
+      let restoredResult:
+        | {
+            workspaceId: string;
+            action: WorkspaceRecoveryAction;
+            unarchivedAgentIds: string[];
+          }
+        | undefined;
+      await workspaceArchiveOperations.restore(workspaceId, async () => {
+        const workspace = await workspaceRegistry.get(workspaceId);
+        const runRestore = async () => {
+          const restored = await workspaceRecovery.restore(workspaceId);
+          const after = await agentStorage.listByWorkspace(workspaceId);
+          const unarchivedAgentIds = after
+            .filter((record) => !record.archivedAt && archivedBefore.has(record.id))
+            .map((record) => record.id);
+          const recoveredWorkspace = await workspaceRegistry.get(workspaceId);
+          if (wsServer && recoveredWorkspace) {
+            await wsServer.publishWorkspaceRecovered(recoveredWorkspace);
+          } else {
+            await emitWorkspaceUpdatesExternal([workspaceId]);
+          }
+          restoredResult = { ...restored, unarchivedAgentIds };
+        };
+        if (!workspace) {
+          await runRestore();
+          return;
+        }
+        const checkoutPath = await resolveWorkspaceBackingPath(workspace, {
+          paseoHome: config.paseoHome,
+          paseoWorktreesBaseRoot: config.worktreesRoot,
+        });
+        await workspaceArchiveOperations.withCheckout(checkoutPath, runRestore);
+      });
+      if (restoredResult) {
+        return restoredResult;
+      }
+      const workspace = await workspaceRegistry.get(workspaceId);
+      if (!workspace || workspace.archivedAt) {
+        throw new Error(`Failed to restore workspace: ${workspaceId}`);
+      }
+      const unarchivedAgentIds = (await agentStorage.listByWorkspace(workspaceId))
+        .filter((record) => !record.archivedAt && archivedBefore.has(record.id))
+        .map((record) => record.id);
+      return {
+        workspaceId,
+        action: recoveryBefore.kind === "recoverable" ? recoveryBefore.action : "unarchive",
+        unarchivedAgentIds,
+      };
+    })();
+    inFlightRestores.set(workspaceId, promise);
+    try {
+      return await promise;
+    } finally {
+      if (inFlightRestores.get(workspaceId) === promise) {
+        inFlightRestores.delete(workspaceId);
+      }
+    }
+  };
 
   setupAutoArchiveOnMerge({
     lifecycle: pluginRuntime,
@@ -2251,6 +2365,7 @@ async function assemblePaseoDaemon({
     worktreeManagers: pluginRuntime,
     workspaceArchiveOperations,
     createWorkspaceArchive: createDaemonWorkspaceArchive,
+    restoreWorkspace: restoreWorkspaceExternal,
     assertWorkspaceAutomationAllowed: (guardedWorkspaceId) =>
       assertWorkspaceAutomationAllowedForWorkspace(workspaceRegistry, guardedWorkspaceId),
     isCheckoutUntrusted: (checkoutPath) => isCheckoutUntrusted(workspaceRegistry, checkoutPath),

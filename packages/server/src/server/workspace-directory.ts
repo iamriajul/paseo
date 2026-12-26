@@ -103,11 +103,12 @@ export interface QueryWorkspacesInput {
   projectId?: string;
   cwd?: string;
   includeBackground?: boolean;
+  includeArchived?: boolean;
   limit?: number;
 }
 
 export interface QueryWorkspacesResult {
-  workspaces: WorkspaceDescriptorPayload[];
+  workspaces: Array<WorkspaceDescriptorPayload & { archivedAt?: string | null }>;
   totalCount: number;
   hasMore: boolean;
 }
@@ -125,6 +126,7 @@ export interface WorkspaceDirectoryDeps {
   };
   workspaceRegistry: {
     listActive(): Promise<PersistedWorkspaceRecord[]>;
+    listAll?(): Promise<PersistedWorkspaceRecord[]>;
     get(id: string): Promise<PersistedWorkspaceRecord | null>;
     isPublicationDeferred?(workspaceId: string): boolean;
   };
@@ -576,6 +578,9 @@ export class WorkspaceDirectory {
         : this.deps.workspaceLastUserMessageTimes(requestedIds ?? activeWorkspaceIds),
     ]);
 
+    const projectsById = new Map(
+      persistedProjects.map((project) => [project.projectId, project] as const),
+    );
     const activeProjects = new Map(
       persistedProjects
         .filter((project) => !project.archivedAt)
@@ -587,7 +592,9 @@ export class WorkspaceDirectory {
         this.deps.buildWorkspaceDescriptor({
           workspace,
           projectRecord: workspace.projectId
-            ? (activeProjects.get(workspace.projectId) ?? null)
+            ? (activeProjects.get(workspace.projectId) ??
+              (workspace.archivedAt ? projectsById.get(workspace.projectId) : undefined) ??
+              null)
             : null,
           includeGitData,
         }),
@@ -1133,8 +1140,11 @@ export class WorkspaceDirectory {
   }
 
   async queryWorkspaces(input: QueryWorkspacesInput = {}): Promise<QueryWorkspacesResult> {
+    const includeArchived = input.includeArchived === true;
     const [persistedWorkspaces, persistedProjects] = await Promise.all([
-      this.deps.workspaceRegistry.listActive(),
+      includeArchived && this.deps.workspaceRegistry.listAll
+        ? this.deps.workspaceRegistry.listAll()
+        : this.deps.workspaceRegistry.listActive(),
       this.deps.projectRegistry.list(),
     ]);
     this.forgetInactiveBucketHistory(
@@ -1150,10 +1160,23 @@ export class WorkspaceDirectory {
         cwd: input.cwd,
         includeBackground: input.includeBackground,
       },
+      includeArchived,
       limit: input.limit,
     });
+    const archivedAtById = includeArchived
+      ? new Map(
+          persistedWorkspaces
+            .filter((workspace) => workspace.archivedAt)
+            .map((workspace) => [workspace.workspaceId, workspace.archivedAt] as const),
+        )
+      : null;
     return {
-      workspaces: page.entries,
+      workspaces: archivedAtById
+        ? page.entries.map((entry) => {
+            const archivedAt = archivedAtById.get(entry.id);
+            return archivedAt ? { ...entry, archivedAt } : entry;
+          })
+        : page.entries,
       totalCount: page.totalCount,
       hasMore: page.hasMore,
     };
@@ -1164,6 +1187,7 @@ export class WorkspaceDirectory {
     persistedProjects: PersistedProjectRecord[];
     filter: FetchWorkspacesRequestFilter | undefined;
     includeProjectless?: boolean;
+    includeArchived?: boolean;
     limit: number | undefined;
     cursorToken?: string;
   }): Promise<{
@@ -1178,6 +1202,7 @@ export class WorkspaceDirectory {
       persistedProjects,
       filter,
       includeProjectless = true,
+      includeArchived = false,
       limit,
       cursorToken,
     } = input;
@@ -1186,14 +1211,17 @@ export class WorkspaceDirectory {
       ? decodeWorkspaceDiscoveryCursor(cursorToken, hasQuery)
       : null;
 
-    const activeRecords = activeWorkspaceRecords(persistedWorkspaces, persistedProjects).filter(
+    const candidateRecords = includeArchived
+      ? persistedWorkspaces
+      : activeWorkspaceRecords(persistedWorkspaces, persistedProjects);
+    const activeRecords = candidateRecords.filter(
       (workspace) =>
         !this.deps.workspaceRegistry.isPublicationDeferred?.(workspace.workspaceId) &&
         (includeProjectless || workspace.projectId !== null),
     );
-    const activeProjectsById = new Map(
+    const projectsById = new Map(
       persistedProjects
-        .filter((project) => !project.archivedAt)
+        .filter((project) => includeArchived || !project.archivedAt)
         .map((project) => [project.projectId, project] as const),
     );
 
@@ -1202,7 +1230,7 @@ export class WorkspaceDirectory {
     for (const workspace of activeRecords) {
       const evaluation = this.evaluateRecordFilter({
         workspace,
-        project: workspace.projectId ? activeProjectsById.get(workspace.projectId) : undefined,
+        project: workspace.projectId ? projectsById.get(workspace.projectId) : undefined,
         filter,
       });
       if (evaluation.matched) {

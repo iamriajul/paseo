@@ -1,6 +1,7 @@
 import { getErrorMessage } from "@getpaseo/protocol/error-utils";
+import type { UiStateNamespace } from "@getpaseo/protocol/ui-state/schemas";
 import type { SessionInboundMessage, SessionOutboundMessage } from "../messages.js";
-import type { UiStateStore } from "./store.js";
+import type { UiStateEntry, UiStateStore } from "./store.js";
 
 interface UiStateSessionHost {
   emit: (message: SessionOutboundMessage) => void;
@@ -20,7 +21,7 @@ export class UiStateSession {
     request: Extract<SessionInboundMessage, { type: "ui_state.get.request" }>,
   ): Promise<void> {
     try {
-      const record = await this.options.store.get({
+      const entry = await this.options.store.getEntry({
         namespace: request.namespace,
         key: request.key,
       });
@@ -30,7 +31,8 @@ export class UiStateSession {
           requestId: request.requestId,
           namespace: request.namespace,
           key: request.key,
-          record,
+          record: entry?.record ?? null,
+          ...this.describeAge(entry),
           error: null,
         },
       });
@@ -56,6 +58,8 @@ export class UiStateSession {
         namespace: request.namespace,
         key: request.key,
         record: request.record,
+        ageMs: request.ageMs,
+        baseUpdatedAt: request.baseUpdatedAt,
       });
       this.options.host.emit({
         type: "ui_state.upsert.response",
@@ -64,18 +68,13 @@ export class UiStateSession {
           namespace: request.namespace,
           key: request.key,
           applied: result.applied,
-          record: result.record,
+          record: result.entry?.record ?? null,
+          ...this.describeAge(result.entry),
           error: null,
         },
       });
-      if (result.applied && result.record) {
-        this.options.host.broadcast({
-          type: "ui_state.updated",
-          namespace: request.namespace,
-          key: request.key,
-          record: result.record,
-          updatedAt: result.record.updatedAt,
-        });
+      if (result.applied && result.entry) {
+        this.broadcastEntry(request, result.entry);
       }
     } catch (error) {
       this.options.host.emit({
@@ -99,7 +98,8 @@ export class UiStateSession {
       const result = await this.options.store.clear({
         namespace: request.namespace,
         key: request.key,
-        updatedAt: request.updatedAt,
+        ageMs: request.ageMs,
+        baseUpdatedAt: request.baseUpdatedAt,
       });
       this.options.host.emit({
         type: "ui_state.clear.response",
@@ -108,17 +108,13 @@ export class UiStateSession {
           namespace: request.namespace,
           key: request.key,
           applied: result.applied,
+          ...(result.entry ? { updatedAt: result.entry.updatedAt } : {}),
           error: null,
         },
       });
-      if (result.applied) {
-        this.options.host.broadcast({
-          type: "ui_state.updated",
-          namespace: request.namespace,
-          key: request.key,
-          record: null,
-          updatedAt: request.updatedAt,
-        });
+      // A clear of a key the host never held changes nothing for anyone else.
+      if (result.applied && result.entry) {
+        this.broadcastEntry(request, result.entry);
       }
     } catch (error) {
       this.options.host.emit({
@@ -162,5 +158,26 @@ export class UiStateSession {
         },
       });
     }
+  }
+
+  private broadcastEntry(
+    request: { namespace: UiStateNamespace; key: string },
+    entry: UiStateEntry,
+  ): void {
+    this.options.host.broadcast({
+      type: "ui_state.updated",
+      namespace: request.namespace,
+      key: request.key,
+      record: entry.record,
+      updatedAt: entry.updatedAt,
+      ageMs: this.options.store.ageMs(entry),
+    });
+  }
+
+  private describeAge(entry: UiStateEntry | null): { ageMs?: number; updatedAt?: string } {
+    if (!entry) {
+      return {};
+    }
+    return { ageMs: this.options.store.ageMs(entry), updatedAt: entry.updatedAt };
   }
 }

@@ -163,6 +163,8 @@ const FeatureDictationSchema = z
   .object({
     enabled: z.boolean().optional(),
     stt: SpeechSttConfigSchema.optional(),
+    // BCP 47 code of the language Translate writes in.
+    translateTo: z.string().min(1).optional(),
   })
   .strict();
 

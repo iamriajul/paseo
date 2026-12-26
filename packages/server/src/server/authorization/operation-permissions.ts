@@ -228,6 +228,7 @@ const INBOUND_PERMISSION = {
   // COMPAT(voiceReadAloudRewrite): feature removed in v0.15.922; keep permission entry until 2027-04-03.
   "voice.read_aloud.rewrite.request": "daemon.read",
   "voice.dictation.polish.request": "daemon.read",
+  "voice.dictation.translate.request": "daemon.read",
   "models.dev.lookup_model.request": "daemon.read",
   // Fork server browser: a frame shows the agent's logged-in pages and input controls them.
   "browser.server.tabs.subscribe.request": "workspace.read",
@@ -590,6 +591,7 @@ const OUTBOUND_PERMISSION = {
   // COMPAT(voiceReadAloudRewrite): feature removed in v0.15.922; keep permission entry until 2027-04-03.
   "voice.read_aloud.rewrite.response": "daemon.read",
   "voice.dictation.polish.response": "daemon.read",
+  "voice.dictation.translate.response": "daemon.read",
   "models.dev.lookup_model.response": "daemon.read",
   "browser.server.tabs.subscribe.response": "workspace.read",
   "browser.server.tabs.update": "workspace.read",

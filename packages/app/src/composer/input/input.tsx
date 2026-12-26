@@ -72,8 +72,9 @@ import { RealtimeVoiceOverlay } from "@/components/realtime-voice-overlay";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { useSessionStore } from "@/stores/session-store";
 import { useVoiceOptional } from "@/contexts/voice-context";
-import { createPolishRecordingHandler } from "./dictation-polish";
-import { useDictationPolishState } from "./dictation-polish-state";
+import { createRewriteRecordingHandler } from "./dictation-rewrite";
+import { useDictationRewrite, type DictationRewriteKind } from "@/voice/use-dictation-rewrite";
+import { NO_DICTATION_REWRITES, type DictationRewrites } from "@/voice/dictation-rewrites";
 import { useSettings } from "@/hooks/use-settings";
 import { useToast } from "@/contexts/toast-context";
 import { resolveVoiceUnavailableMessage } from "@/utils/server-info-capabilities";
@@ -209,6 +210,8 @@ export interface MessageInputProps {
   client: DaemonClient | null;
   /** Dictation start gate from host runtime (socket connected + directory ready). */
   isReadyForDictation?: boolean;
+  /** What the host can do with a recording besides inserting it. */
+  dictationRewrites?: DictationRewrites;
   placeholder?: string;
   autoFocus?: boolean;
   autoFocusKey?: string;
@@ -675,10 +678,10 @@ function MessageInputOverlay({
   onCancelRecording,
   onAcceptRecording,
   onAcceptAndSendRecording,
+  rewrites,
+  activeRewrite,
   onPolishRecording,
-  polishAvailable,
-  isPolishingRecording,
-  polishRecordingError,
+  onTranslateRecording,
   onRetryFailedRecording,
   onDiscardFailedRecording,
   onRealtimeVoiceStop,
@@ -706,10 +709,10 @@ function MessageInputOverlay({
   onCancelRecording: () => Promise<void>;
   onAcceptRecording: () => Promise<void>;
   onAcceptAndSendRecording: () => Promise<void>;
-  onPolishRecording?: () => Promise<void>;
-  polishAvailable?: boolean;
-  isPolishingRecording?: boolean;
-  polishRecordingError?: string | null;
+  rewrites: DictationRewrites;
+  activeRewrite: DictationRewriteKind | null;
+  onPolishRecording: () => Promise<void>;
+  onTranslateRecording: () => Promise<void>;
   onRetryFailedRecording: () => void;
   onDiscardFailedRecording: () => void;
   onRealtimeVoiceStop: () => void;
@@ -726,10 +729,10 @@ function MessageInputOverlay({
         onCancel={onCancelRecording}
         onAccept={onAcceptRecording}
         onAcceptAndSend={onAcceptAndSendRecording}
+        rewrites={rewrites}
+        activeRewrite={activeRewrite}
         onPolish={onPolishRecording}
-        polishAvailable={polishAvailable}
-        isPolishing={isPolishingRecording}
-        polishError={polishRecordingError}
+        onTranslate={onTranslateRecording}
         onRetry={dictationStatus === "failed" ? onRetryFailedRecording : undefined}
         onDiscard={dictationStatus === "failed" ? onDiscardFailedRecording : undefined}
       />
@@ -1394,6 +1397,7 @@ interface ResolvedMessageInputProps {
   onPasteImages: ((files: readonly NativePastedFile[]) => void) | undefined;
   client: DaemonClient | null;
   isReadyForDictation: boolean | undefined;
+  rewrites: DictationRewrites;
   placeholder: string | undefined;
   autoFocus: boolean;
   autoFocusKey: string | undefined;
@@ -1445,6 +1449,7 @@ function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInpu
     onPasteImages: props.onPasteImages,
     client: props.client,
     isReadyForDictation: props.isReadyForDictation,
+    rewrites: props.dictationRewrites ?? NO_DICTATION_REWRITES,
     placeholder: props.placeholder,
     autoFocus: props.autoFocus ?? false,
     autoFocusKey: props.autoFocusKey,
@@ -1534,6 +1539,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       onPasteImages,
       client,
       isReadyForDictation,
+      rewrites,
       placeholder,
       autoFocus,
       autoFocusKey,
@@ -1871,7 +1877,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       canConfirm: canConfirmDictation,
       enableDuration: true,
     });
-    const dictationPolish = useDictationPolishState(client);
+    const { activeRewrite, rewriteTranscript } = useDictationRewrite(client);
 
     const isRealtimeVoiceForCurrentAgent = computeIsRealtimeVoiceForAgent(
       voice,
@@ -1882,7 +1888,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       isDictating,
       isDictationProcessing,
       dictationStatus,
-      dictationPolish.isPolishing,
+      activeRewrite !== null,
     );
     const showRealtimeOverlay = isRealtimeVoiceForCurrentAgent;
     const showOverlay = showDictationOverlay || showRealtimeOverlay;
@@ -1954,22 +1960,37 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const setTranscriptAutoSend = useCallback((next: boolean) => {
       sendAfterTranscriptRef.current = next;
     }, []);
-    const handlePolishRecording = useMemo(
-      () =>
-        createPolishRecordingHandler({
-          confirmDictationForPolish,
-          polishTranscript: dictationPolish.polishTranscript,
-          clearPolishError: dictationPolish.clearPolishError,
-          handleDictationTranscript,
-          setAutoSend: setTranscriptAutoSend,
-        }),
+    const rewriteContext = useMemo(
+      () => ({
+        confirmDictation: confirmDictationForPolish,
+        rewriteTranscript,
+        onRewriteFailed: (kind: DictationRewriteKind) =>
+          toast.error(
+            t(
+              kind === "polish"
+                ? "message.dictation.polishFailed"
+                : "message.dictation.translateFailed",
+            ),
+          ),
+        handleDictationTranscript,
+        setAutoSend: setTranscriptAutoSend,
+      }),
       [
         confirmDictationForPolish,
-        dictationPolish.polishTranscript,
-        dictationPolish.clearPolishError,
         handleDictationTranscript,
+        rewriteTranscript,
         setTranscriptAutoSend,
+        t,
+        toast,
       ],
+    );
+    const handlePolishRecording = useMemo(
+      () => createRewriteRecordingHandler("polish", rewriteContext),
+      [rewriteContext],
+    );
+    const handleTranslateRecording = useMemo(
+      () => createRewriteRecordingHandler("translate", rewriteContext),
+      [rewriteContext],
     );
 
     const handleRetryFailedRecording = useCallback(() => {
@@ -2651,10 +2672,10 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             onCancelRecording={handleCancelRecording}
             onAcceptRecording={handleAcceptRecording}
             onAcceptAndSendRecording={handleAcceptAndSendRecording}
+            rewrites={rewrites}
+            activeRewrite={activeRewrite}
             onPolishRecording={handlePolishRecording}
-            polishAvailable={dictationPolish.supportsPolish}
-            isPolishingRecording={dictationPolish.isPolishing}
-            polishRecordingError={dictationPolish.polishError}
+            onTranslateRecording={handleTranslateRecording}
             onRetryFailedRecording={handleRetryFailedRecording}
             onDiscardFailedRecording={handleDiscardFailedRecording}
             onRealtimeVoiceStop={handleRealtimeVoiceStop}
@@ -2676,10 +2697,10 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         handleCancelRecording,
         handleAcceptRecording,
         handleAcceptAndSendRecording,
+        rewrites,
+        activeRewrite,
         handlePolishRecording,
-        dictationPolish.supportsPolish,
-        dictationPolish.isPolishing,
-        dictationPolish.polishError,
+        handleTranslateRecording,
         handleRetryFailedRecording,
         handleDiscardFailedRecording,
         handleRealtimeVoiceStop,

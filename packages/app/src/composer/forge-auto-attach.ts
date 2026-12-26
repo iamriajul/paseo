@@ -22,6 +22,11 @@ interface ComposerForgeAutoAttachInput {
   /** Whether links in the text become attachments: off for a composer that takes none. */
   enabled: boolean;
   text: string;
+  /**
+   * Text that arrived from another device together with its attachments. Its links are settled:
+   * attaching one again would bring back what the user removed there.
+   */
+  receivedText?: string;
   remoteUrl: string | null | undefined;
   attachments: UserComposerAttachment[];
   client: ForgeSearchClient | null;
@@ -93,6 +98,9 @@ export function useComposerForgeAutoAttach(
       previousTargetRef,
       removedRefKeys,
     });
+    for (const ref of extractForgeRefs(initial.receivedText ?? "", initial.remoteUrl)) {
+      removedRefKeys.add(forgeRefKey(ref));
+    }
     const refs = refsReadyForLookup({
       params: latestRef.current,
       removedRefKeys,

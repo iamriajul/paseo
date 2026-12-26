@@ -221,6 +221,14 @@ export const ru: TranslationResources = {
     },
   },
   composer: {
+    translate: {
+      done: "Переведено: {{language}}",
+      undo: "Отменить",
+    },
+    draftSync: {
+      changedElsewhere: "Этот черновик также изменён на другом устройстве",
+      useOther: "Взять другую версию",
+    },
     schedule: {
       schedulePrompt: "Запланировать запрос",
       editScheduledPrompt: "Редактировать запланированный запрос",
@@ -581,6 +589,9 @@ export const ru: TranslationResources = {
       polish: "Улучшить расшифровку с помощью ИИ",
       polishing: "Улучшаю расшифровку…",
       polishFailed: "Не удалось улучшить расшифровку",
+      translate: "Перевести: {{language}}",
+      translating: "Перевод: {{language}}…",
+      translateFailed: "Не удалось перевести. Исходный текст в поле ввода.",
       failed: "Диктовка не удалась: {{error}}",
       failedRetry: "Диктовка не удалась. Нажмите «Повторить».",
     },
@@ -3518,6 +3529,12 @@ export const ru: TranslationResources = {
         baseUrl: "Базовый URL",
         baseUrlHint:
           "Для серверов, совместимых с OpenAI. Оставьте пустым, чтобы использовать OpenAI.",
+      },
+      translate: {
+        label: "Язык перевода",
+        hint: "Язык, на который переводит кнопка «Перевести» при диктовке и в меню + поля ввода.",
+        modelMissing:
+          "Чтобы переводить, настройте на этом хосте CLIProxyAPI или собственную конечную точку метаданных.",
       },
       live: {
         enabled: "Живой голос",

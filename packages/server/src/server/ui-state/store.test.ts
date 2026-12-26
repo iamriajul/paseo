@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,10 +28,12 @@ describe("sanitizeUiStateKey", () => {
 describe("UiStateStore", () => {
   let home: string;
   let store: UiStateStore;
+  let now: number;
 
   beforeEach(async () => {
     home = await createTempDir("paseo-ui-state-", { cleanup: "manual" });
-    store = new UiStateStore(home);
+    now = Date.parse("2026-08-01T00:00:00.000Z");
+    store = new UiStateStore(home, () => now);
   });
 
   afterEach(async () => {
@@ -50,67 +54,89 @@ describe("UiStateStore", () => {
     expect(await store.get({ namespace: "composer", key: "agent:missing" })).toBeNull();
   });
 
-  it("LWW rejects older upsert", async () => {
+  const composer = { namespace: "composer" as const, key: "agent:agt_1" };
+  const draft = (text: string, updatedAt = "2000-01-01T00:00:00.000Z") => ({ text, updatedAt });
+  const readText = async () => (await store.get(composer))?.text;
+
+  it("orders edits by their age, whatever the senders' clocks say", async () => {
     await store.upsert({
-      namespace: "composer",
-      key: "agent:agt_1",
-      record: { text: "new", updatedAt: "2026-08-01T01:00:00.000Z" },
+      ...composer,
+      record: draft("typed just now", "2001-01-01T00:00:00.000Z"),
+      ageMs: 0,
     });
-    const result = await store.upsert({
-      namespace: "composer",
-      key: "agent:agt_1",
-      record: { text: "old", updatedAt: "2026-08-01T00:00:00.000Z" },
+    const older = await store.upsert({
+      ...composer,
+      record: draft("typed an hour ago", "2099-01-01T00:00:00.000Z"),
+      ageMs: 3_600_000,
     });
-    expect(result.applied).toBe(false);
-    expect((await store.get({ namespace: "composer", key: "agent:agt_1" }))?.text).toBe("new");
+    expect(older.applied).toBe(false);
+    expect(older.entry?.record?.text).toBe("typed just now");
+    expect(await readText()).toBe("typed just now");
   });
 
-  it("accepts newer upsert", async () => {
-    await store.upsert({
-      namespace: "composer",
-      key: "agent:agt_1",
-      record: { text: "old", updatedAt: "2026-08-01T00:00:00.000Z" },
-    });
-    const result = await store.upsert({
-      namespace: "composer",
-      key: "agent:agt_1",
-      record: { text: "new", updatedAt: "2026-08-01T01:00:00.000Z" },
-    });
+  it("takes an edit without an age as made now", async () => {
+    await store.upsert({ ...composer, record: draft("old", "2099-01-01T00:00:00.000Z") });
+    now += 1;
+    const result = await store.upsert({ ...composer, record: draft("new") });
     expect(result.applied).toBe(true);
-    expect((await store.get({ namespace: "composer", key: "agent:agt_1" }))?.text).toBe("new");
+    expect(await readText()).toBe("new");
   });
 
-  it("clear removes record", async () => {
-    const key = "review:workspace=ws1:mode=working:base=main:ignoreWhitespace=false";
-    await store.upsert({
-      namespace: "review",
-      key,
-      record: {
-        comments: [],
-        updatedAt: "2026-08-01T00:00:00.000Z",
-      },
+  it("applies an edit made on the version it holds, even if delay makes it look older", async () => {
+    const first = await store.upsert({ ...composer, record: draft("one"), ageMs: 0 });
+    const second = await store.upsert({
+      ...composer,
+      record: draft("one two"),
+      ageMs: 400,
+      baseUpdatedAt: first.entry?.updatedAt,
     });
-    await store.clear({
-      namespace: "review",
-      key,
-      updatedAt: "2026-08-01T00:00:01.000Z",
-    });
-    expect(await store.get({ namespace: "review", key })).toBeNull();
+    expect(second.applied).toBe(true);
+    expect(await readText()).toBe("one two");
+    expect(second.entry?.updatedAt).not.toBe(first.entry?.updatedAt);
   });
 
-  it("clear with older timestamp does not remove", async () => {
-    await store.upsert({
-      namespace: "composer",
-      key: "agent:agt_1",
-      record: { text: "keep", updatedAt: "2026-08-01T02:00:00.000Z" },
-    });
-    const result = await store.clear({
-      namespace: "composer",
-      key: "agent:agt_1",
-      updatedAt: "2026-08-01T01:00:00.000Z",
-    });
-    expect(result.applied).toBe(false);
-    expect((await store.get({ namespace: "composer", key: "agent:agt_1" }))?.text).toBe("keep");
+  it("accepts an edit over a record an earlier version stamped in the future", async () => {
+    await mkdir(join(home, "ui-state", "composer"), { recursive: true });
+    await writeFile(
+      join(home, "ui-state", "composer", "agent_agt_1.json"),
+      JSON.stringify({ key: composer.key, record: draft("stuck", "2099-01-01T00:00:00.000Z") }),
+    );
+    const result = await store.upsert({ ...composer, record: draft("moving on"), ageMs: 0 });
+    expect(result.applied).toBe(true);
+    expect(await readText()).toBe("moving on");
+  });
+
+  it("remembers a clear, so an older offline edit cannot bring the draft back", async () => {
+    await store.upsert({ ...composer, record: draft("sent"), ageMs: 0 });
+    now += 1000;
+    expect((await store.clear({ ...composer, ageMs: 0 })).applied).toBe(true);
+    expect(await store.get(composer)).toBeNull();
+    expect(await store.getEntry(composer)).toMatchObject({ record: null });
+    expect(await store.list({ namespace: "composer" })).toEqual([]);
+
+    const late = await store.upsert({ ...composer, record: draft("sent"), ageMs: 500 });
+    expect(late.applied).toBe(false);
+    now += 1000;
+    const fresh = await store.upsert({ ...composer, record: draft("next"), ageMs: 0 });
+    expect(fresh.applied).toBe(true);
+  });
+
+  it("does not clear text newer than the clear", async () => {
+    await store.upsert({ ...composer, record: draft("keep"), ageMs: 0 });
+    expect((await store.clear({ ...composer, ageMs: 5000 })).applied).toBe(false);
+    expect(await readText()).toBe("keep");
+  });
+
+  it("forgets clears after a month", async () => {
+    await store.upsert({ ...composer, record: draft("a"), ageMs: 0 });
+    await store.clear(composer);
+    now += 31 * 24 * 60 * 60 * 1000;
+    const restarted = new UiStateStore(home, () => now);
+    const other = { namespace: "composer" as const, key: "agent:agt_2" };
+    await restarted.upsert({ ...other, record: draft("b") });
+    await restarted.clear(other);
+    expect(await restarted.getEntry(composer)).toBeNull();
+    expect(await restarted.getEntry(other)).not.toBeNull();
   });
 
   it("lists entries filtered by keyPrefix", async () => {

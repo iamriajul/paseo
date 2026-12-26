@@ -56,6 +56,7 @@ export interface SeedDaemonClient {
     key: string;
     record: {
       text?: string;
+      attachments?: Array<Record<string, unknown>>;
       lifecycle?: "active";
       comments?: [];
       updatedAt: string;

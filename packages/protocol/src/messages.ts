@@ -2505,6 +2505,11 @@ export const VoiceDictationPolishRequestSchema = z.object({
   text: z.string(),
   requestId: z.string(),
 });
+export const VoiceDictationTranslateRequestSchema = z.object({
+  type: z.literal("voice.dictation.translate.request"),
+  text: z.string(),
+  requestId: z.string(),
+});
 
 export const ModelsDevLookupModelRequestSchema = z.object({
   type: z.literal("models.dev.lookup_model.request"),
@@ -4881,6 +4886,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   DictationStreamCancelMessageSchema,
   VoiceReadAloudRewriteRequestSchema,
   VoiceDictationPolishRequestSchema,
+  VoiceDictationTranslateRequestSchema,
   CreateAgentRequestMessageSchema,
   ListProviderModelsRequestMessageSchema,
   ListProviderModesRequestMessageSchema,
@@ -5660,6 +5666,8 @@ export const ServerInfoStatusPayloadSchema = z
         voiceReadAloudRewrite: z.boolean().optional(),
         // COMPAT(voiceDictationPolish): added in v0.10.0, remove gate after 2027-04-03 once daemon floor advertises it.
         voiceDictationPolish: z.boolean().optional(),
+        // COMPAT(voiceDictationTranslate): added in v0.22.905, remove gate after 2027-06-26 once daemon floor advertises it.
+        voiceDictationTranslate: z.boolean().optional(),
         // COMPAT(modelsDevLookup): added in v0.2.921, remove after 2027-02-05 once daemon floor >= v0.2.921.
         modelsDevLookup: z.boolean().optional(),
         // COMPAT(projectCustomIcon): added in v0.2.0, remove after 2027-01-20.
@@ -7459,6 +7467,21 @@ export const VoiceDictationPolishResponseSchema = z.object({
     .object({
       requestId: z.string(),
       polishedText: z.string().nullable(),
+      error: z
+        .object({
+          code: z.string(),
+          message: z.string(),
+        })
+        .nullable(),
+    })
+    .passthrough(),
+});
+export const VoiceDictationTranslateResponseSchema = z.object({
+  type: z.literal("voice.dictation.translate.response"),
+  payload: z
+    .object({
+      requestId: z.string(),
+      translatedText: z.string().nullable(),
       error: z
         .object({
           code: z.string(),
@@ -10172,6 +10195,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   MetadataCustomEndpointListModelsResponseSchema,
   VoiceReadAloudRewriteResponseSchema,
   VoiceDictationPolishResponseSchema,
+  VoiceDictationTranslateResponseSchema,
   ModelsDevLookupModelResponseSchema,
   ...SERVER_BROWSER_OUTBOUND_SCHEMAS,
   ReadProjectConfigResponseMessageSchema,

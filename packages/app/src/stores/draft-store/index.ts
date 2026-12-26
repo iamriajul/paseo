@@ -71,6 +71,16 @@ interface DraftStoreActions {
    * `editDraftText` for the input's own edits.
    */
   replaceDraftText: (input: { draftKey: string; text: string }) => void;
+  /**
+   * Puts the version saved on the host in the draft. `editedAt` is the time of the user's edit, so
+   * a version applied late does not pass for a new edit.
+   */
+  applyHostDraft: (input: {
+    draftKey: string;
+    draft: DraftInput;
+    editedAt: number;
+    includesAttachments: boolean;
+  }) => void;
   markDraftLifecycle: (input: { draftKey: string; lifecycle: DraftLifecycleState }) => void;
   clearDraftInput: (input: {
     draftKey: string;
@@ -94,6 +104,11 @@ interface DraftStoreRuntimeState {
   attachmentFocusRequestByDraftKey: Record<string, number>;
   /** Counts `replaceDraftText`, so a mounted input knows to show text it did not type. */
   textReplacementRequestByDraftKey: Record<string, number>;
+  /**
+   * Text that came with its attachments from another device. Its links were already turned into
+   * attachments there, or the user removed them.
+   */
+  receivedTextByDraftKey: Record<string, string>;
   /**
    * Kept beside the prompt so a composer that remounts finds it. Not persisted, and not cleared
    * with an emptied prompt: a plugin's choice outlives the text until the draft is sent.
@@ -298,6 +313,7 @@ export const useDraftStore = create<DraftStore>()(
       createModalDraft: null,
       attachmentFocusRequestByDraftKey: {},
       textReplacementRequestByDraftKey: {},
+      receivedTextByDraftKey: {},
       metadataByDraftKey: {},
 
       getDraftRevision: (draftKey) => {
@@ -404,6 +420,39 @@ export const useDraftStore = create<DraftStore>()(
             [draftKey]: (state.textReplacementRequestByDraftKey[draftKey] ?? 0) + 1,
           },
         }));
+      },
+
+      applyHostDraft: ({ draftKey, draft, editedAt, includesAttachments }) => {
+        cancelStagedDraftText(draftKey);
+        set((state) => {
+          const existing = state.drafts[draftKey];
+          const shownText = existing?.lifecycle === "active" ? existing.input.text : "";
+          const record = createDraftRecord({
+            draft,
+            lifecycle: hasDraftContent(draft) ? "active" : "abandoned",
+            previousVersion: existing?.version,
+          });
+          return {
+            drafts: { ...state.drafts, [draftKey]: { ...record, updatedAt: editedAt } },
+            ...(includesAttachments
+              ? {
+                  receivedTextByDraftKey: {
+                    ...state.receivedTextByDraftKey,
+                    [draftKey]: draft.text,
+                  },
+                }
+              : {}),
+            ...(shownText === draft.text
+              ? {}
+              : {
+                  textReplacementRequestByDraftKey: {
+                    ...state.textReplacementRequestByDraftKey,
+                    [draftKey]: (state.textReplacementRequestByDraftKey[draftKey] ?? 0) + 1,
+                  },
+                }),
+          };
+        });
+        scheduleAttachmentGc();
       },
 
       markDraftLifecycle: ({ draftKey, lifecycle }) => {

@@ -146,24 +146,15 @@ export function usePublishWorkingDiffAttachment({
     () => buildWorkspaceAttachmentScopeKey({ serverId, workspaceId, cwd }),
     [cwd, serverId, workspaceId],
   );
-  const setWorkspaceAttachments = useWorkspaceAttachmentsStore(
-    (state) => state.setWorkspaceAttachments,
-  );
-  const clearWorkspaceAttachments = useWorkspaceAttachmentsStore(
-    (state) => state.clearWorkspaceAttachments,
-  );
+  const setReviewAttachment = useWorkspaceAttachmentsStore((state) => state.setReviewAttachment);
 
   useEffect(() => {
     if (!enabled) {
       return;
     }
-    const attachments = attachment ? [attachment] : [];
-    setWorkspaceAttachments({ scopeKey, attachments });
+    setReviewAttachment({ scopeKey, attachment });
     return () => {
-      const current = useWorkspaceAttachmentsStore.getState().attachmentsByScope[scopeKey];
-      if (current === attachments) {
-        clearWorkspaceAttachments({ scopeKey });
-      }
+      setReviewAttachment({ scopeKey, attachment: null, ifCurrent: attachment });
     };
-  }, [attachment, clearWorkspaceAttachments, enabled, scopeKey, setWorkspaceAttachments]);
+  }, [attachment, enabled, scopeKey, setReviewAttachment]);
 }

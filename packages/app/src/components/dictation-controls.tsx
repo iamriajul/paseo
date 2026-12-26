@@ -1,18 +1,23 @@
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { View, Text, Pressable } from "react-native";
 import { StyleSheet, useUnistyles, withUnistyles } from "react-native-unistyles";
 import X from "lucide-react-native/icons/x";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
 import RefreshCcw from "lucide-react-native/icons/refresh-ccw";
 import Check from "lucide-react-native/icons/check";
+import Languages from "lucide-react-native/icons/languages";
 import Mic from "lucide-react-native/icons/mic";
 import Pencil from "lucide-react-native/icons/pencil";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import type { Theme } from "@/styles/theme";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { NO_DICTATION_REWRITES, type DictationRewrites } from "@/voice/dictation-rewrites";
+import type { DictationRewriteKind } from "@/voice/use-dictation-rewrite";
 import { VolumeMeter } from "./volume-meter";
-import { FOOTER_HEIGHT } from "@/constants/layout";
+import { FOOTER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
 import type { DictationStatus } from "@/hooks/use-dictation";
 
 interface DictationControlsProps {
@@ -28,10 +33,11 @@ interface DictationControlsProps {
   onAcceptAndSend: () => void;
   onRetry?: () => void;
   onDiscard?: () => void;
+  rewrites?: DictationRewrites;
+  /** The rewrite the host is working on, after the recording stopped. */
+  activeRewrite?: DictationRewriteKind | null;
   onPolish?: () => void;
-  polishAvailable?: boolean;
-  isPolishing?: boolean;
-  polishError?: string | null;
+  onTranslate?: () => void;
   disabled?: boolean;
 }
 
@@ -163,18 +169,16 @@ export function DictationOverlay({
   onAcceptAndSend,
   onRetry,
   onDiscard,
+  rewrites = NO_DICTATION_REWRITES,
+  activeRewrite = null,
   onPolish,
-  polishAvailable,
-  isPolishing,
-  polishError,
+  onTranslate,
 }: Omit<DictationControlsProps, "onStart" | "disabled" | "transcript"> & { errorText?: string }) {
   const { theme } = useUnistyles();
   const { t } = useTranslation();
   const isFailed = status === "failed";
-  const isPolishingActive = isPolishing === true;
-  const showActiveState = isRecording || isProcessing || isFailed || isPolishingActive;
-  const showPolishAction = Boolean(polishAvailable && onPolish);
-  const actionsDisabled = isProcessing || isPolishingActive;
+  const showActiveState = isRecording || isProcessing || isFailed || activeRewrite !== null;
+  const actionsDisabled = isProcessing || activeRewrite !== null;
   const handleCancel = isFailed && onDiscard ? onDiscard : onCancel;
 
   const containerStyle = useMemo(
@@ -197,6 +201,7 @@ export function DictationOverlay({
   if (!showActiveState) {
     return null;
   }
+  const rewriteStatus = describeRewrite(t, activeRewrite, rewrites);
 
   return (
     <View style={containerStyle}>
@@ -216,7 +221,7 @@ export function DictationOverlay({
         isPaused={status === "paused"}
         isFailed={isFailed}
         errorText={errorText}
-        polishError={polishError}
+        rewriteStatus={rewriteStatus}
       />
 
       <View style={overlayStyles.actionButtonsContainer}>
@@ -225,7 +230,6 @@ export function DictationOverlay({
             <LoadingSpinner size="small" color={theme.colors.accentForeground} />
           </View>
         ) : null}
-        <DictationOverlayPolishStatus isPolishingActive={isPolishingActive} isFailed={isFailed} />
         {!actionsDisabled && isFailed ? (
           <Pressable
             onPress={onRetry}
@@ -250,11 +254,16 @@ export function DictationOverlay({
                 strokeWidth={2.5}
               />
             </Pressable>
-            <DictationPolishAction
-              visible={showPolishAction}
-              onPolish={onPolish}
-              polishLabel={t("message.dictation.polish")}
-            />
+            {rewrites.polish && onPolish ? (
+              <DictationPolishAction onPolish={onPolish} label={t("message.dictation.polish")} />
+            ) : null}
+            {rewrites.translateTo && onTranslate ? (
+              <DictationTranslateAction
+                onTranslate={onTranslate}
+                code={rewrites.translateTo.code}
+                label={t("message.dictation.translate", { language: rewrites.translateTo.name })}
+              />
+            ) : null}
             <Pressable
               onPress={onAcceptAndSend}
               accessibilityRole="button"
@@ -276,33 +285,49 @@ function DictationOverlayTranscript({
   isPaused,
   isFailed,
   errorText,
-  polishError,
+  rewriteStatus,
 }: {
   volume: number;
   duration: number;
   isPaused: boolean;
   isFailed: boolean;
   errorText?: string;
-  polishError?: string | null;
+  rewriteStatus: string | null;
 }) {
   const { theme } = useUnistyles();
   const { t } = useTranslation();
+  // Up to four actions share a phone's width with the meter, which leaves no room beside it.
+  const isCompact = useIsCompactFormFactor();
   const timerTextStyle = useMemo(
-    () => [overlayStyles.timerText, { color: theme.colors.accentForeground }],
-    [theme.colors.accentForeground],
+    () => [
+      overlayStyles.timerText,
+      isCompact && overlayStyles.timerTextCompact,
+      { color: theme.colors.accentForeground },
+    ],
+    [isCompact, theme.colors.accentForeground],
   );
   const transcriptTextStyle = useMemo(
     () => [overlayStyles.transcriptText, { color: theme.colors.accentForeground, opacity: 0.95 }],
     [theme.colors.accentForeground],
   );
+  if (rewriteStatus) {
+    return (
+      <View style={overlayStyles.centerContainer}>
+        <Text numberOfLines={2} style={transcriptTextStyle}>
+          {rewriteStatus}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={overlayStyles.centerContainer}>
-      <View style={overlayStyles.meterRow}>
+      <View style={isCompact ? overlayStyles.meterStack : overlayStyles.meterRow}>
         <VolumeMeter
           volume={volume}
           isMuted={false}
           isSpeaking={false}
           orientation="horizontal"
+          variant={isCompact ? "compact" : "default"}
           color={theme.colors.accentForeground}
         />
         <Text style={timerTextStyle}>{formatDuration(duration)}</Text>
@@ -319,62 +344,81 @@ function DictationOverlayTranscript({
             : t("message.dictation.failedRetry")}
         </Text>
       ) : null}
-      {polishError && !isFailed ? (
-        <Text numberOfLines={2} style={transcriptTextStyle}>
-          {polishError}
-        </Text>
-      ) : null}
     </View>
   );
 }
 
-function DictationOverlayPolishStatus({
-  isPolishingActive,
-  isFailed,
-}: {
-  isPolishingActive: boolean;
-  isFailed: boolean;
-}) {
-  const { theme } = useUnistyles();
-  const { t } = useTranslation();
-  const statusTextStyle = useMemo(
-    () => [overlayStyles.transcriptText, { color: theme.colors.accentForeground, opacity: 0.95 }],
-    [theme.colors.accentForeground],
-  );
-  if (!isPolishingActive || isFailed) {
-    return null;
-  }
-  return <Text style={statusTextStyle}>{t("message.dictation.polishing")}</Text>;
+function describeRewrite(
+  t: TFunction,
+  activeRewrite: DictationRewriteKind | null,
+  rewrites: DictationRewrites,
+): string | null {
+  if (activeRewrite === null) return null;
+  if (activeRewrite === "polish") return t("message.dictation.polishing");
+  return t("message.dictation.translating", { language: rewrites.translateTo?.name ?? "" });
 }
 
-function DictationPolishAction({
-  visible,
-  onPolish,
-  polishLabel,
-}: {
-  visible: boolean;
-  onPolish?: () => void;
-  polishLabel: string;
-}) {
+function DictationPolishAction({ onPolish, label }: { onPolish: () => void; label: string }) {
   const { theme } = useUnistyles();
-  if (!visible) {
-    return null;
-  }
   return (
-    <Pressable
-      onPress={onPolish}
-      accessibilityRole="button"
-      accessibilityLabel={polishLabel}
-      style={[overlayStyles.actionButton, OVERLAY_ACCEPT_BUTTON_BG]}
-      testID="dictation-polish"
-    >
+    <DictationRewriteButton onPress={onPolish} label={label} testID="dictation-polish">
       <View style={overlayStyles.sparkleBadge}>
         <Pencil size={theme.iconSize.lg} color={theme.colors.accentForeground} strokeWidth={2.5} />
         <View style={overlayStyles.sparkleOverlay}>
           <ThemedSparklesIcon size={12} uniProps={sparklesColorMapping} />
         </View>
       </View>
-    </Pressable>
+    </DictationRewriteButton>
+  );
+}
+
+/** The code names the language on the button itself, since a phone has no tooltip. */
+function DictationTranslateAction({
+  onTranslate,
+  code,
+  label,
+}: {
+  onTranslate: () => void;
+  code: string;
+  label: string;
+}) {
+  const { theme } = useUnistyles();
+  return (
+    <DictationRewriteButton onPress={onTranslate} label={label} testID="dictation-translate">
+      <Languages size={theme.iconSize.md} color={theme.colors.accentForeground} strokeWidth={2.5} />
+      <Text style={overlayStyles.languageCode}>{code.split("-")[0]!.toUpperCase()}</Text>
+    </DictationRewriteButton>
+  );
+}
+
+function DictationRewriteButton({
+  onPress,
+  label,
+  testID,
+  children,
+}: {
+  onPress: () => void;
+  label: string;
+  testID: string;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip delayDuration={300} enabledOnDesktop enabledOnMobile={false}>
+      <TooltipTrigger asChild>
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          style={REWRITE_BUTTON_STYLE}
+          testID={testID}
+        >
+          {children}
+        </Pressable>
+      </TooltipTrigger>
+      <TooltipContent side="top" align="center" offset={8}>
+        <Text style={overlayStyles.tooltipText}>{label}</Text>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -480,10 +524,17 @@ const overlayStyles = StyleSheet.create((theme) => ({
     justifyContent: "center",
     gap: theme.spacing[4],
   },
+  meterStack: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
   timerText: {
     fontSize: theme.fontSize.lg,
     fontWeight: theme.fontWeight.semibold,
     fontVariant: ["tabular-nums"],
+  },
+  timerTextCompact: {
+    fontSize: theme.fontSize.sm,
   },
   transcriptText: {
     fontSize: theme.fontSize.base,
@@ -513,6 +564,16 @@ const overlayStyles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  languageCode: {
+    color: theme.colors.accentForeground,
+    fontSize: 10,
+    fontWeight: theme.fontWeight.semibold,
+    lineHeight: 12,
+  },
+  tooltipText: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.sm,
+  },
   sparkleBadge: {
     position: "relative",
     alignItems: "center",
@@ -526,6 +587,7 @@ const overlayStyles = StyleSheet.create((theme) => ({
 }));
 
 const OVERLAY_ACCEPT_BUTTON_BG = { backgroundColor: "rgba(255, 255, 255, 0.25)" };
+const REWRITE_BUTTON_STYLE = [overlayStyles.actionButton, OVERLAY_ACCEPT_BUTTON_BG];
 
 const ThemedSparklesIcon = withUnistyles(Sparkles);
 const sparklesColorMapping = (theme: Theme) => ({ color: theme.colors.accentForeground });

@@ -1,4 +1,5 @@
 import { AgentMessageSchema } from "./agent-message.js";
+import { SessionInsightsSchema, SessionRequestFilterSchema } from "./session-insights.js";
 import {
   AgentQueueCollection,
   ArchivedAgentHead,
@@ -2795,6 +2796,37 @@ export const AgentPromptCacheHistoryRequestMessageSchema = z.object({
   agentId: z.string(),
 });
 
+/** What insights are computed over, and what a request with no recorded model or TTL ran on. */
+const SessionInsightsScopeSchema = {
+  agentId: z.string(),
+  /** Absent bounds mean the start and the end of the session. */
+  fromMs: z.number().optional(),
+  toMs: z.number().optional(),
+  cacheWindowMs: z.number(),
+  model: z.string().optional(),
+};
+
+export const AgentInsightsGetRequestMessageSchema = z.object({
+  type: z.literal("agent.insights.get.request"),
+  requestId: z.string(),
+  ...SessionInsightsScopeSchema,
+  /** Only this much of the session's end, instead of `fromMs`: a live session's end moves. */
+  lastMs: z.number().optional(),
+  /** Slots the time axis has room for. */
+  maxSlots: z.number(),
+  /** Minutes the viewer's clock is ahead of UTC, so hour and day slots start on the hour and day. */
+  utcOffsetMinutes: z.number().optional(),
+});
+
+export const AgentInsightsRequestsListRequestMessageSchema = z.object({
+  type: z.literal("agent.insights.requests.list.request"),
+  requestId: z.string(),
+  ...SessionInsightsScopeSchema,
+  filter: SessionRequestFilterSchema,
+  /** Newest requests to return. */
+  limit: z.number(),
+});
+
 export const GatewayStatsGetRequestMessageSchema = z.object({
   type: z.literal("cliproxyapi.stats.get.request"),
   requestId: z.string(),
@@ -4946,6 +4978,8 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   ProviderUsageResetQuotaRequestMessageSchema,
   GatewayQuotaGetRequestMessageSchema,
   AgentPromptCacheHistoryRequestMessageSchema,
+  AgentInsightsGetRequestMessageSchema,
+  AgentInsightsRequestsListRequestMessageSchema,
   AgentPromptCacheClearMissesRequestMessageSchema,
   ResumeAgentRequestMessageSchema,
   GatewayStatsGetRequestMessageSchema,
@@ -5517,6 +5551,9 @@ export const ServerInfoStatusPayloadSchema = z
         cliproxyapiQuota: z.boolean().optional(),
         // COMPAT(promptCacheInsights): added in v0.14.902, drop the gate once daemon floor >= v0.14.902.
         promptCacheInsights: z.boolean().optional(),
+        // COMPAT(sessionInsights): added in v0.22.905, drop gate after 2027-06-26. The host sums
+        // up the session (agent.insights.*) instead of sending its whole request journal.
+        sessionInsights: z.boolean().optional(),
         // COMPAT(promptCacheClearMisses): added in v0.14.908, drop gate after 2027-05-01.
         promptCacheClearMisses: z.boolean().optional(),
         // COMPAT(cacheWarmMaxPings): added in v0.15.902, drop gate after 2027-05-01.
@@ -9425,6 +9462,40 @@ export const AgentPromptCacheHistoryResponseMessageSchema = z.object({
   }),
 });
 
+export const AgentInsightsGetResponseMessageSchema = z.object({
+  type: z.literal("agent.insights.get.response"),
+  payload: z.object({
+    requestId: z.string(),
+    agentId: z.string(),
+    /** Null when nothing was recorded for the agent yet, or on an error. */
+    insights: SessionInsightsSchema.nullable(),
+    error: z.string().nullable(),
+  }),
+});
+
+export const AgentInsightsRequestsListResponseMessageSchema = z.object({
+  type: z.literal("agent.insights.requests.list.response"),
+  payload: z.object({
+    requestId: z.string(),
+    agentId: z.string(),
+    /** Newest first, up to the limit asked for. */
+    requests: z.array(
+      z.object({
+        entry: PromptCacheHistoryEntrySchema,
+        /** The CLIProxyAPI account switch charged with this request's miss. */
+        switchedAccount: GatewayAccountChangeSchema.optional(),
+        /** Why the warm-up let the cache expire before this request. */
+        warmUpStop: CacheWarmStopSchema.optional(),
+      }),
+    ),
+    /** Requests in the range that match the filter, returned or not. */
+    total: z.number(),
+    /** A warm-up stop no request has followed yet: why the cache is expiring now. */
+    openWarmUpStop: CacheWarmStopSchema.optional(),
+    error: z.string().nullable(),
+  }),
+});
+
 export const GatewayStatsSampleSchema = z.object({
   model: z.string(),
   alias: z.string().optional(),
@@ -10364,6 +10435,8 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   ProviderUsageResetQuotaResponseMessageSchema,
   GatewayQuotaGetResponseMessageSchema,
   AgentPromptCacheHistoryResponseMessageSchema,
+  AgentInsightsGetResponseMessageSchema,
+  AgentInsightsRequestsListResponseMessageSchema,
   AgentPromptCacheClearMissesResponseMessageSchema,
   ListCommandsResponseSchema,
   ListTerminalsResponseSchema,
@@ -10647,6 +10720,14 @@ export type GatewaySessionRouteGetResponseMessage = z.infer<
   typeof GatewaySessionRouteGetResponseMessageSchema
 >;
 export type GatewayQuotaGetResponseMessage = z.infer<typeof GatewayQuotaGetResponseMessageSchema>;
+export type AgentInsightsGetRequestMessage = z.infer<typeof AgentInsightsGetRequestMessageSchema>;
+export type AgentInsightsRequestsListRequestMessage = z.infer<
+  typeof AgentInsightsRequestsListRequestMessageSchema
+>;
+export type AgentInsightsGetResponseMessage = z.infer<typeof AgentInsightsGetResponseMessageSchema>;
+export type AgentInsightsRequestsListResponseMessage = z.infer<
+  typeof AgentInsightsRequestsListResponseMessageSchema
+>;
 export type AgentPromptCacheHistoryResponseMessage = z.infer<
   typeof AgentPromptCacheHistoryResponseMessageSchema
 >;

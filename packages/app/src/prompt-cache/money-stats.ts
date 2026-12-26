@@ -1,7 +1,9 @@
 import {
   CACHE_WRITE_MULTIPLIER,
+  createRequestPricer,
   resolveClaudeTokenPrices,
   type ClaudeTokenPrices,
+  type RequestPricer,
 } from "@getpaseo/protocol/claude-pricing";
 import {
   FIVE_MINUTE_CACHE_WINDOW_MS,
@@ -10,8 +12,8 @@ import {
   type PromptCacheTtl,
   type PromptCacheWindows,
 } from "@getpaseo/protocol/agent-cache-warm";
+import type { SessionInsightsCost } from "@getpaseo/protocol/session-insights";
 import type { Agent } from "@/stores/session-store";
-import { createRequestPricer, type RequestPricer } from "./prompt-cache-insights";
 import type { NextMessageCost } from "./next-message-cost";
 
 /**
@@ -116,4 +118,15 @@ export function estimateWarmUpStretchCostUsd(input: {
     input.price,
     (entry, atMs) => entry.kind === "warm-up" && atMs >= firstAtMs && atMs <= lastAtMs,
   );
+}
+
+/**
+ * What a million input tokens of work really cost: all input spend, warm-ups included, over the
+ * input of the requests that were not warm-ups. Null before any priced work.
+ */
+export function effectiveInputUsdPerMTok(
+  cost: Pick<SessionInsightsCost, "warmUpUsd" | "workUsd" | "workInputTokens">,
+): number | null {
+  if (cost.workInputTokens <= 0) return null;
+  return ((cost.warmUpUsd + cost.workUsd) / cost.workInputTokens) * 1_000_000;
 }

@@ -2967,6 +2967,8 @@ export class VoiceAssistantWebSocketServer {
         cliproxyapiQuota: true,
         // COMPAT(promptCacheInsights): added in v0.14.902, drop the gate once daemon floor >= v0.14.902.
         promptCacheInsights: true,
+        // COMPAT(sessionInsights): added in v0.22.905, drop gate after 2027-06-26.
+        sessionInsights: true,
         // COMPAT(promptCacheClearMisses): added in v0.14.908, drop gate after 2027-05-01.
         promptCacheClearMisses: true,
         // COMPAT(cliproxyapiStats): added in v0.9.910, drop the gate once daemon floor >= v0.9.910.

@@ -11,6 +11,7 @@ import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
 import type { AgentRateLimitAutoResumeManager } from "./agent-rate-limit-auto-resume.js";
 import type { AgentCacheWarmManager } from "./agent-cache-warm.js";
 import type { PromptCacheJournal, PromptCacheJournalHistory } from "./prompt-cache-journal.js";
+import type { InsightsTask, SessionInsightsReader } from "./session-insights/index.js";
 import {
   CLAUDE_CACHE_WARM_FEATURE_ID,
   CLAUDE_PROMPT_CACHE_TTL_FEATURE_ID,
@@ -1641,6 +1642,7 @@ export class AgentManager {
   private cacheWarmManager: AgentCacheWarmManager | null = null;
   private readonly claudeForkSdk: ClaudeRewindSdk;
   private promptCacheJournal: PromptCacheJournal | null = null;
+  private sessionInsights: SessionInsightsReader | null = null;
   private cacheMissLimit: CacheMissLimit | null = null;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
   private readonly beforeSteerUnavailableFallback?: AgentManagerOptions["beforeSteerUnavailableFallback"];
@@ -1748,7 +1750,10 @@ export class AgentManager {
    */
   async readPromptCacheHistory(agentId: string): Promise<PromptCacheJournalHistory> {
     const journaled = await this.promptCacheJournal?.read(agentId);
-    if (journaled) return journaled;
+    return journaled ?? (await this.snapshotPromptCacheHistory(agentId));
+  }
+
+  private async snapshotPromptCacheHistory(agentId: string): Promise<PromptCacheJournalHistory> {
     const agent = this.agents.get(agentId) ?? (await this.registry?.get(agentId));
     return {
       requests: agent?.promptCache?.history ?? [],
@@ -1756,6 +1761,37 @@ export class AgentManager {
       accounts: agent?.gatewayAccounts ?? [],
       warmUpStops: [],
     };
+  }
+
+  setSessionInsights(reader: SessionInsightsReader | null): void {
+    this.sessionInsights = reader;
+  }
+
+  /** What the session did over a stretch of time, read and summed up off the daemon's thread. */
+  async readSessionInsights(
+    input: Omit<
+      Extract<InsightsTask, { kind: "summary" }>,
+      "journalFile" | "snapshot" | "busy" | "kind"
+    >,
+  ) {
+    const source = await this.insightsSource(input.agentId);
+    const busy = this.agents.get(input.agentId)?.lifecycle === "running";
+    return source.reader.run<"summary">({ ...input, ...source.files, kind: "summary", busy });
+  }
+
+  async listSessionRequests(
+    input: Omit<Extract<InsightsTask, { kind: "requests" }>, "journalFile" | "snapshot" | "kind">,
+  ) {
+    const source = await this.insightsSource(input.agentId);
+    return source.reader.run<"requests">({ ...input, ...source.files, kind: "requests" });
+  }
+
+  private async insightsSource(agentId: string) {
+    const [reader, journal] = [this.sessionInsights, this.promptCacheJournal];
+    if (!reader || !journal) throw new Error("Session insights are not available on this host");
+    const journalFile = await journal.settledFile(agentId);
+    const snapshot = await this.snapshotPromptCacheHistory(agentId);
+    return { reader, files: { journalFile, snapshot } };
   }
 
   getCacheWarmManager(): AgentCacheWarmManager | null {

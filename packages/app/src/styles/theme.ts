@@ -224,6 +224,21 @@ const darkStatusDotColors = {
   statusDotRunning: "#5caaf6",
 };
 
+// Chart series — three hues for "which kind", never for a state, so none is a status color.
+// Validated as a set on each band's surfaces: every pair stays apart for color-blind readers. A
+// fourth hue breaks that, so a fourth series is foregroundMuted ("other").
+const lightChartColors = {
+  chartBlue: "#257de0",
+  chartOrange: "#f47230",
+  chartAqua: "#00b894",
+};
+
+const darkChartColors = {
+  chartBlue: "#338ced",
+  chartOrange: "#e76624",
+  chartAqua: "#00a888",
+};
+
 export interface LightThemeConfig {
   surface0: string;
   surface1: string;
@@ -331,6 +346,7 @@ export function buildLightSemanticColors(tint: LightThemeConfig) {
     ...lightStatusColors,
     ...lightStatusTints,
     ...lightStatusDotColors,
+    ...lightChartColors,
 
     terminal: {
       background: tint.surface0,
@@ -478,6 +494,7 @@ export function buildDarkSemanticColors(tint: DarkThemeConfig) {
     ...darkStatusColors,
     ...darkStatusTints,
     ...darkStatusDotColors,
+    ...darkChartColors,
 
     terminal: {
       background: tint.surface0,

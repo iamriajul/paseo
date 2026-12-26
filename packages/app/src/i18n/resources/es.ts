@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
 export const es: TranslationResources = {
@@ -4847,6 +4848,7 @@ export const es: TranslationResources = {
     retry: "Reintentar",
   },
   mcpServer: mcpServer.es,
+  sessionInsights: sessionInsights.es,
   workspaceLinks: {
     hostUnavailable: "Ese host no está conectado. Conéctalo y vuelve a probar el enlace.",
     workspaceMissing: "No se encontró ese espacio de trabajo. Puede que se haya archivado.",

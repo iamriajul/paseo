@@ -3,13 +3,10 @@ import type { PromptCacheHistoryEntry } from "@getpaseo/protocol/agent-cache-war
 import {
   describeReportedCost,
   describeRequest,
-  indexSwitchMisses,
-  matchesRequestFilter,
-  sliceInsightsRange,
   spansSeveralDays,
   formatListTime,
 } from "./prompt-cache-explorer";
-import { createRequestPricer } from "./prompt-cache-insights";
+import { createRequestPricer } from "@getpaseo/protocol/claude-pricing";
 
 const MINUTE = 60_000;
 const FIVE_MINUTES = 5 * MINUTE;
@@ -34,41 +31,6 @@ function request(
     ...overrides,
   };
 }
-
-describe("sliceInsightsRange", () => {
-  const shown = [request(0), request(1), request(2), request(3)];
-  const compactions = [
-    { at: at(0) + "x", trigger: "manual" as const },
-    { at: at(2) + "x", trigger: "auto" as const },
-  ];
-
-  it("keeps a compaction in the range whose write followed it", () => {
-    const zoomed = sliceInsightsRange({ shown, compactions, range: { start: 1, end: 3 } });
-    expect(zoomed.requests.map((entry) => entry.at)).toEqual([at(1), at(2)]);
-    expect(zoomed.compactions.map((compaction) => compaction.trigger)).toEqual(["manual"]);
-  });
-
-  it("keeps a trailing compaction no request has followed in the last range", () => {
-    const tail = sliceInsightsRange({ shown, compactions, range: { start: 3, end: 4 } });
-    expect(tail.compactions.map((compaction) => compaction.trigger)).toEqual(["auto"]);
-  });
-});
-
-describe("matchesRequestFilter", () => {
-  it("finds misses, warm-ups and turns", () => {
-    const miss = request(10, {
-      kind: "turn",
-      readTokens: 0,
-      writeTokens: 451_000,
-      gapMs: 30 * MINUTE,
-    });
-    const warmUp = request(11, { kind: "warm-up" });
-    expect(matchesRequestFilter(miss, "misses")).toBe(true);
-    expect(matchesRequestFilter(warmUp, "misses")).toBe(false);
-    expect(matchesRequestFilter(warmUp, "warm-ups")).toBe(true);
-    expect(matchesRequestFilter(miss, "turns")).toBe(true);
-  });
-});
 
 describe("describeRequest", () => {
   const price = createRequestPricer({ fallbackModel: null, fallbackTtl: "5m" });
@@ -102,14 +64,15 @@ describe("describeRequest", () => {
     });
     const row = describeRequest({ entry, price, cacheWindowMs: FIVE_MINUTES });
     expect(row).toMatchObject({ outcome: "miss · did not keep the cache", tone: "miss" });
-    expect(matchesRequestFilter(entry, "misses")).toBe(true);
   });
 
   it("charges a miss inside the cache window to the account switch that caused it", () => {
     const entry = request(40, { readTokens: 0, writeTokens: 120_000, gapMs: 2 * MINUTE });
-    const switches = indexSwitchMisses([
-      { at: at(39), account: "u***a@example.com" },
-      {
+    const row = describeRequest({
+      entry,
+      price,
+      cacheWindowMs: FIVE_MINUTES,
+      switchedAccount: {
         at: at(40),
         account: "u***b@example.com",
         from: "u***a@example.com",
@@ -117,12 +80,6 @@ describe("describeRequest", () => {
         statusCode: 429,
         missAt: entry.at,
       },
-    ]);
-    const row = describeRequest({
-      entry,
-      price,
-      cacheWindowMs: FIVE_MINUTES,
-      switchedAccount: switches.get(entry.at),
     });
     expect(row).toMatchObject({ outcome: "miss · account switched", tone: "miss" });
     expect(row.detail).toMatch(

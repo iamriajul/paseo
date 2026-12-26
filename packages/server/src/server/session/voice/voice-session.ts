@@ -125,6 +125,18 @@ function convertPCMToWavBuffer(
   return wavBuffer;
 }
 
+type RestoredAgentConfig = Pick<AgentSessionConfig, "systemPrompt" | "toolPolicy">;
+
+const RESTORE_AFTER_RUN_POLL_MS = 1_000;
+
+/** Shared by all sessions: another device may start voice mode on the agent before its restore runs. */
+const pendingRestores = new Map<string, NodeJS.Timeout>();
+
+function cancelPendingRestore(agentId: string): void {
+  clearInterval(pendingRestores.get(agentId));
+  pendingRestores.delete(agentId);
+}
+
 /**
  * The agent-facing operations VoiceSession needs from the session that owns it.
  * VoiceSession owns all voice/audio state; it reaches back through this narrow
@@ -520,6 +532,7 @@ export class VoiceSession {
 
   private async enableVoiceModeForAgent(agentId: string): Promise<string> {
     const startedAt = Date.now();
+    cancelPendingRestore(agentId);
     this.sessionLogger.info({ agentId }, "enableVoiceModeForAgent.ensureAgentLoaded.start");
     const existing = await this.host.loadAgent(agentId);
     if (this.closed) throw new Error("Voice source is closed");
@@ -630,26 +643,46 @@ export class VoiceSession {
         systemPrompt: buildVoiceModeSystemPrompt(baseConfig.systemPrompt, false),
         toolPolicy: baseConfig.toolPolicy,
       };
-      try {
-        await this.host.reloadAgentSession(agentId, restoredConfig);
-      } catch (error) {
-        this.sessionLogger.warn(
-          { err: error, agentId },
-          "Failed to reload agent while disabling voice mode, restoring its stored config instead",
-        );
-        try {
-          await this.host.rewriteClosedAgentConfig({ agentId, config: restoredConfig });
-        } catch (rewriteError) {
-          this.sessionLogger.error(
-            { err: rewriteError, agentId },
-            "Failed to restore agent config while disabling voice mode",
-          );
-        }
+      if (this.host.hasActiveAgentRun(agentId)) {
+        this.restoreAgentConfigAfterRun(agentId, restoredConfig);
+      } else {
+        await this.restoreAgentConfig(agentId, restoredConfig);
       }
     }
 
     this.voiceModeBaseConfig = null;
     this.voiceModeAgentId = null;
+  }
+
+  /** Restoring reloads the agent, which would cut off the work the user leaves running. */
+  private restoreAgentConfigAfterRun(agentId: string, config: RestoredAgentConfig): void {
+    cancelPendingRestore(agentId);
+    const timer = setInterval(() => {
+      if (this.host.hasActiveAgentRun(agentId)) return;
+      cancelPendingRestore(agentId);
+      void this.restoreAgentConfig(agentId, config);
+    }, RESTORE_AFTER_RUN_POLL_MS);
+    timer.unref();
+    pendingRestores.set(agentId, timer);
+  }
+
+  private async restoreAgentConfig(agentId: string, config: RestoredAgentConfig): Promise<void> {
+    try {
+      await this.host.reloadAgentSession(agentId, config);
+    } catch (error) {
+      this.sessionLogger.warn(
+        { err: error, agentId },
+        "Failed to reload agent while disabling voice mode, restoring its stored config instead",
+      );
+      try {
+        await this.host.rewriteClosedAgentConfig({ agentId, config });
+      } catch (rewriteError) {
+        this.sessionLogger.error(
+          { err: rewriteError, agentId },
+          "Failed to restore agent config while disabling voice mode",
+        );
+      }
+    }
   }
 
   private handleDictationManagerMessage(msg: DictationStreamOutboundMessage): void {

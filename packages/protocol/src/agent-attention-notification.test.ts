@@ -145,6 +145,18 @@ describe("buildAgentAttentionNotificationPayload", () => {
       },
     });
   });
+
+  it("says a blocked agent was stopped for its cache misses, not that it hit an error", () => {
+    const payload = buildAgentAttentionNotificationPayload({
+      reason: "error",
+      serverId: "server-1",
+      workspaceId: "workspace-1",
+      agentId: "agent-1",
+      cacheMissBlock: { misses: 11 },
+    });
+    expect(payload.title).toBe("Agent needs attention");
+    expect(payload.body).toBe("Stopped after 11 cache misses. Open the chat to clear them.");
+  });
 });
 
 describe("findLatestAssistantMessageFromTimeline", () => {

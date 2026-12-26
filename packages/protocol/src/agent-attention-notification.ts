@@ -23,6 +23,8 @@ interface BuildAgentAttentionNotificationPayloadInput {
   agentId: string;
   assistantMessage?: string | null;
   permissionRequest?: NotificationPermissionRequest | null;
+  /** Set while the host's cache miss limit holds the agent; it says why an "error" was raised. */
+  cacheMissBlock?: { misses: number } | null;
 }
 
 export interface NotificationPermissionRequest {
@@ -192,6 +194,9 @@ function resolveAgentAttentionPreview(
   }
   if (input.reason === "permission") {
     return buildNotificationPreview(buildPermissionDetails(input.permissionRequest));
+  }
+  if (input.cacheMissBlock) {
+    return `Stopped after ${input.cacheMissBlock.misses} cache misses. Open the chat to clear them.`;
   }
   return null;
 }

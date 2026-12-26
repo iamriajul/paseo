@@ -4176,6 +4176,7 @@ export class VoiceAssistantWebSocketServer {
       agentId: params.agentId,
       assistantMessage,
       permissionRequest: findLatestPermissionRequest(agent.pendingPermissions),
+      cacheMissBlock: this.agentManager.getMissBlock(params.agentId),
     });
 
     const plan = this.planOncePerUnreadFinish(

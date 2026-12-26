@@ -110,3 +110,15 @@ describe("voice.dictation.polish RPC", () => {
     ).toBe("voice.dictation.polish.response");
   });
 });
+
+describe("voice.dictation.translate RPC", () => {
+  test("travels both ways through the session unions", () => {
+    const request = { type: "voice.dictation.translate.request", text: "hola", requestId: "req-1" };
+    expect(SessionInboundMessageSchema.parse(request)).toEqual(request);
+    const response = {
+      type: "voice.dictation.translate.response",
+      payload: { requestId: "req-1", translatedText: "hello", error: null },
+    };
+    expect(SessionOutboundMessageSchema.parse(response)).toEqual(response);
+  });
+});

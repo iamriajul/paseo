@@ -1034,6 +1034,10 @@ export type VoiceDictationPolishPayload = Extract<
   SessionOutboundMessage,
   { type: "voice.dictation.polish.response" }
 >["payload"];
+export type VoiceDictationTranslatePayload = Extract<
+  SessionOutboundMessage,
+  { type: "voice.dictation.translate.response" }
+>["payload"];
 type ReadProjectConfigPayload = Extract<
   SessionOutboundMessage,
   { type: "read_project_config_response" }
@@ -8136,6 +8140,10 @@ export class DaemonClientCore {
       }>;
       updatedAt: string;
     };
+    /** How long ago the user made this edit, on this device's clock. */
+    ageMs?: number;
+    /** The host version this device last saw. */
+    baseUpdatedAt?: string;
     requestId?: string;
   }): Promise<UiStateUpsertPayload> {
     return this.sendNamespacedCorrelatedSessionRequest({
@@ -8145,6 +8153,8 @@ export class DaemonClientCore {
         namespace: options.namespace,
         key: options.key,
         record: options.record,
+        ...(options.ageMs !== undefined ? { ageMs: options.ageMs } : {}),
+        ...(options.baseUpdatedAt !== undefined ? { baseUpdatedAt: options.baseUpdatedAt } : {}),
       },
     });
   }
@@ -8153,6 +8163,10 @@ export class DaemonClientCore {
     namespace: "composer" | "review";
     key: string;
     updatedAt: string;
+    /** How long ago the user cleared it, on this device's clock. */
+    ageMs?: number;
+    /** The host version this device last saw. */
+    baseUpdatedAt?: string;
     requestId?: string;
   }): Promise<UiStateClearPayload> {
     return this.sendNamespacedCorrelatedSessionRequest({
@@ -8162,6 +8176,8 @@ export class DaemonClientCore {
         namespace: options.namespace,
         key: options.key,
         updatedAt: options.updatedAt,
+        ...(options.ageMs !== undefined ? { ageMs: options.ageMs } : {}),
+        ...(options.baseUpdatedAt !== undefined ? { baseUpdatedAt: options.baseUpdatedAt } : {}),
       },
     });
   }
@@ -8721,6 +8737,19 @@ export class DaemonClientCore {
     return this.sendNamespacedCorrelatedSessionRequest<"voice.dictation.polish.response">({
       requestId: options?.requestId,
       message: { type: "voice.dictation.polish.request", text },
+      timeout: options?.timeout ?? 30_000,
+    });
+  }
+
+  /** Translates into the language set in the host's voice settings. */
+  async translateDictationText(
+    text: string,
+    options?: { requestId?: string; timeout?: number },
+  ): Promise<VoiceDictationTranslatePayload> {
+    this.requireVoiceDictationTranslateSupport();
+    return this.sendNamespacedCorrelatedSessionRequest<"voice.dictation.translate.response">({
+      requestId: options?.requestId,
+      message: { type: "voice.dictation.translate.request", text },
       timeout: options?.timeout ?? 30_000,
     });
   }
@@ -10143,6 +10172,13 @@ export class DaemonClientCore {
     // COMPAT(voiceDictationPolish): added in v0.10.0, remove gate after 2027-04-03 once daemon floor advertises it.
     if (this.lastServerInfoMessage?.features?.voiceDictationPolish !== true) {
       throw new Error("Update the host to polish dictated text.");
+    }
+  }
+
+  private requireVoiceDictationTranslateSupport(): void {
+    // COMPAT(voiceDictationTranslate): added in v0.22.905, remove gate after 2027-06-26 once daemon floor advertises it.
+    if (this.lastServerInfoMessage?.features?.voiceDictationTranslate !== true) {
+      throw new Error("Update the host to translate dictated text.");
     }
   }
 

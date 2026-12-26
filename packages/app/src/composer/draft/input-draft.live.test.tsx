@@ -48,8 +48,9 @@ vi.mock("@/runtime/host-runtime", async (importOriginal) => {
     },
     upsertUiState: async (input: (typeof hostSync.upserts)[number]) => {
       hostSync.upserts.push(input);
+      return { error: null, applied: true, record: input.record };
     },
-    clearUiState: async () => undefined,
+    clearUiState: async () => ({ error: null, applied: true }),
     on: () => () => undefined,
   };
   return {
@@ -722,6 +723,41 @@ describe("useAgentInputDraft live contract", () => {
     hostSync.enabled = false;
     hostSync.saved = null;
     hostSync.gate = null;
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("does not write to the host when a composer opens and sets the attachments it already has", async () => {
+    hostSync.enabled = true;
+    hostSync.saved = {
+      text: "long prompt from the computer",
+      updatedAt: "2030-01-01T00:00:00.000Z",
+    };
+    let latest: ReturnType<typeof useAgentInputDraft> | null = null;
+
+    function Probe() {
+      latest = useAgentInputDraft({ draftKey: "agent:host-1:agent-10" });
+      return null;
+    }
+
+    const container = document.getElementById("root");
+    if (!container) throw new Error("Missing root container");
+    const root = createTestRoot(container);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Probe />
+        </QueryClientProvider>,
+      );
+      latest?.setAttachments([]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+
+    expect(hostSync.upserts).toEqual([]);
+    expect(latest!.textSource.getSnapshot()).toBe("long prompt from the computer");
+
+    hostSync.saved = null;
     await act(async () => {
       root.unmount();
     });

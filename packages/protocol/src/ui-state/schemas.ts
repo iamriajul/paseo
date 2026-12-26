@@ -32,6 +32,18 @@ export const UiStateRecordSchema = z.object({
 });
 export type UiStateRecord = z.infer<typeof UiStateRecordSchema>;
 
+/**
+ * How long ago the user made the edit, measured on the sender's own clock. The receiver subtracts
+ * it from its own time, so two devices whose clocks disagree still order edits the same way.
+ */
+const UiStateAgeMsSchema = z.number().optional();
+
+/**
+ * The `updatedAt` of the host's version the sender had when it made the edit. When it is still the
+ * host's version, the edit follows it whatever the network delay makes their ages look like.
+ */
+const UiStateBaseSchema = z.string().optional();
+
 export const UiStateGetRequestMessageSchema = z.object({
   type: z.literal("ui_state.get.request"),
   requestId: z.string().min(1),
@@ -46,6 +58,10 @@ export const UiStateGetResponseMessageSchema = z.object({
     namespace: UiStateNamespaceSchema,
     key: z.string().min(1),
     record: UiStateRecordSchema.nullable(),
+    /** Present with a null record when the draft was cleared, absent when the host never had one. */
+    ageMs: UiStateAgeMsSchema,
+    /** Stamp of the clear when the record is null. */
+    updatedAt: z.string().optional(),
     error: z.string().nullable(),
   }),
 });
@@ -56,6 +72,8 @@ export const UiStateUpsertRequestMessageSchema = z.object({
   namespace: UiStateNamespaceSchema,
   key: z.string().min(1),
   record: UiStateRecordSchema,
+  ageMs: UiStateAgeMsSchema,
+  baseUpdatedAt: UiStateBaseSchema,
 });
 
 export const UiStateUpsertResponseMessageSchema = z.object({
@@ -66,6 +84,8 @@ export const UiStateUpsertResponseMessageSchema = z.object({
     key: z.string().min(1),
     applied: z.boolean(),
     record: UiStateRecordSchema.nullable(),
+    ageMs: UiStateAgeMsSchema,
+    updatedAt: z.string().optional(),
     error: z.string().nullable(),
   }),
 });
@@ -76,6 +96,8 @@ export const UiStateClearRequestMessageSchema = z.object({
   namespace: UiStateNamespaceSchema,
   key: z.string().min(1),
   updatedAt: z.string().min(1),
+  ageMs: UiStateAgeMsSchema,
+  baseUpdatedAt: UiStateBaseSchema,
 });
 
 export const UiStateClearResponseMessageSchema = z.object({
@@ -85,6 +107,7 @@ export const UiStateClearResponseMessageSchema = z.object({
     namespace: UiStateNamespaceSchema,
     key: z.string().min(1),
     applied: z.boolean(),
+    updatedAt: z.string().optional(),
     error: z.string().nullable(),
   }),
 });
@@ -118,6 +141,7 @@ export const UiStateUpdatedMessageSchema = z.object({
   key: z.string().min(1),
   record: UiStateRecordSchema.nullable(),
   updatedAt: z.string().min(1),
+  ageMs: UiStateAgeMsSchema,
 });
 
 export type UiStateGetRequestMessage = z.infer<typeof UiStateGetRequestMessageSchema>;

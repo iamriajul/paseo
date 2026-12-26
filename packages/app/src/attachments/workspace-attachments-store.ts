@@ -21,6 +21,8 @@ export type WorkspaceAttachmentScope =
   | WorkspaceAttachmentScopeInput
   | DraftWorkspaceAttachmentScopeInput;
 
+type ReviewWorkspaceAttachment = Extract<WorkspaceComposerAttachment, { kind: "review" }>;
+
 interface WorkspaceAttachmentsStoreState {
   attachmentsByScope: Record<string, readonly WorkspaceComposerAttachment[]>;
 }
@@ -33,6 +35,16 @@ interface WorkspaceAttachmentsStoreActions {
   addWorkspaceAttachment: (input: {
     scopeKey: string;
     attachment: WorkspaceComposerAttachment;
+  }) => void;
+  /**
+   * Publishes the review draft's attachment and leaves the others alone: the scope also holds the
+   * page elements and pull request context the user picked. With `ifCurrent`, it acts only while
+   * that review is still the published one.
+   */
+  setReviewAttachment: (input: {
+    scopeKey: string;
+    attachment: ReviewWorkspaceAttachment | null;
+    ifCurrent?: ReviewWorkspaceAttachment | null;
   }) => void;
   clearWorkspaceAttachments: (input: { scopeKey: string }) => void;
 }
@@ -113,7 +125,7 @@ export function appendWorkspaceAttachment(
   return [...next, attachment];
 }
 
-export const useWorkspaceAttachmentsStore = create<WorkspaceAttachmentsStore>()((set) => ({
+export const useWorkspaceAttachmentsStore = create<WorkspaceAttachmentsStore>()((set, get) => ({
   attachmentsByScope: {},
   setWorkspaceAttachments: ({ scopeKey, attachments }) => {
     set((state) => {
@@ -150,6 +162,16 @@ export const useWorkspaceAttachmentsStore = create<WorkspaceAttachmentsStore>()(
           [scopeKey]: attachments,
         },
       };
+    });
+  },
+  setReviewAttachment: ({ scopeKey, attachment, ifCurrent }) => {
+    const current = get().attachmentsByScope[scopeKey] ?? EMPTY_WORKSPACE_ATTACHMENTS;
+    const published = current.find((entry) => entry.kind === "review") ?? null;
+    if (ifCurrent !== undefined && published !== ifCurrent) return;
+    const others = current.filter((entry) => entry.kind !== "review");
+    get().setWorkspaceAttachments({
+      scopeKey,
+      attachments: attachment ? [...others, attachment] : others,
     });
   },
   clearWorkspaceAttachments: ({ scopeKey }) => {

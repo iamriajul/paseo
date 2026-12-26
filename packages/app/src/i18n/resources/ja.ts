@@ -225,6 +225,14 @@ export const ja: TranslationResources = {
     },
   },
   composer: {
+    translate: {
+      done: "{{language}}に翻訳しました",
+      undo: "元に戻す",
+    },
+    draftSync: {
+      changedElsewhere: "この下書きは別のデバイスでも変更されました",
+      useOther: "別のバージョンを使う",
+    },
     schedule: {
       schedulePrompt: "プロンプトをスケジュール",
       editScheduledPrompt: "スケジュールされたプロンプトを編集",
@@ -584,6 +592,9 @@ export const ja: TranslationResources = {
       polish: "AIで書き起こしを整える",
       polishing: "書き起こしを整えています…",
       polishFailed: "書き起こしを整えられませんでした",
+      translate: "{{language}}に翻訳",
+      translating: "{{language}}に翻訳中…",
+      translateFailed: "翻訳できませんでした。元のテキストは入力欄にあります。",
       failed: "音声入力に失敗しました: {{error}}",
       failedRetry: "音声入力に失敗しました。再試行をタップしてください。",
     },
@@ -3472,6 +3483,12 @@ export const ja: TranslationResources = {
         missingKey: "API キーがありません",
         baseUrl: "ベース URL",
         baseUrlHint: "OpenAI 互換サーバー用です。OpenAI を使う場合は空欄のままにします。",
+      },
+      translate: {
+        label: "翻訳先の言語",
+        hint: "音声入力中の翻訳ボタンと入力欄の + メニューで使う言語です。",
+        modelMissing:
+          "翻訳するには、このホストで CLIProxyAPI またはカスタムメタデータエンドポイントを設定してください。",
       },
       live: {
         enabled: "ライブ音声",

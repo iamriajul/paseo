@@ -2,4 +2,6 @@
 export interface ComposerTextSource {
   getSnapshot: () => string;
   subscribe: (listener: () => void) => () => void;
+  /** Text another device wrote and already turned the links of into attachments. */
+  getReceivedText?: () => string | undefined;
 }

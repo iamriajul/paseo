@@ -222,6 +222,14 @@ export const en = {
     },
   },
   composer: {
+    translate: {
+      done: "Translated to {{language}}",
+      undo: "Undo",
+    },
+    draftSync: {
+      changedElsewhere: "This draft was also changed on another device",
+      useOther: "Use the other version",
+    },
     schedule: {
       schedulePrompt: "Schedule prompt",
       editScheduledPrompt: "Edit scheduled prompt",
@@ -576,6 +584,9 @@ export const en = {
       polish: "Polish transcription with AI",
       polishing: "Polishing transcription…",
       polishFailed: "Couldn't polish this transcription",
+      translate: "Translate to {{language}}",
+      translating: "Translating to {{language}}…",
+      translateFailed: "Couldn't translate. Your original text is in the composer.",
       failed: "Dictation failed: {{error}}",
       failedRetry: "Dictation failed. Tap retry.",
     },
@@ -3602,6 +3613,11 @@ export const en = {
         missingKey: "API key missing",
         baseUrl: "Base URL",
         baseUrlHint: "For OpenAI-compatible servers. Leave empty to use OpenAI.",
+      },
+      translate: {
+        label: "Translate to",
+        hint: "The language the Translate button writes in while you dictate, and in the composer's + menu.",
+        modelMissing: "Set up CLIProxyAPI or a custom metadata endpoint on this host to translate.",
       },
       live: {
         enabled: "Live voice",

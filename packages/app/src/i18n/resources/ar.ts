@@ -224,6 +224,14 @@ export const ar: TranslationResources = {
     },
   },
   composer: {
+    translate: {
+      done: "تمت الترجمة إلى {{language}}",
+      undo: "تراجع",
+    },
+    draftSync: {
+      changedElsewhere: "تم تعديل هذه المسودة على جهاز آخر أيضًا",
+      useOther: "استخدام النسخة الأخرى",
+    },
     schedule: {
       schedulePrompt: "جدولة المطالبة",
       editScheduledPrompt: "تعديل المطالبة المجدولة",
@@ -586,6 +594,9 @@ export const ar: TranslationResources = {
       polish: "تلميع النسخ بالذكاء الاصطناعي",
       polishing: "جارٍ تلميع النسخ…",
       polishFailed: "تعذّر تلميع هذا النسخ",
+      translate: "ترجمة إلى {{language}}",
+      translating: "جارٍ الترجمة إلى {{language}}…",
+      translateFailed: "تعذّرت الترجمة. النص الأصلي موجود في مربع الكتابة.",
       failed: "فشل الإملاء:{{error}}",
       failedRetry: "فشل الإملاء. اضغط على إعادة المحاولة.",
     },
@@ -3509,6 +3520,12 @@ export const ar: TranslationResources = {
         missingKey: "مفتاح API مفقود",
         baseUrl: "عنوان URL الأساسي",
         baseUrlHint: "للخوادم المتوافقة مع OpenAI. اتركه فارغًا لاستخدام OpenAI.",
+      },
+      translate: {
+        label: "الترجمة إلى",
+        hint: "اللغة التي يكتب بها زر الترجمة أثناء الإملاء وفي قائمة + في مربع الكتابة.",
+        modelMissing:
+          "قم بإعداد CLIProxyAPI أو نقطة نهاية مخصصة للبيانات الوصفية على هذا المضيف للترجمة.",
       },
       live: {
         enabled: "صوت مباشر",

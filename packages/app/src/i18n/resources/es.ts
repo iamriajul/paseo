@@ -225,6 +225,14 @@ export const es: TranslationResources = {
     },
   },
   composer: {
+    translate: {
+      done: "Traducido a {{language}}",
+      undo: "Deshacer",
+    },
+    draftSync: {
+      changedElsewhere: "Este borrador también cambió en otro dispositivo",
+      useOther: "Usar la otra versión",
+    },
     schedule: {
       schedulePrompt: "Programar indicación",
       editScheduledPrompt: "Editar indicación programada",
@@ -586,6 +594,9 @@ export const es: TranslationResources = {
       polish: "Pulir transcripción con IA",
       polishing: "Puliendo transcripción…",
       polishFailed: "No se pudo pulir esta transcripción",
+      translate: "Traducir a {{language}}",
+      translating: "Traduciendo a {{language}}…",
+      translateFailed: "No se pudo traducir. Tu texto original está en el editor.",
       failed: "Fallo en el dictado:{{error}}",
       failedRetry: "El dictado falló. Toca reintentar.",
     },
@@ -3507,6 +3518,12 @@ export const es: TranslationResources = {
         missingKey: "Falta la clave de API",
         baseUrl: "URL base",
         baseUrlHint: "Para servidores compatibles con OpenAI. Déjala vacía para usar OpenAI.",
+      },
+      translate: {
+        label: "Traducir a",
+        hint: "El idioma en que escribe el botón Traducir mientras dictas y en el menú + del editor.",
+        modelMissing:
+          "Configura CLIProxyAPI o un endpoint de metadatos personalizado en este host para traducir.",
       },
       live: {
         enabled: "Voz en vivo",

@@ -734,7 +734,8 @@ describe("a fork warm-up that does not keep the agent's cache", () => {
 
   it("judges nothing after a compaction, a rewind or a model change, or on an older record", () => {
     const before = replayRequests([own(0, 364_000, 1_616)])!;
-    const cold = fork(300, 12_840, 20_000);
+    const cold = fork(290, 12_840, 20_000);
+    expect(recordPromptCacheRequest(before, cold).forkWarmMiss).toBeDefined();
     const compacted = recordPromptCacheCompaction(before, { at: at(60), trigger: "manual" });
     expect(recordPromptCacheRequest(compacted, cold).forkWarmMiss).toBeUndefined();
     const rewound = recordPromptCacheRewind(before);
@@ -743,6 +744,23 @@ describe("a fork warm-up that does not keep the agent's cache", () => {
     expect(recordPromptCacheRequest(before, otherModel).forkWarmMiss).toBeUndefined();
     const { ownRequest: _ownRequest, ...older } = before;
     expect(recordPromptCacheRequest(older, cold).forkWarmMiss).toBeUndefined();
+  });
+
+  it("does not blame a fork that renewed the cache after it expired", () => {
+    const before = replayRequests([own(0, 364_000, 1_616)])!;
+    const late = recordPromptCacheRequest(before, fork(305, 12_840, 352_776));
+    expect(late.forkWarmMiss).toBeUndefined();
+    // It wrote the agent's cache again, so the countdown starts from it.
+    expect(resolvePromptCacheAnchorMs({ promptCache: late })).toBe(Date.parse(at(305)));
+    expect(recordPromptCacheRequest(late, fork(545, 365_616, 0)).forkWarmMiss).toBeUndefined();
+    // Had it written a cache of its own, the next fork reads that one and falls short.
+    expect(recordPromptCacheRequest(late, fork(545, 357_323, 0)).forkWarmMiss).toBeDefined();
+    // 26 Dec 2026: forks that sent 39k of an 865k context renewed nothing, however late.
+    expect(recordPromptCacheRequest(before, fork(318, 0, 39_671)).forkWarmMiss).toBeDefined();
+    const oneHour = replayRequests([{ ...own(0, 364_000, 1_616), writeTtl: "1h" }])!;
+    expect(
+      recordPromptCacheRequest(oneHour, fork(305, 12_840, 352_776)).forkWarmMiss,
+    ).toBeDefined();
   });
 
   it("remembers the miss until a compaction or a request from a new process", () => {

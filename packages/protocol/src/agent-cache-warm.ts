@@ -826,10 +826,23 @@ function toOwnRequest(sample: PromptCacheRequestSample): PromptCacheOwnRequest {
   };
 }
 
+/** The agent's cache may have expired before the fork ended, by the TTL last seen, else 5 minutes. */
+function endedAfterExpiry(
+  previous: AgentPromptCacheState,
+  sample: PromptCacheRequestSample,
+): boolean {
+  const anchorMs = resolvePromptCacheAnchorMs({ promptCache: previous });
+  if (anchorMs === null) return false;
+  const { cacheWindowMs } = PROMPT_CACHE_WINDOWS[previous.observedTtl ?? "5m"];
+  return Date.parse(sample.at) >= anchorMs + cacheWindowMs;
+}
+
 /**
  * Whether a fork warm-up failed to keep the agent's cache: it read less than the agent's own latest
- * request left there. False whenever that cannot be told: no such request is on record, the two
- * overlapped, the context was compacted since, the model changed, or the fork had no prompt cache.
+ * request left there. A fork that came too late to read it renewed it by writing the context again,
+ * so there its write counts too; one that sent less than the agent's context is still a miss.
+ * False whenever it cannot be told: no such request is on record, the two overlapped, the context
+ * was compacted since, the model changed, or the fork had no prompt cache.
  */
 function missedAgentCache(
   previous: AgentPromptCacheState | undefined,
@@ -837,12 +850,14 @@ function missedAgentCache(
   context: PromptCacheRecordContext,
 ): boolean {
   const own = previous?.ownRequest;
-  if (!sample.forkWarmUp || !own || hasNoPromptCache(sample)) return false;
+  if (!previous || !sample.forkWarmUp || !own || hasNoPromptCache(sample)) return false;
   if (sample.model !== own.model) return false;
   if (context.forkStartedAt !== undefined && own.at >= context.forkStartedAt) return false;
   if (Date.parse(sample.at) - Date.parse(own.at) < FORK_WARM_OVERLAP_MS) return false;
-  if ((previous?.compactions?.at(-1)?.at ?? "") >= own.at) return false;
-  return sample.readTokens + FORK_WARM_MISS_SLACK_TOKENS < own.readTokens + own.writeTokens;
+  if ((previous.compactions?.at(-1)?.at ?? "") >= own.at) return false;
+  const keptTokens =
+    sample.readTokens + (endedAfterExpiry(previous, sample) ? sample.writeTokens : 0);
+  return keptTokens + FORK_WARM_MISS_SLACK_TOKENS < own.readTokens + own.writeTokens;
 }
 
 /** Counts the miss and leaves everything known about the agent's own cache as it was. */

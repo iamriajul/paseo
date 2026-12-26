@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { PromptCacheHistoryEntry } from "@getpaseo/protocol/agent-cache-warm";
+import {
+  recordPromptCacheRequest,
+  type AgentPromptCacheState,
+  type PromptCacheHistoryEntry,
+} from "@getpaseo/protocol/agent-cache-warm";
 import type { SessionInsights } from "@getpaseo/protocol/session-insights";
 import type { ChatEvent } from "./chat-index.js";
 import { summarizeSession, type SessionRecord, type SummaryInput } from "./summarize.js";
@@ -280,6 +284,39 @@ describe("summarizeSession", () => {
         addedTokens: 10_000,
       }),
       expect.objectContaining({ prompt: "event 3900", addedTokens: 140_000 }),
+    ]);
+  });
+
+  it.each([
+    { name: "renewed the expired cache", writeTokens: 352_776, blamed: false },
+    { name: "wrote only a cache of its own", writeTokens: 39_671, blamed: true },
+  ])("counts a late warm-up that $name as one miss", ({ writeTokens, blamed }) => {
+    const sample = (atMin: number, readTokens: number, written: number, warmUp: boolean) => ({
+      at: new Date(T0 + atMin * MINUTE).toISOString(),
+      turnId: warmUp ? null : "turn-1",
+      isWarmPing: warmUp,
+      ...(warmUp ? { forkWarmUp: true } : {}),
+      readTokens,
+      writeTokens: written,
+      uncachedTokens: 0,
+      writeTtl: "5m" as const,
+      model: "claude-opus-5-5",
+    });
+    const state = [
+      sample(0, 364_000, 1_616, false),
+      sample(5.5, 12_840, writeTokens, true),
+      sample(7, 365_616, 500, false),
+    ].reduce<AgentPromptCacheState | undefined>(
+      (previous, next) => recordPromptCacheRequest(previous, next),
+      undefined,
+    );
+    const requests = state?.history ?? [];
+    expect(requests[1]?.warmUpMissed === true).toBe(blamed);
+
+    const insights = summarize({ requests }, { cacheWindowMs: 5 * MINUTE });
+    expect(insights.totals).toMatchObject({ misses: 1, hits: 1, warmUps: 1 });
+    expect(insights.slots.filter((slot) => slot.misses)).toEqual([
+      expect.objectContaining({ warmUps: 1, misses: 1 }),
     ]);
   });
 

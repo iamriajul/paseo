@@ -5551,7 +5551,7 @@ export const ServerInfoStatusPayloadSchema = z
         cliproxyapiQuota: z.boolean().optional(),
         // COMPAT(promptCacheInsights): added in v0.14.902, drop the gate once daemon floor >= v0.14.902.
         promptCacheInsights: z.boolean().optional(),
-        // COMPAT(sessionInsights): added in v0.22.905, drop gate after 2027-06-26. The host sums
+        // COMPAT(sessionInsights): added in v0.22.907, drop gate after 2027-06-26. The host sums
         // up the session (agent.insights.*) instead of sending its whole request journal.
         sessionInsights: z.boolean().optional(),
         // COMPAT(promptCacheClearMisses): added in v0.14.908, drop gate after 2027-05-01.

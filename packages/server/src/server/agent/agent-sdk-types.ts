@@ -965,6 +965,11 @@ export interface AgentSession {
    * the refreshing request's cache sample, or null when there is no session to warm yet.
    */
   warmPromptCache?(): Promise<CacheWarmResult | null>;
+  /**
+   * False while `warmPromptCache` could not send the prefix this session's own requests send, so it
+   * would write a second cache instead of refreshing the session's. Absent means it always can.
+   */
+  canWarmPromptCache?(): boolean;
   /** Stop a provider-owned background shell task (Claude `stopTask`). */
   stopBackgroundTask?(taskId: string): Promise<void>;
   /** Read a capped slice of a background task output file. */

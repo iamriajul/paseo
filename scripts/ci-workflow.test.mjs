@@ -1254,7 +1254,16 @@ test("ANDROID_RUNNER configures the fork APK runner, adaptive workers, and setup
     new URL(".github/workflows/android-apk-release.yml", repoRoot),
     "utf8",
   );
-  const fork = jobBlocks(workflowSource).get("publish-fork-android-apk").join("\n");
+  const jobs = jobBlocks(workflowSource);
+  // The small jobs around the build stay on GitHub's free runner.
+  const onChosenRunner = [...jobs].filter(([, lines]) =>
+    /vars\.ANDROID_RUNNER/.test(lines.join("\n")),
+  );
+  assert.deepEqual(
+    onChosenRunner.map(([name]) => name),
+    ["publish-fork-android-apk"],
+  );
+  const fork = jobs.get("publish-fork-android-apk").join("\n");
   assert.match(fork, /^    runs-on: \$\{\{ vars\.ANDROID_RUNNER \|\| 'ubuntu-latest' \}\}$/m);
   assert.ok(fork.indexOf("Setup Node") < fork.indexOf("emit-release-env.mjs"));
   assert.match(fork, /if \[\[ -e "\$dir" \]\]; then/);

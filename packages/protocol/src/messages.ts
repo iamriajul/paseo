@@ -2882,7 +2882,7 @@ export const AgentTimelineSearchRequestMessageSchema = z.object({
   requestId: z.string(),
   query: z.string(),
   cursor: z.number().int().nonnegative().optional(),
-  // COMPAT(chatFindFilters): added in v0.22.904, remove optional compatibility shim when floor >= v0.22.904.
+  // COMPAT(chatFindFilters): added in v0.22.905, remove optional compatibility shim when floor >= v0.22.905.
   filters: AgentTimelineSearchFiltersSchema.optional(),
 });
 
@@ -5733,7 +5733,7 @@ export const ServerInfoStatusPayloadSchema = z
         scheduledPrompt: z.boolean().optional(),
         // COMPAT(rateLimitCooldownControls): added in v0.12.0, remove after 2027-04-18.
         rateLimitCooldownControls: z.boolean().optional(),
-        // COMPAT(chatFindFilters): added in v0.22.904, remove after 2027-12-26.
+        // COMPAT(chatFindFilters): added in v0.22.905, remove after 2027-12-26.
         chatFindFilters: z.boolean().optional(),
       })
       .optional(),

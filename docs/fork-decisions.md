@@ -887,6 +887,16 @@ grep -q "max-old-space-size=4096" nix/desktop-package.nix
 grep -q "packages: platform-tools" .github/workflows/android-apk-release.yml
 ```
 
+## fork-apk-android-runner
+
+**`ANDROID_RUNNER` picks the fork APK runner, scales `--max-workers`, and guards Namespace image gaps**
+
+`publish-fork-android-apk` uses `${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}` so builds can move to larger Namespace runners without a commit. `scripts/android-build-resources.mjs` computes `--max-workers` from cores and RAM (keeping `2` on GitHub's 4-vCPU / 16 GB runner) and enables the 10 GB `/mnt/paseo-swap` file only below 32 GB. Node setup runs before `emit-release-env.mjs`, missing CLI tools (`curl`, `jq`, `unzip`) are installed on demand, GitHub-specific toolchain cleanup paths are existence-checked, and `$ANDROID_HOME` is created and chowned if absent so minimal runner images work alongside `ubuntu-latest`. [fork-release.md](fork-release.md#android-runner) has the commands.
+
+```bash
+node --test --test-name-pattern "ANDROID_RUNNER" scripts/ci-workflow.test.mjs
+```
+
 ## fork-apk-scripts-exist
 
 **every npm script the fork APK job runs still exists**

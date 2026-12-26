@@ -1,6 +1,6 @@
 import type { AgentTimelineSearchPayload } from "@getpaseo/client/internal/daemon-client";
 import type { AgentTimelineSearchFilters } from "@getpaseo/protocol/messages";
-import type { StreamItem } from "@/types/stream";
+import { getIncomingAgentMessage, getStreamItemMessageId, type StreamItem } from "@/types/stream";
 
 export type ChatFindFilterKey = "myMessages" | "agentMessages" | "assistantReplies";
 export type ChatFindFilters = Record<ChatFindFilterKey, boolean>;
@@ -29,6 +29,15 @@ export function enabledChatFindFilterCount(filters: ChatFindFilters): number {
  * position the widget shows is exact for every message that has been on screen. The
  * wire field is optional; the search boundary fills it in, so the interior trusts it.
  */
+/** Role matching host search locations, unwrapping plugin replacements and incoming agent calls. */
+function messageRole(item: StreamItem): "user" | "assistant" | null {
+  const source = item.kind === "plugin" ? item.source : item;
+  if (!source) return null;
+  if (source.kind === "user_message" || getIncomingAgentMessage(source) !== null) return "user";
+  if (source.kind === "assistant_message") return "assistant";
+  return null;
+}
+
 type Location = Omit<AgentTimelineSearchPayload["locations"][number], "count"> & {
   count: number;
 };
@@ -254,10 +263,12 @@ export class ChatFindModel {
         before = Math.max(before, seq);
         continue;
       }
-      const sameRole = item.kind === `${location.role}_message`;
-      if (sameRole && (!exact || seq === location.seq)) return { id: item.id, seq, before };
+      const role = messageRole(item);
+      if (role === location.role && (!exact || seq === location.seq)) {
+        return { id: getStreamItemMessageId(item), seq, before };
+      }
       // A prompt is a hard boundary; never resolve an assistant hit in a later response.
-      if (item.kind === "user_message") return null;
+      if (role === "user") return null;
     }
     return null;
   }
@@ -293,7 +304,10 @@ export class ChatFindModel {
       const cached = this.resolved.get(location);
       const stillLoaded =
         cached &&
-        this.items.some((item) => item.id === cached.id && item.timelineCursor?.seq === cached.seq);
+        this.items.some(
+          (item) =>
+            getStreamItemMessageId(item) === cached.id && item.timelineCursor?.seq === cached.seq,
+        );
       let target = stillLoaded ? cached : this.target(location, true);
       if (!target) {
         await tagged("connection", this.operations.load(epoch, location.seq));

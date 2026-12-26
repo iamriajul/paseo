@@ -539,3 +539,60 @@ it("filters matches, keeps choice while open, blocks unchecking last filter, and
     model.close();
   }
 });
+
+it("resolves incoming agent_message tool_call hits and enforces their prompt boundary", async () => {
+  const revealed: string[] = [];
+  const incomingAgentMessage: StreamItem = {
+    kind: "tool_call",
+    id: "agent-msg-1",
+    timestamp: new Date(0),
+    timelineCursor: { epoch: "epoch", seq: 2, anchorSeq: 2 },
+    payload: {
+      source: "agent",
+      data: {
+        provider: "claude",
+        callId: "agent-msg-1",
+        name: "agent_message",
+        status: "completed",
+        detail: { type: "unknown", input: {}, output: null },
+        error: null,
+        agentMessage: {
+          event: "message",
+          text: "needle in agent message",
+          sender: { id: "sender-1", title: "Reviewer" },
+        },
+      },
+    },
+  };
+  const laterReply: StreamItem = message(3, "needle in later reply");
+  const model = new ChatFindModel({
+    async search() {
+      return response([
+        { seq: 2, role: "user" },
+        { seq: 3, role: "assistant" },
+      ]);
+    },
+    async load() {
+      throw new Error("Already loaded");
+    },
+    async reveal(id) {
+      revealed.push(id);
+      return { occurrence: 0, count: 1 };
+    },
+    clear() {},
+  });
+  try {
+    model.updateHistory("epoch", [incomingAgentMessage, laterReply], null);
+    model.open();
+    model.setQuery("needle");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().selectedItemId).toBe("agent-msg-1");
+    expect(model.getSnapshot().count).toBe(2);
+
+    model.next();
+    await expect.poll(() => model.getSnapshot().selectedItemId).toBe("row-3");
+    expect(revealed).toEqual(["agent-msg-1", "row-3"]);
+  } finally {
+    model.close();
+  }
+});

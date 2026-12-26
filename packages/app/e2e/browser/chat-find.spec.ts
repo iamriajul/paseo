@@ -734,11 +734,24 @@ test("filters search results by sender kind, blocks unchecking the last option, 
   });
   try {
     await agent.client.waitForFinish(agent.agentId, 15_000);
+    const sender = await agent.client.createAgent({
+      provider: "mock",
+      cwd: agent.cwd,
+      workspaceId: agent.workspaceId,
+      title: "Sibling Agent",
+      modeId: "load-test",
+      model: "e2e-fast-stream",
+    });
+    await agent.client.sendAgentMessage(agent.agentId, "shared-needle from sibling agent", {
+      sourceAgentId: sender.id,
+    });
+    await agent.client.waitForFinish(agent.agentId, 15_000);
+
     await openAgentRoute(page, agent);
     await expect(page.getByTestId("assistant-message").first()).toBeVisible();
 
     await searchChat(page, "shared-needle");
-    await expect(status(page)).toHaveText("1 of 2", { timeout: 15_000 });
+    await expect(status(page)).toHaveText("1 of 4", { timeout: 15_000 });
     const filterButton = page.getByTestId("pane-find-filter-button");
     await expect(filterButton).toBeVisible();
     await expect(filterButton).toHaveAttribute("aria-pressed", "false");
@@ -754,27 +767,29 @@ test("filters search results by sender kind, blocks unchecking the last option, 
     await myMessages.click();
     await expect(myMessages).toHaveAttribute("aria-checked", "false");
     await expect(filterButton).toHaveAttribute("aria-pressed", "true");
-    await expect(status(page)).toHaveText("1 of 1", { timeout: 15_000 });
+    await expect(status(page)).toHaveText("1 of 3", { timeout: 15_000 });
     await expectHighlight(page, "shared-needle");
 
-    await agentMessages.click();
-    await expect(agentMessages).toHaveAttribute("aria-checked", "false");
-    await expect(assistantReplies).toHaveAttribute("aria-disabled", "true");
-    await assistantReplies.click({ force: true });
-    await expect(assistantReplies).toHaveAttribute("aria-checked", "true");
+    await assistantReplies.click();
+    await expect(assistantReplies).toHaveAttribute("aria-checked", "false");
+    await expect(agentMessages).toHaveAttribute("aria-disabled", "true");
+    await agentMessages.click({ force: true });
+    await expect(agentMessages).toHaveAttribute("aria-checked", "true");
+    await expect(status(page)).toHaveText("1 of 1", { timeout: 15_000 });
+    await expectHighlight(page, "shared-needle");
     await page.screenshot({ path: testInfo.outputPath("chat-find-filters-menu.png") });
 
     // Phone viewport keeps the find bar and filter menu usable without overflow.
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(filterButton).toBeVisible();
-    await expect(assistantReplies).toBeVisible();
+    await expect(agentMessages).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("chat-find-filters-phone.png") });
 
     await page.keyboard.press("Escape");
     await closeFind(page);
     await openChatFind(page);
     await expect(filterButton).toHaveAttribute("aria-pressed", "false");
-    await expect(status(page)).toHaveText("1 of 2", { timeout: 15_000 });
+    await expect(status(page)).toHaveText("1 of 4", { timeout: 15_000 });
   } finally {
     await agent.cleanup();
   }

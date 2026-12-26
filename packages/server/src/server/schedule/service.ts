@@ -1,4 +1,5 @@
 import type { WakeUpHolds } from "../agent/wake-up-hold.js";
+import { describeCacheMissBlock } from "../agent/cache-miss-limit.js";
 import { formatSystemNotificationPrompt } from "../agent/agent-messages/index.js";
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
@@ -1329,6 +1330,23 @@ export class ScheduleService {
     }
     if (record.archivedAt) {
       throw new ScheduleTargetGoneError(`Agent ${schedule.target.agentId} is archived`);
+    }
+
+    const missBlock = (this.agentManager.getAgent(schedule.target.agentId) ?? record).promptCache
+      ?.missBlock;
+    if (missBlock) {
+      this.logger.info(
+        { agentId: schedule.target.agentId, scheduleId: schedule.id },
+        "Skipping heartbeat: the cache miss limit blocked the agent",
+      );
+      return {
+        agentId: schedule.target.agentId,
+        output: buildRunOutput({
+          output: null,
+          timelineText: "",
+          finalText: `Skipped: ${describeCacheMissBlock(missBlock)}`,
+        }),
+      };
     }
 
     if (this.agentManager.getRateLimitAutoResumeManager?.()?.hasPending(schedule.target.agentId)) {

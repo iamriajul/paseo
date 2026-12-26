@@ -23,6 +23,7 @@ import type {
 import { AgentStorage } from "../agent-storage.js";
 import { createAgentCommand } from "../create-agent/create.js";
 import { sendPreparedPromptToAgent, waitForQueuedRunStart } from "../agent-prompt.js";
+import { CacheMissLimit } from "../cache-miss-limit.js";
 import { createAgentSubscriptions } from "./index.js";
 import { createSubscriptionObservation } from "./internal/observation.js";
 import {
@@ -476,6 +477,45 @@ describe("AgentSubscriptions integrated daemon regressions", () => {
       close,
     };
   }
+
+  test("tells a subscribed parent once that the cache miss limit stopped its child", async () => {
+    const home = await mkdtemp(join(tmpdir(), "paseo-subs-miss-limit-"));
+    homes.push(home);
+    const daemon = await openIntegratedDaemon(home);
+    const limit = new CacheMissLimit({
+      agentManager: daemon.manager,
+      agentStorage: daemon.storage,
+      limit: () => 1,
+      logger: createTestLogger(),
+    });
+    daemon.manager.setCacheMissLimit(limit);
+    const parent = await daemon.createAgent("Parent", "workspace-1");
+    const child = await daemon.startWorker(parent.id, "Child", true);
+    child.session.onTurnStart = (turn) => (turn.prompt === "/compact" ? "compacted" : null);
+    await until(() => child.session.turns.length === 1);
+    const request = (readTokens: number, writeTokens: number) =>
+      child.session.push({
+        type: "usage_updated",
+        provider: "codex",
+        usage: { requestCache: { readTokens, writeTokens, uncachedTokens: 0 } },
+      });
+    request(300_000, 100);
+    request(0, 300_100);
+    request(0, 300_100);
+
+    await until(() => daemon.notificationsReceived(parent.session) > 0);
+    await limit.settled(child.id);
+    // Long enough for a second notice about the compaction or the closed process to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(daemon.notificationsReceived(parent.session)).toBe(1);
+    expect(parent.session.turns[0]?.prompt).toContain("was blocked");
+    expect(parent.session.turns[0]?.prompt).toContain("only the user can lift this");
+    expect(child.session.turns.map((turn) => turn.prompt)).toEqual([
+      expect.stringContaining("Work"),
+      "/compact",
+    ]);
+    await daemon.close();
+  });
 
   test("suppresses human finish alert while awaiting a child (#13128) but NOT for provider background work or PR watches", async () => {
     const home = await mkdtemp(join(tmpdir(), "subs-alert-suppression-"));

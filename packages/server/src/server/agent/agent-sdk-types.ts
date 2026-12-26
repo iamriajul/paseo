@@ -236,6 +236,8 @@ export interface AgentRunOptions {
    * cache. The idle-cap compaction is a warm-up turn too, but keeps the agent's own effort.
    */
   lowestWarmUpEffort?: boolean;
+  /** The one compaction the cache miss limit runs on an agent it just blocked. */
+  missLimitCompaction?: boolean;
   /** Marks the submitted prompt as a resume: its user message carries the reason and renders as a marker. */
   resume?: { reason: string };
 }

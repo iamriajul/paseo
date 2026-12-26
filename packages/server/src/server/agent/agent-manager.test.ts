@@ -22811,10 +22811,10 @@ test("clears the red miss count from the session total, saves it and keeps it ac
     });
     snapshotId = snapshot.id;
     // No request recorded yet, so there is nothing to clear.
-    expect(manager.clearPromptCacheMisses(snapshot.id)).toBe(false);
+    expect(await manager.clearPromptCacheMisses(snapshot.id)).toBe(false);
 
     await manager.runAgent(snapshot.id, "first");
-    expect(manager.clearPromptCacheMisses(snapshot.id)).toBe(true);
+    expect(await manager.clearPromptCacheMisses(snapshot.id)).toBe(true);
     const cleared = manager.getAgent(snapshot.id)?.promptCache?.missesCleared;
     expect(cleared).toEqual({ at: expect.any(String), misses: 0 });
     await manager.flush();

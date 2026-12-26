@@ -650,6 +650,25 @@ export const zhCN: TranslationResources = {
       recovery: "---- 智能体恢复：{{prompt}} ----",
     },
   },
+  promptCache: {
+    missLimit: {
+      title_one: "缓存未命中 {{count}} 次，已停止",
+      title_other: "缓存未命中 {{count}} 次，已停止",
+      message:
+        "每次未命中都会按全价重新发送整个对话，此主机最多允许 {{limit}} 次。清除计数前，任何消息都无法发送给此代理。",
+      compacted:
+        "每次未命中都会按全价重新发送整个对话，此主机最多允许 {{limit}} 次。对话已压缩一次。清除计数前，任何消息都无法发送给此代理。",
+      refused: "未发送。此代理已停止：请先点击上方的“清除”，再重新发送。",
+      clear: "清除",
+    },
+    compactSize: {
+      label: "压缩起始大小",
+      value: "{{size}} 个 token",
+      accessibilityLabel: "开始压缩的上下文大小",
+      decrease: "也压缩更小的对话",
+      increase: "只压缩更大的对话",
+    },
+  },
   rateLimitCooldown: {
     title: "速率限制冷却中",
     bannerMessage: "模型正在冷却中。将在 {{countdown}} 后（{{time}}）自动恢复。",
@@ -3535,6 +3554,19 @@ export const zhCN: TranslationResources = {
             "30": "30 分钟",
           },
         },
+        coldSend: {
+          label: "发送前询问是否压缩",
+          options: { off: "关闭", smart: "智能", always: "始终" },
+          hints: {
+            off: "立即发送，即使缓存已过期、整个对话要按全价发送。",
+            smart: "仅当缓存已过期，且先压缩至少能省三分之一费用时才询问。",
+            always: "每次缓存过期都询问。",
+          },
+        },
+        coldSendMinTokens: {
+          label: "低于此大小不询问",
+          description: "更小的对话会立即发送",
+        },
       },
       autoExpandReasoning: {
         label: "始终展开推理过程",
@@ -4091,7 +4123,7 @@ export const zhCN: TranslationResources = {
       },
       cacheAutoCompact: {
         title: "在预热上限时压缩",
-        hint: "当代理的预热达到空闲上限且上下文超过 20 万个 token 时，压缩上下文而不是让缓存过期，然后停止预热。之后唤醒时只需写入简短摘要，而不是整个上下文。缓存标签中每个代理自己的选择优先。",
+        hint: "当代理的预热达到空闲上限且上下文较大（大小在下方选择）时，压缩上下文而不是让缓存过期，然后停止预热。之后唤醒时只需写入简短摘要，而不是整个上下文。缓存标签中每个代理自己的选择优先。",
         accessibilityLabel: "在预热上限时压缩",
         error: "无法更新压缩设置",
       },
@@ -4126,12 +4158,24 @@ export const zhCN: TranslationResources = {
         },
         error: "无法更新预热方式",
       },
+      cacheMissLimit: {
+        title: "停止反复未命中缓存的代理",
+        hint: "代理未命中缓存次数过多时将其停止，并压缩一次。只有你能让它继续：在其对话中点“清除”。",
+        countTitle: "允许的未命中次数",
+        countHint: "从你上次清除该代理的计数算起。再次未命中就会停止。",
+        error: "无法更新缓存未命中上限",
+      },
+      cacheAutoCompactMinTokens: {
+        title: "达到此大小时压缩",
+        hint: "更小的对话会任其缓存过期。每个代理可在缓存标签中单独设置大小。",
+        error: "无法更新压缩大小",
+      },
       clearCacheMisses: {
         title: "清除未命中计数",
         hint_one:
-          "将此主机上每个 Claude 代理的红色未命中数清零，只统计新的未命中。会话洞察保留完整历史。当前有 {{count}} 个代理存在未命中。",
+          "将此主机上每个 Claude 代理的红色未命中数清零，只统计新的未命中。会话洞察保留完整历史。当前有 {{count}} 个代理存在未命中。因未命中过多而停止的代理也可以继续运行。",
         hint_other:
-          "将此主机上每个 Claude 代理的红色未命中数清零，只统计新的未命中。会话洞察保留完整历史。当前有 {{count}} 个代理存在未命中。",
+          "将此主机上每个 Claude 代理的红色未命中数清零，只统计新的未命中。会话洞察保留完整历史。当前有 {{count}} 个代理存在未命中。因未命中过多而停止的代理也可以继续运行。",
         action: "全部清除",
         error: "无法清除未命中计数",
       },

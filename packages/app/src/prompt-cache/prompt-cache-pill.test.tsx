@@ -97,29 +97,35 @@ vi.mock("@/composer/tracks", async () => {
   };
 });
 
-const { autoCompactState, toggleAutoCompactMock, makeDefaultMock } = vi.hoisted(() => ({
-  autoCompactState: {
-    current: {
-      enabled: false,
-      overridden: false,
-      hostDefault: false,
-      contextTokens: null,
-      largeEnough: false,
-    } as {
-      enabled: boolean;
-      overridden: boolean;
-      hostDefault: boolean;
-      contextTokens: number | null;
-      largeEnough: boolean;
+const { autoCompactState, toggleAutoCompactMock, makeDefaultMock, setMinTokensMock } = vi.hoisted(
+  () => ({
+    autoCompactState: {
+      current: {
+        enabled: false,
+        overridden: false,
+        hostDefault: false,
+        contextTokens: null,
+        largeEnough: false,
+      } as {
+        enabled: boolean;
+        overridden: boolean;
+        hostDefault: boolean;
+        contextTokens: number | null;
+        largeEnough: boolean;
+        minTokens?: number;
+      },
     },
-  },
-  toggleAutoCompactMock: vi.fn(),
-  makeDefaultMock: vi.fn(),
-}));
+    toggleAutoCompactMock: vi.fn(),
+    makeDefaultMock: vi.fn(),
+    setMinTokensMock: vi.fn(),
+  }),
+);
 
 vi.mock("./use-prompt-cache-auto-compact", () => ({
   usePromptCacheAutoCompact: () => ({
+    minTokens: 200_000,
     ...autoCompactState.current,
+    setMinTokens: setMinTokensMock,
     toggle: toggleAutoCompactMock,
     makeDefault: makeDefaultMock,
   }),
@@ -686,6 +692,27 @@ describe("PromptCachePill", () => {
     expect(toggleAutoCompactMock).toHaveBeenCalledTimes(1);
     // The agent's choice matches the host default, so there is nothing to promote.
     expect(queryByTestId("prompt-cache-auto-compact-make-default")).toBeNull();
+  });
+
+  it("sets the context size the agent compacts from, while compacting is on", () => {
+    const agent = claudeAgent({ ttl: "5m", promptCache: promptCacheAt(NOW - 40 * SECOND) });
+    expect(renderPill(agent).queryByTestId("prompt-cache-compact-size-slider")).toBeNull();
+    cleanup();
+
+    autoCompactState.current = {
+      enabled: true,
+      overridden: false,
+      hostDefault: true,
+      contextTokens: 120_000,
+      largeEnough: false,
+      minTokens: 300_000,
+    };
+    const { getByTestId } = renderPill(agent);
+    expect(getByTestId("prompt-cache-auto-compact").textContent).toContain("from 300k context");
+    fireEvent.click(getByTestId("prompt-cache-compact-size-increase"));
+    expect(setMinTokensMock).toHaveBeenLastCalledWith(400_000);
+    fireEvent.click(getByTestId("prompt-cache-compact-size-step-1"));
+    expect(setMinTokensMock).toHaveBeenLastCalledWith(100_000);
   });
 
   it("offers to make an agent's own idle-cap choice the host default", () => {

@@ -1185,6 +1185,60 @@ describe("ScheduleService", () => {
     expect(inspected.runs[0].output).toBe("Skipped: the agent's prompt cache has expired");
   });
 
+  test("agent-target heartbeat skips an agent the cache miss limit blocked", async () => {
+    const steerOrReplace = vi.fn(async () => ({ status: "steered" as const }));
+    const manager = new AgentManager({
+      logger: createTestLogger(),
+      clients: createTestAgentClients(),
+      registry: agentStorage,
+    });
+    manager.steerOrReplaceActiveTurn = steerOrReplace as typeof manager.steerOrReplaceActiveTurn;
+    const agent = await manager.createAgent({ provider: "claude", cwd: tempDir }, undefined, {
+      workspaceId: undefined,
+    });
+    await manager.closeAgent(agent.id);
+    const record = await agentStorage.get(agent.id);
+    if (!record) throw new Error("Expected a stored record");
+    const request = {
+      at: now.toISOString(),
+      turnId: null,
+      isWarmPing: false,
+      readTokens: 0,
+      writeTokens: 300_000,
+      uncachedTokens: 0,
+    };
+    await agentStorage.upsert({
+      ...record,
+      promptCache: {
+        lastRequest: request,
+        turnFirstRequest: request,
+        missBlock: { at: now.toISOString(), misses: 11, limit: 10 },
+      },
+    });
+
+    const service = createScheduleService({
+      paseoHome: tempDir,
+      logger: createTestLogger(),
+      agentManager: manager,
+      agentStorage,
+      providerSnapshotManager: NO_UNATTENDED_SCHEDULE_POLICY,
+      now: () => now,
+    });
+    await service.start();
+    onTestFinished(() => service.stop());
+    const schedule = await service.create({
+      prompt: "Heartbeat check",
+      cadence: { type: "every", everyMs: 60_000 },
+      target: { type: "agent", agentId: agent.id },
+    });
+
+    await service.runOnce(schedule.id);
+
+    expect(steerOrReplace).not.toHaveBeenCalled();
+    const inspected = await service.inspect(schedule.id);
+    expect(inspected.runs[0].output).toMatch(/^Skipped: Paseo stopped this agent/);
+  });
+
   test("agent-target heartbeat waits for a cooling-down serving account and does not pile up while it waits", async () => {
     const steerOrReplace = vi.fn(async () => ({ status: "steered" as const }));
     const manager = new AgentManager({

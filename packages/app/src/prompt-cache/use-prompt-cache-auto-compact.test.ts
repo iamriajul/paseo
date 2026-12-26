@@ -44,6 +44,25 @@ describe("resolvePromptCacheAutoCompact", () => {
       hostDefault: false,
       contextTokens: null,
       largeEnough: false,
+      minTokens: 200_000,
     });
+  });
+
+  it("measures the context against the agent's own size, else the host's", () => {
+    const promptCache = cacheWithContext(250_000, 0);
+    expect(
+      resolvePromptCacheAutoCompact({
+        agent: { promptCache },
+        hostDefault: true,
+        hostMinTokens: 300_000,
+      }),
+    ).toMatchObject({ minTokens: 300_000, largeEnough: false });
+    expect(
+      resolvePromptCacheAutoCompact({
+        agent: { promptCache, cacheAutoCompactMinTokens: 100_000 },
+        hostDefault: true,
+        hostMinTokens: 300_000,
+      }),
+    ).toMatchObject({ minTokens: 100_000, largeEnough: true });
   });
 });

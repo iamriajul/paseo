@@ -29,7 +29,7 @@ import {
 } from "./use-prompt-cache";
 import type { PromptCacheHistoryBar, PromptCacheHistorySummary } from "./prompt-cache-history";
 import { PromptCacheInsightsDialog } from "./prompt-cache-insights-dialog";
-import { WarmUpCapSlider } from "./warm-up-cap-slider";
+import { AutoCompactSizeSlider, WarmUpCapSlider } from "./warm-up-cap-slider";
 import { useCountdownFlash } from "./countdown-urgency";
 import { useSettings } from "@/hooks/use-settings";
 import { formatUsdEstimate } from "./prompt-cache-cost";
@@ -247,7 +247,7 @@ function resolveAutoCompactText(autoCompact: PromptCacheAutoCompact): string {
       : ` · ${formatTokenCount(autoCompact.contextTokens)} now`;
   return autoCompact.largeEnough
     ? `On · compacts instead of expiring${size}`
-    : `On · from 200k context${size}`;
+    : `On · from ${formatTokenCount(autoCompact.minTokens)} context${size}`;
 }
 
 function describeHostDefault(enabled: boolean): string {
@@ -320,6 +320,17 @@ function AutoCompactDefault({
       ) : null}
     </View>
   );
+}
+
+/** Shown while compacting is on, on a host that lets the size be chosen. */
+function AutoCompactSize({
+  autoCompact,
+}: {
+  autoCompact: ReturnType<typeof usePromptCacheAutoCompact>;
+}): ReactElement | null {
+  const { enabled, minTokens, setMinTokens } = autoCompact;
+  if (!enabled || !setMinTokens) return null;
+  return <AutoCompactSizeSlider minTokens={minTokens} onChange={setMinTokens} />;
 }
 
 /**
@@ -471,6 +482,7 @@ export const PromptCachePill = memo(function PromptCachePill({
                 autoCompact={autoCompact}
                 onMakeDefault={autoCompact.makeDefault}
               />
+              <AutoCompactSize autoCompact={autoCompact} />
             </View>
           ) : null}
           {(!warmup || !windows) && cache.isClaude ? (

@@ -128,13 +128,19 @@ async function createCallOnce(options: OpenLiveCallOptions, offer: string): Prom
       type: "application/json",
     }),
   );
+  // Put together first: `fetch` streams a form in the background, and if that stream closes early it
+  // fails with a rejection nobody can catch.
+  const encoded = new Response(form);
+  const contentType = encoded.headers.get("Content-Type") ?? "multipart/form-data";
+  const requestBody = await encoded.arrayBuffer();
   const response = await fetch(`${options.gateway.baseUrl}/v1/live`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${options.gateway.apiKey}`,
       "OpenAI-Alpha": "quicksilver=v2",
+      "Content-Type": contentType,
     },
-    body: form,
+    body: requestBody,
     signal: AbortSignal.any([options.signal, AbortSignal.timeout(CREATE_TIMEOUT_MS)]),
   });
   const body = await response.text();

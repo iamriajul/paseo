@@ -163,6 +163,7 @@ import {
   registerBacklogTools,
   resolveBacklogLinkForAgentCreate,
 } from "./backlog-tools.js";
+import { registerAudioTools } from "./audio-tools.js";
 import { registerImageTools } from "./image-tools.js";
 import { registerVideoTools } from "./video-tools.js";
 import type { TaskStore } from "../../tasks/task-store.js";
@@ -1725,6 +1726,12 @@ function createToolCatalog(
           TOOL_IMAGE_PROVIDERS.has(providerSnapshotManager.getBaseProviderId(caller.provider))
         );
       },
+      logger: childLogger,
+    });
+    registerAudioTools({
+      registerTool,
+      getGateway: () => providerSnapshotManager.getGatewayConfig(),
+      resolveCallerCwd: () => resolveCallerAgent()?.cwd,
       logger: childLogger,
     });
   }

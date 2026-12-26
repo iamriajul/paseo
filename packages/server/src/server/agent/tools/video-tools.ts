@@ -27,7 +27,7 @@ import {
   type PaseoToolResult,
 } from "./types.js";
 
-const DEFAULT_WINDOW_SECONDS = 600;
+export const DEFAULT_WINDOW_SECONDS = 600;
 const HEARD_PIECES_PER_PAGE = 6;
 const TRANSCRIBED_PIECES_PER_PAGE = 60;
 

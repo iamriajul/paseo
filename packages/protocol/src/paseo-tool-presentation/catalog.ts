@@ -502,6 +502,12 @@ export const PASEO_TOOL_CATALOG = {
     context: field("path"),
     detail: { inputOrder: ["path", "start", "end", "fps", "modalities", "resolution"] },
   },
+  transcribe_audio: {
+    label: "Transcribe audio",
+    completedLabel: "Transcribed audio",
+    context: field("path"),
+    detail: { inputOrder: ["path", "language"] },
+  },
 
   // Browser
   browser_list_hosts: browser("List browser hosts", "Listed browser hosts"),

@@ -102,6 +102,9 @@ export const BUILTIN_TOOL_METADATA = {
   // Video files on the host, read with ffmpeg
   view_video: { group: "orchestration", scope: "agent", permission: "workspace.read" },
 
+  // Audio transcription through CLIProxyAPI + ffmpeg, offered only when Gateway is configured
+  transcribe_audio: { group: "orchestration", scope: "agent", permission: "workspace.read" },
+
   // Schedules & agent-scoped heartbeats
   create_schedule: { group: "schedules", scope: "both", permission: "automation.manage" },
   create_heartbeat: { group: "schedules", scope: "agent", permission: "automation.manage" },

@@ -72,4 +72,46 @@ describe("composer dropped attachments", () => {
     ]);
     expect(await files[0]?.readBytes()).toEqual(new Uint8Array(await imageFile.arrayBuffer()));
   });
+
+  it("keeps .opus, .ogg, and .m4a voice attachments as readable file drops on web and desktop", async () => {
+    const opusFile = new File([new Uint8Array([1, 2])], "voice-note.opus", {
+      type: "audio/ogg; codecs=opus",
+    });
+    const oggFile = new File([new Uint8Array([3, 4])], "memo.ogg", { type: "" });
+    const m4aFile = new File([new Uint8Array([5, 6])], "meeting.m4a", { type: "audio/mp4" });
+
+    const webFiles = droppedItemsToSelectedFiles([
+      { kind: "web-file", file: opusFile },
+      { kind: "web-file", file: oggFile },
+      { kind: "web-file", file: m4aFile },
+    ]);
+    expect(webFiles.map(({ fileName, mimeType }) => ({ fileName, mimeType }))).toEqual([
+      { fileName: "voice-note.opus", mimeType: "audio/ogg; codecs=opus" },
+      { fileName: "memo.ogg", mimeType: "application/octet-stream" },
+      { fileName: "meeting.m4a", mimeType: "audio/mp4" },
+    ]);
+
+    const desktopFiles = droppedItemsToSelectedFiles(
+      [
+        { kind: "desktop-path", path: "/Users/alice/Downloads/voice-note.opus" },
+        { kind: "desktop-path", path: "/Users/alice/Downloads/memo.ogg" },
+        { kind: "desktop-path", path: "/Users/alice/Downloads/meeting.m4a" },
+      ],
+      {
+        runtime: {
+          readDesktopFileBytes: async () => new Uint8Array([9, 9]),
+        },
+      },
+    );
+    expect(desktopFiles.map((file) => file.fileName)).toEqual([
+      "voice-note.opus",
+      "memo.ogg",
+      "meeting.m4a",
+    ]);
+    expect(await Promise.all(desktopFiles.map((file) => file.readBytes()))).toEqual([
+      new Uint8Array([9, 9]),
+      new Uint8Array([9, 9]),
+      new Uint8Array([9, 9]),
+    ]);
+  });
 });

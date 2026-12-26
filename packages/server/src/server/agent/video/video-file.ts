@@ -22,6 +22,7 @@ export interface VideoFile {
 const ProbeSchema = z.object({
   format: z
     .object({
+      format_name: z.string().optional(),
       duration: z.coerce.number().optional(),
       start_time: z.coerce.number().optional(),
     })
@@ -29,6 +30,7 @@ const ProbeSchema = z.object({
   streams: z.array(
     z.object({
       codec_type: z.string().optional(),
+      codec_name: z.string().optional(),
       width: z.number().optional(),
       height: z.number().optional(),
       avg_frame_rate: z.string().optional(),
@@ -45,6 +47,38 @@ function detectDemuxer(header: Buffer): string | null {
     return "avi";
   }
   return header.toString("latin1", 0, 4) === "GIF8" ? "gif" : null;
+}
+
+function detectAudioDemuxer(header: Buffer): string | null {
+  const videoDemuxer = detectDemuxer(header);
+  if (videoDemuxer && videoDemuxer !== "gif") return videoDemuxer;
+  if (header.toString("latin1", 0, 4) === "RIFF" && header.toString("latin1", 8, 12) === "WAVE") {
+    return "wav";
+  }
+  if (header.toString("latin1", 0, 4) === "OggS") return "ogg";
+  if (header.toString("latin1", 0, 4) === "fLaC") return "flac";
+  const prefix = header.toString("latin1", 0, 9);
+  if (prefix.startsWith("#!AMR\n") || prefix.startsWith("#!AMR-WB\n")) return "amr";
+  if (header.toString("latin1", 0, 3) === "ID3") return "mp3";
+  if (header.toString("latin1", 0, 4) === "ADIF") return "aac";
+  const b0 = header[0] ?? 0;
+  const b1 = header[1] ?? 0;
+  if (b0 === 0xff && (b1 & 0xe0) === 0xe0) {
+    // Layer bits (b1 & 0x06): 00 indicates ADTS AAC; 01/10/11 indicates MPEG Layer I/II/III.
+    return (b1 & 0x06) === 0 ? "aac" : "mp3";
+  }
+  return null;
+}
+
+export interface AudioFile {
+  path: string;
+  /** The one demuxer ffmpeg may use, chosen from the file's own bytes. */
+  demuxer: string;
+  formatName: string;
+  audioCodec: string | undefined;
+  hasVideo: boolean;
+  duration: number;
+  startTime: number;
 }
 
 /**
@@ -82,12 +116,13 @@ async function readPacketTimes(
   input: Pick<VideoFile, "path" | "demuxer">,
   interval: string | null,
   signal?: AbortSignal,
+  streamSelector: "v:0" | "a:0" = "v:0",
 ): Promise<number[]> {
   const packets = await runVideoCommand(
     "ffprobe",
     [
       "-select_streams",
-      "v:0",
+      streamSelector,
       "-show_entries",
       "packet=pts_time",
       "-of",
@@ -122,24 +157,24 @@ export async function readFrameTimes(
 async function measureDuration(
   input: Pick<VideoFile, "path" | "demuxer">,
   signal?: AbortSignal,
+  streamSelector: "v:0" | "a:0" = "v:0",
 ): Promise<number> {
-  return (await readPacketTimes(input, null, signal)).at(-1) ?? 0;
+  return (await readPacketTimes(input, null, signal, streamSelector)).at(-1) ?? 0;
 }
 
-/** Reads a video's facts, or returns null when the file is not a supported video. */
-export async function openVideoFile(path: string, signal?: AbortSignal): Promise<VideoFile | null> {
+async function readHeaderBytes(path: string, length: number): Promise<Buffer> {
   const handle = await open(path, "r");
-  const header = Buffer.alloc(12);
+  const header = Buffer.alloc(length);
   try {
     await handle.read(header, 0, header.length, 0);
   } finally {
     await handle.close();
   }
-  const demuxer = detectDemuxer(header);
-  if (!demuxer) return null;
+  return header;
+}
 
-  const input = { path, demuxer };
-  const probe = ProbeSchema.parse(
+async function probeMediaFile(input: Pick<VideoFile, "path" | "demuxer">, signal?: AbortSignal) {
+  return ProbeSchema.parse(
     JSON.parse(
       await runVideoCommand(
         "ffprobe",
@@ -148,6 +183,16 @@ export async function openVideoFile(path: string, signal?: AbortSignal): Promise
       ),
     ),
   );
+}
+
+/** Reads a video's facts, or returns null when the file is not a supported video. */
+export async function openVideoFile(path: string, signal?: AbortSignal): Promise<VideoFile | null> {
+  const header = await readHeaderBytes(path, 12);
+  const demuxer = detectDemuxer(header);
+  if (!demuxer) return null;
+
+  const input = { path, demuxer };
+  const probe = await probeMediaFile(input, signal);
   const stream = probe.streams.find((candidate) => candidate.codec_type === "video");
   if (!stream?.width || !stream.height) return null;
   const rotation = stream.side_data_list?.find((data) => data.rotation !== undefined)?.rotation;
@@ -161,5 +206,33 @@ export async function openVideoFile(path: string, signal?: AbortSignal): Promise
     height: isSideways ? stream.width : stream.height,
     fps,
     hasAudio: probe.streams.some((candidate) => candidate.codec_type === "audio"),
+  };
+}
+
+/** Reads an audio file or video file's audio track facts, or returns null when unsupported. */
+export async function openAudioFile(path: string, signal?: AbortSignal): Promise<AudioFile | null> {
+  const header = await readHeaderBytes(path, 16);
+  const demuxer = detectAudioDemuxer(header);
+  if (!demuxer) return null;
+
+  const input = { path, demuxer };
+  const probe = await probeMediaFile(input, signal);
+  const audioStream = probe.streams.find((candidate) => candidate.codec_type === "audio");
+  if (!audioStream) return null;
+
+  const startTime = probe.format?.start_time ?? 0;
+  const rawDuration = probe.format?.duration;
+  const duration =
+    rawDuration && Number.isFinite(rawDuration) && rawDuration > 0
+      ? rawDuration
+      : Math.max(0, (await measureDuration(input, signal, "a:0")) - startTime);
+
+  return {
+    ...input,
+    formatName: probe.format?.format_name ?? demuxer,
+    audioCodec: audioStream.codec_name,
+    hasVideo: probe.streams.some((candidate) => candidate.codec_type === "video"),
+    duration,
+    startTime,
   };
 }

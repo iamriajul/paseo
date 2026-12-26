@@ -1,7 +1,7 @@
 import { DAEMON_PERMISSIONS } from "@getpaseo/protocol/messages";
 import pino from "pino";
 import { describe, expect, test } from "vitest";
-import { createAgentMcpServer } from "../mcp-server.js";
+import { buildAgentMcpInstructions, createAgentMcpServer } from "../mcp-server.js";
 import type { AgentManager } from "../agent-manager.js";
 import type { AgentStorage } from "../agent-storage.js";
 import type { ProviderSnapshotManager } from "../provider-snapshot-manager.js";
@@ -287,5 +287,32 @@ describe("Paseo Tool Registry grouping, scope, and permission metadata", () => {
     for (const tool of readOnlyTopLevel.tools.values()) {
       expect(["daemon.read", "workspace.read"]).toContain(tool.permission);
     }
+  });
+
+  test("gates transcribe_audio and MCP transcription instructions on gateway configuration", async () => {
+    const withGatewayDeps = createMinimalDeps({ callerAgentId: "agent-1" });
+    const withGatewayCatalog = createPaseoToolCatalog(withGatewayDeps);
+    expect(withGatewayCatalog.getTool("transcribe_audio")).toMatchObject({
+      group: "orchestration",
+      scope: "agent",
+      permission: "workspace.read",
+    });
+    const withGatewayServer = await createAgentMcpServer(withGatewayDeps);
+    expect(
+      (withGatewayServer as unknown as { server: { _serverInfo?: unknown } }).server,
+    ).toBeDefined();
+    expect(buildAgentMcpInstructions(true)).toContain("transcribe_audio");
+    expect(buildAgentMcpInstructions(false)).not.toContain("transcribe_audio");
+
+    const withoutGatewayDeps = createMinimalDeps({
+      callerAgentId: "agent-1",
+      providerSnapshotManager: {
+        getSnapshot: () => [],
+        getGatewayConfig: () => undefined,
+      } as unknown as ProviderSnapshotManager,
+    });
+    const withoutGatewayCatalog = createPaseoToolCatalog(withoutGatewayDeps);
+    expect(withoutGatewayCatalog.getTool("transcribe_audio")).toBeUndefined();
+    expect(withoutGatewayCatalog.getTool("generate_image")).toBeUndefined();
   });
 });

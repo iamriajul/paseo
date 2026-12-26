@@ -2340,6 +2340,17 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1 -t "keeps the video frames of"
 ```
 
+## transcribe-audio
+
+**agents can transcribe WhatsApp voice notes, audio files, and video soundtracks through CLIProxyAPI**
+
+`transcribe_audio` shares the host media demuxer checks and `ffmpeg` helpers from `agent/video/` and `agent/gateway/transcription.ts`. It accepts WhatsApp `.opus`/`.ogg`, `.m4a`, `.mp3`, `.wav`, `.aac`, `.flac`, `.webm`, `.amr`, and video containers (`.mp4`, `.mov`, `.mkv`, `.avi`), forwards optional `language`, converts formats CLIProxyAPI does not accept natively into mono WAV chunks, splits long or oversized files at `view_video`'s 600s window and 20 MiB upload limits with progress ticks, and returns duration plus timestamped segments. It is listed—and added to MCP instructions—only when CLIProxyAPI is configured, and composer drag-and-drop attaches `.opus`, `.ogg`, and `.m4a` files with host paths the agent can read on web and desktop.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/tools/audio-tools.test.ts packages/server/src/server/agent/tools/tool-registry.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/composer/attachments/drop.test.ts --bail=1
+```
+
 ## live-voice
 
 **voice mode can be a call with GPT Live, with GPT Realtime behind it**

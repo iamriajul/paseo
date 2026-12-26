@@ -88,6 +88,8 @@ import {
 } from "@/chat-display/use-agent-chat-display";
 import { AgentMessageGroupLine, AgentMessageLine } from "./agent-message-fold/rows";
 import {
+  openAgentMessage,
+  openAgentMessageGroup,
   toggleAgentMessage,
   toggleAgentMessageGroup,
   useAgentMessageFoldState,
@@ -174,12 +176,14 @@ import {
   ClosedPermissionBanner,
   useClosedPermission,
 } from "@/prompt-cache/closed-permission-banner";
+import { CacheMissLimitBanner, useCacheMissBlock } from "@/prompt-cache/cache-miss-limit-banner";
 
 function renderLiveAuxiliaryNode(input: {
   pendingPermissions: ReactNode;
   turnFooter: ReactNode;
   rateLimitCooldown?: ReactNode;
   closedPermission?: ReactNode;
+  cacheMissLimit?: ReactNode;
   bottomOverlayInset: number;
 }): ReactNode {
   if (
@@ -187,6 +191,7 @@ function renderLiveAuxiliaryNode(input: {
     !input.turnFooter &&
     !input.rateLimitCooldown &&
     !input.closedPermission &&
+    !input.cacheMissLimit &&
     input.bottomOverlayInset === 0
   ) {
     return null;
@@ -202,6 +207,11 @@ function renderLiveAuxiliaryNode(input: {
       {input.closedPermission ? (
         <View style={stylesheet.contentWrapper}>
           <View style={stylesheet.listHeaderContent}>{input.closedPermission}</View>
+        </View>
+      ) : null}
+      {input.cacheMissLimit ? (
+        <View style={stylesheet.contentWrapper}>
+          <View style={stylesheet.listHeaderContent}>{input.cacheMissLimit}</View>
         </View>
       ) : null}
       {input.pendingPermissions ? (
@@ -952,6 +962,19 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     // Chat find and the chat outline address messages, and an assistant message is a
     // group of block rows, so these hold message ids and never row ids. Only the head
     // changes per streamed delta, so the history set is keyed on mounted history alone.
+    const findItems = useMemo(
+      () => [...effectiveStreamItems, ...(effectiveStreamHead ?? [])],
+      [effectiveStreamItems, effectiveStreamHead],
+    );
+    const foldedLineItemIdByMessageId = useMemo(() => {
+      const ids = new Map<string, string>();
+      for (const item of [...presentation.tail, ...presentation.head]) {
+        if (item.kind === "user_message" && item.sender && item.agentFold?.line) {
+          ids.set(getStreamItemMessageId(item), item.id);
+        }
+      }
+      return ids;
+    }, [presentation.tail, presentation.head]);
     const mountedHistoryMessageIds = useMemo(
       () => new Set(baseRenderModel.history.map(getStreamItemMessageId)),
       [baseRenderModel.history],
@@ -965,6 +988,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           mountedHistoryMessageIds.has(messageId) || liveHeadMessageIds.has(messageId),
       };
     }, [baseRenderModel.segments.liveHead, mountedHistoryMessageIds]);
+    const chatFindVisibleMessageIds = useMemo(
+      () => ({
+        has: (messageId: string) =>
+          mountedMessageIds.has(messageId) && !foldedLineItemIdByMessageId.has(messageId),
+      }),
+      [foldedLineItemIdByMessageId, mountedMessageIds],
+    );
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
     const chatOutline = useChatOutline({
@@ -1035,7 +1065,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const revealLoadedMessage = useStableEvent((messageId: string): boolean => {
       const groupHostId = presentation.agentMessages.hostIdByFoldedMessageId.get(messageId);
       if (groupHostId) {
-        toggleAgentMessageGroup({
+        openAgentMessageGroup({
           serverId: resolvedServerId,
           agentId,
           hostId: groupHostId,
@@ -1045,6 +1075,16 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       const hostId = presentation.turns.hostIdByFoldedMessageId.get(messageId);
       if (hostId && !expandedTurnHostIds.has(hostId)) {
         setTurnExpanded(hostId, true);
+        return true;
+      }
+      const foldedLineItemId = foldedLineItemIdByMessageId.get(messageId);
+      if (foldedLineItemId) {
+        openAgentMessage({
+          serverId: resolvedServerId,
+          agentId,
+          id: foldedLineItemId,
+          display: agentMessagesDisplay,
+        });
         return true;
       }
       return revealLoadedHistory(messageId);
@@ -1550,6 +1590,20 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         ) : null,
       [closedPermission, resolvedServerId, agentId, readOnly, toast],
     );
+    const cacheMissBlock = useCacheMissBlock(resolvedServerId, agentId);
+    const cacheMissLimitNode = useMemo(
+      () =>
+        cacheMissBlock ? (
+          <CacheMissLimitBanner
+            serverId={resolvedServerId}
+            agentId={agentId}
+            block={cacheMissBlock}
+            readOnly={readOnly}
+            onToastError={toast?.error}
+          />
+        ) : null,
+      [cacheMissBlock, resolvedServerId, agentId, readOnly, toast],
+    );
 
     const renderModel = useMemo<AgentStreamRenderModel>(() => {
       return {
@@ -1560,6 +1614,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           turnFooter: turnFooterNode,
           rateLimitCooldown: rateLimitCooldownNode,
           closedPermission: closedPermissionNode,
+          cacheMissLimit: cacheMissLimitNode,
         },
       };
     }, [
@@ -1568,6 +1623,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       turnFooterNode,
       rateLimitCooldownNode,
       closedPermissionNode,
+      cacheMissLimitNode,
     ]);
 
     const emptyStateStyle = useMemo(() => [stylesheet.emptyState, stylesheet.contentWrapper], []);
@@ -1662,6 +1718,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         turnFooter: auxiliary.turnFooter,
         rateLimitCooldown: auxiliary.rateLimitCooldown,
         closedPermission: auxiliary.closedPermission,
+        cacheMissLimit: auxiliary.cacheMissLimit,
         bottomOverlayInset,
       });
     }, [
@@ -1669,6 +1726,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       auxiliary.turnFooter,
       auxiliary.rateLimitCooldown,
       auxiliary.closedPermission,
+      auxiliary.cacheMissLimit,
       bottomOverlayTailClearance,
     ]);
 
@@ -1723,10 +1781,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [expandedToolCallGroups, warmUpStretches, footerWarmUpHostId, servedByLines],
     );
 
-    const findItems = useMemo(
-      () => [...effectiveStreamItems, ...(effectiveStreamHead ?? [])],
-      [effectiveStreamItems, effectiveStreamHead],
-    );
     return (
       <ChatFind
         agentId={agentId}
@@ -1736,7 +1790,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         items={findItems}
         viewportRef={viewportRef}
         revealLoadedMessage={revealLoadedMessage}
-        visibleMessageIds={mountedMessageIds}
+        visibleMessageIds={chatFindVisibleMessageIds}
       >
         <ToolCallSheetProvider>
           <AssistantSelectionCopySurface style={stylesheet.container}>

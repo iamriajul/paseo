@@ -1,4 +1,7 @@
-import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
+import {
+  DaemonConnectionError,
+  SendAgentMessageError,
+} from "@getpaseo/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalFileAttachmentStore } from "@/attachments/local-file-attachment-store";
 import {
@@ -26,6 +29,35 @@ function createDeferredPromise<T>() {
 }
 
 describe("submitAgentInput", () => {
+  it("keeps a message the cache miss limit refused, and says what to press", async () => {
+    let draft = "carry on";
+    let sendError: string | null = null;
+    const result = await submitAgentInput({
+      message: draft,
+      attachments: [],
+      isAgentRunning: false,
+      canSubmit: true,
+      queueMessage: async () => {},
+      submitMessage: async () => {
+        throw new SendAgentMessageError("Do not retry.", "cache_miss_limit");
+      },
+      clearDraft: () => {},
+      getDraftRevision: () => 1,
+      setUserInput: (text) => {
+        draft = text;
+      },
+      setAttachments: () => {},
+      setSendError: (message) => {
+        sendError = message;
+      },
+      setIsProcessing: () => {},
+    });
+
+    expect(result).toBe("failed");
+    expect(draft).toBe("carry on");
+    expect(sendError).toMatch(/press Clear/);
+  });
+
   it("explains an interrupted send and restores the draft", async () => {
     let draft = "hello";
     let sendError: string | null = null;

@@ -191,7 +191,16 @@ export interface AppSettings {
   promptCacheCapWarningMinutes: PromptCacheCapWarningMinutes;
   /** Show ≈ $ API list-price estimates on the Claude prompt-cache surfaces. Default off. */
   promptCacheMoneyStats: boolean;
+  /** When to offer compacting before a message reaches an expired cache. */
+  promptCacheColdSendQuestion: ColdSendQuestion;
+  /** The smart question never asks below this context size. */
+  promptCacheColdSendMinTokens: ColdSendMinTokens;
 }
+
+export const COLD_SEND_QUESTIONS = ["off", "smart", "always"] as const;
+export type ColdSendQuestion = (typeof COLD_SEND_QUESTIONS)[number];
+export const COLD_SEND_MIN_TOKENS = [150_000, 200_000, 300_000, 500_000] as const;
+export type ColdSendMinTokens = (typeof COLD_SEND_MIN_TOKENS)[number];
 
 export const PROMPT_CACHE_CAP_WARNING_MINUTES = [10, 20, 30] as const;
 export type PromptCacheCapWarningMinutes = (typeof PROMPT_CACHE_CAP_WARNING_MINUTES)[number];
@@ -264,6 +273,8 @@ export const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
   promptCacheCapWarningMinutes: 10,
   promptCacheMoneyStats: false,
+  promptCacheColdSendQuestion: "smart",
+  promptCacheColdSendMinTokens: 200_000,
 };
 
 export const DEFAULT_APP_SETTINGS: Settings = {
@@ -417,6 +428,10 @@ const StoredAppSettingsSchema = z
       .catch(DEFAULT_NOTIFICATION_PREFERENCES),
     promptCacheCapWarningMinutes: z.union([z.literal(10), z.literal(20), z.literal(30)]).catch(10),
     promptCacheMoneyStats: z.boolean().catch(false),
+    promptCacheColdSendQuestion: z.enum(COLD_SEND_QUESTIONS).catch("smart"),
+    promptCacheColdSendMinTokens: z
+      .union([z.literal(150_000), z.literal(200_000), z.literal(300_000), z.literal(500_000)])
+      .catch(200_000),
     // COMPAT(explorerSidebarRouting): replaced by source-specific side-pane preferences in v0.6.
     openSupportingTabsInSidePanel: z.boolean().optional().catch(undefined),
     // COMPAT(rendererDesktopSettings): these fields used to share this renderer-owned key.

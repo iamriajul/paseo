@@ -4,7 +4,8 @@ import {
   applyCacheWarmMaxPings,
   CACHE_AUTO_COMPACT_FEATURE_ID,
   CACHE_WARM_MAX_PINGS_FEATURE_ID,
-  CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS,
+  CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID,
+  resolveCacheAutoCompactMinTokens,
   CACHE_AUTO_COMPACT_PROMPT,
   promptCacheInputTokens,
   resolveCacheAutoCompactEnabled,
@@ -60,6 +61,10 @@ interface CacheWarmView {
   consecutivePings: number;
   /** Compact instead of expiring when the idle cap is reached. */
   autoCompact: boolean;
+  /** Context size from which the idle cap compacts. */
+  autoCompactMinTokens: number;
+  /** The cache miss limit blocked the agent; only the user's Clear lets it send again. */
+  missBlocked: boolean;
   /** Input of the latest request, so the context the cache holds; null before any request. */
   contextTokens: number | null;
   /** The session warms through a throwaway fork, so it needs no idle agent and sends it nothing. */
@@ -96,6 +101,7 @@ interface ViewInput {
   /** The manager compacted this agent at the cap and nothing of its own ran since. */
   compactedAtCap: boolean;
   autoCompactByDefault: boolean;
+  autoCompactMinTokensByDefault: number | undefined;
   forkWarm: boolean;
   warmPastCap: boolean;
 }
@@ -131,6 +137,11 @@ function viewLiveAgent(
       explicitValue: agent.config?.providerOptions?.[CACHE_AUTO_COMPACT_FEATURE_ID],
       hostDefault: input.autoCompactByDefault,
     }),
+    autoCompactMinTokens: resolveCacheAutoCompactMinTokens({
+      explicitValue: agent.config?.providerOptions?.[CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID],
+      hostDefault: input.autoCompactMinTokensByDefault,
+    }),
+    missBlocked: agent.promptCache?.missBlock !== undefined,
     contextTokens: readContextTokens(agent.promptCache),
     forkWarm: input.forkWarm,
     warmPastCap: input.warmPastCap,
@@ -158,6 +169,11 @@ function viewDormantRecord(record: StoredAgentRecord, input: ViewInput): CacheWa
       explicitValue: record.config?.providerOptions?.[CACHE_AUTO_COMPACT_FEATURE_ID],
       hostDefault: input.autoCompactByDefault,
     }),
+    autoCompactMinTokens: resolveCacheAutoCompactMinTokens({
+      explicitValue: record.config?.providerOptions?.[CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID],
+      hostDefault: input.autoCompactMinTokensByDefault,
+    }),
+    missBlocked: record.promptCache?.missBlock !== undefined,
     contextTokens: readContextTokens(record.promptCache),
     // Loading the record gives it a session that can fork; a crashed run is restart recovery's.
     forkWarm: input.forkWarm && !wasRunning,
@@ -181,7 +197,7 @@ function compactsAtCap(view: CacheWarmView): boolean {
   return (
     view.autoCompact &&
     view.contextTokens !== null &&
-    view.contextTokens >= CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS
+    view.contextTokens >= view.autoCompactMinTokens
   );
 }
 
@@ -227,6 +243,9 @@ type Warmable =
 function resolveWarmable(view: CacheWarmView): Warmable {
   if (view.activity === "closed") {
     return { kind: "skip", reason: "agent is closed" };
+  }
+  if (view.missBlocked) {
+    return { kind: "skip", reason: "blocked by the cache miss limit" };
   }
   const windows = resolveCacheWarmWindows(view);
   if (!windows) {
@@ -385,6 +404,8 @@ export interface AgentCacheWarmManagerDependencies {
   now?: () => number;
   /** Host setting `cacheAutoCompact`, read on every decision so a change applies at once. */
   isCacheAutoCompactByDefault?: () => boolean;
+  /** Host setting `cacheAutoCompactMinTokens`, read the same way. */
+  cacheAutoCompactMinTokens?: () => number | undefined;
   /** Runs before an idle-cap compaction is sent; if it throws, the compaction is not sent. */
   onIdleCapCompaction?: (agentId: string) => Promise<void>;
   /** Loads an agent known only from storage, so its session can warm through a fork. */
@@ -443,6 +464,7 @@ export class AgentCacheWarmManager {
   private readonly pingPrompt: string;
   private readonly now: () => number;
   private readonly isCacheAutoCompactByDefault: () => boolean;
+  private readonly cacheAutoCompactMinTokens: () => number | undefined;
   private readonly warmsPastCap: (agentId: string) => boolean;
   private readonly warmsThroughFork: () => boolean;
   private readonly readAccountBlock: (agentId: string) => Promise<WarmUpAccountBlock | null>;
@@ -485,6 +507,7 @@ export class AgentCacheWarmManager {
     this.pingPrompt = dependencies.pingPrompt ?? DEFAULT_CACHE_WARM_PING_PROMPT;
     this.now = dependencies.now ?? (() => Date.now());
     this.isCacheAutoCompactByDefault = dependencies.isCacheAutoCompactByDefault ?? (() => false);
+    this.cacheAutoCompactMinTokens = dependencies.cacheAutoCompactMinTokens ?? (() => undefined);
     this.warmsPastCap = dependencies.warmsPastCap ?? (() => false);
     this.warmsThroughFork = dependencies.warmsThroughFork ?? (() => true);
     this.readAccountBlock = dependencies.readAccountBlock ?? (async () => null);
@@ -603,6 +626,7 @@ export class AgentCacheWarmManager {
       accountRetryAtMs: Number.isFinite(retryAtMs) ? retryAtMs : null,
       compactedAtCap: this.compactedAtCap.has(agentId),
       autoCompactByDefault: this.isCacheAutoCompactByDefault(),
+      autoCompactMinTokensByDefault: this.cacheAutoCompactMinTokens(),
       warmPastCap: this.warmsPastCap(agentId),
       forkWarm:
         this.warmsThroughFork() &&
@@ -958,6 +982,7 @@ export class AgentCacheWarmManager {
         accountRetryAtMs: null,
         compactedAtCap: false,
         autoCompactByDefault: false,
+        autoCompactMinTokensByDefault: undefined,
         forkWarm: false,
         warmPastCap: false,
       });

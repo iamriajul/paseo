@@ -51,6 +51,9 @@ interface HarnessOptions {
   observedTtl?: "5m" | "1h";
   autoCompact?: boolean;
   autoCompactByDefault?: boolean;
+  /** The agent's own size to compact from, and the host's. */
+  autoCompactMinTokens?: number;
+  hostAutoCompactMinTokens?: number;
   /** The agent's own warm-up cap per idle stretch. */
   maxPings?: unknown;
   /** Cache reads of every request, so roughly the context size. */
@@ -72,6 +75,9 @@ function buildAgent(options: HarnessOptions): ManagedAgent {
   }
   if (options.autoCompact !== undefined) {
     featureValues.cache_auto_compact = options.autoCompact;
+  }
+  if (options.autoCompactMinTokens !== undefined) {
+    featureValues.cache_auto_compact_min_tokens = options.autoCompactMinTokens;
   }
   if (options.maxPings !== undefined) {
     featureValues.cache_warm_max_pings = options.maxPings;
@@ -161,6 +167,7 @@ function createHarness(options: HarnessOptions = {}) {
     logger: pino({ level: "silent" }),
     sendPrompt,
     isCacheAutoCompactByDefault: () => options.autoCompactByDefault ?? false,
+    cacheAutoCompactMinTokens: () => options.hostAutoCompactMinTokens,
     onIdleCapCompaction: options.onIdleCapCompaction,
     warmsPastCap: options.warmsPastCap,
     warmsThroughFork: options.warmsThroughFork,
@@ -255,6 +262,41 @@ describe("AgentCacheWarmManager", () => {
     expect(manager.schedule("agent-1")).toBe(false);
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
     expect(warmPromptCache).not.toHaveBeenCalled();
+    expect(sendPrompt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "the 200k default", contextTokens: 190_000, compacts: false },
+    { name: "the host's size", contextTokens: 190_000, host: 150_000, compacts: true },
+    {
+      name: "the agent's own size",
+      contextTokens: 190_000,
+      host: 150_000,
+      own: 300_000,
+      compacts: false,
+    },
+  ])("compacts at the cap from $name", async ({ contextTokens, host, own, compacts }) => {
+    const { manager, agent, sendPrompt } = createHarness({
+      ttl: "5m",
+      autoCompact: true,
+      contextTokens,
+      hostAutoCompactMinTokens: host,
+      autoCompactMinTokens: own,
+    });
+    agent.consecutiveWarmPings = 10;
+    manager.schedule("agent-1");
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(sentPrompts(sendPrompt)).toEqual(compacts ? ["/compact"] : []);
+  });
+
+  it("does not warm an agent the cache miss limit blocked", async () => {
+    const { manager, agent, sendPrompt } = createHarness({ ttl: "5m" });
+    agent.promptCache = {
+      ...agent.promptCache!,
+      missBlock: { at: new Date(START).toISOString(), misses: 11, limit: 10 },
+    };
+    expect(manager.schedule("agent-1")).toBe(false);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
     expect(sendPrompt).not.toHaveBeenCalled();
   });
 

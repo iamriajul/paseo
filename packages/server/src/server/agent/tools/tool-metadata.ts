@@ -59,6 +59,7 @@ export const BUILTIN_TOOL_METADATA = {
   list_workspaces: { group: "orchestration", scope: "both", permission: "workspace.read" },
   inspect_workspace: { group: "orchestration", scope: "both", permission: "workspace.read" },
   archive_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
+  unarchive_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
   rename_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
   update_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
   create_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
@@ -75,6 +76,7 @@ export const BUILTIN_TOOL_METADATA = {
   list_agents: { group: "orchestration", scope: "both", permission: "workspace.read" },
   cancel_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
   archive_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
+  unarchive_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
   kill_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
   update_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
   set_agent_mode: { group: "orchestration", scope: "both", permission: "workspace.write" },
@@ -99,6 +101,9 @@ export const BUILTIN_TOOL_METADATA = {
 
   // Video files on the host, read with ffmpeg
   view_video: { group: "orchestration", scope: "agent", permission: "workspace.read" },
+
+  // Audio transcription through CLIProxyAPI + ffmpeg, offered only when Gateway is configured
+  transcribe_audio: { group: "orchestration", scope: "agent", permission: "workspace.read" },
 
   // Schedules & agent-scoped heartbeats
   create_schedule: { group: "schedules", scope: "both", permission: "automation.manage" },

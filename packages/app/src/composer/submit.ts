@@ -1,4 +1,7 @@
-import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
+import {
+  DaemonConnectionError,
+  SendAgentMessageError,
+} from "@getpaseo/client/internal/daemon-client";
 
 import { retainAttachmentForGarbageCollection } from "@/attachments/gc-retention";
 import { i18n } from "@/i18n/i18next";
@@ -128,6 +131,9 @@ export async function submitAgentInput<TAttachment>(
 function describeSendError(error: unknown, fallback?: string): string {
   if (error instanceof DaemonConnectionError && error.code === "DAEMON_CONNECTION_LOST") {
     return i18n.t("composer.errors.sendConnectionLost");
+  }
+  if (error instanceof SendAgentMessageError && error.code === "cache_miss_limit") {
+    return i18n.t("promptCache.missLimit.refused");
   }
   return error instanceof Error
     ? error.message

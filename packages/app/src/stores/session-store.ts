@@ -104,6 +104,8 @@ export interface Agent {
   gatewayAccounts?: GatewayAccountChange[];
   /** Explicit idle-cap compaction choice; absent follows the host's cacheAutoCompact. */
   cacheAutoCompact?: boolean;
+  /** Context size this agent compacts from at the cap; absent follows the host. */
+  cacheAutoCompactMinTokens?: number;
   /** Explicit warm-up cap per idle stretch; absent uses the window's maximum. */
   cacheWarmMaxPings?: number;
   /** Warm-up paused because the CLIProxyAPI account serving the agent is blocked. Live only. */

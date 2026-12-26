@@ -80,6 +80,39 @@ describe("native chat find viewport", () => {
     expect(scrolls).toEqual([]);
   });
 
+  it("counts and scrolls to matches inside incoming agent_message tool calls", async () => {
+    const incomingAgentMessage: StreamItem = {
+      kind: "tool_call",
+      id: "agent-msg-1",
+      timestamp: new Date(0),
+      payload: {
+        source: "agent",
+        data: {
+          provider: "claude",
+          callId: "agent-msg-1",
+          name: "agent_message",
+          status: "completed",
+          detail: { type: "unknown", input: {}, output: null },
+          error: null,
+          agentMessage: {
+            event: "message",
+            text,
+            sender: { id: "sender-1", title: "Reviewer" },
+          },
+        },
+      },
+    };
+    const { viewport, marks, scrolls } = harness([incomingAgentMessage], ["agent-msg-1"]);
+    await expect(
+      viewport.reveal("agent-msg-1", "needle", -1, new AbortController().signal),
+    ).resolves.toEqual({
+      occurrence: 1,
+      count: 2,
+    });
+    expect(marks.at(-1)).toEqual({ messageId: "agent-msg-1", query: "needle", occurrence: 1 });
+    expect(scrolls.at(-1)?.point.fraction).toBeGreaterThan(0.8);
+  });
+
   it("stops when the search moves on, and clears the mark with the search", async () => {
     const { viewport, marks, scrolls } = harness([message("user_message", "u", "needle")], ["u"]);
     const abort = new AbortController();

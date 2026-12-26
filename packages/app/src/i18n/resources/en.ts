@@ -89,6 +89,10 @@ export const en = {
     matches: "Find matches",
     previous: "Previous match",
     next: "Next match",
+    filters: "Filter matches",
+    filterMyMessages: "My messages",
+    filterAgentMessages: "Messages from agents",
+    filterAssistantReplies: "Assistant replies",
     toggleReplace: "Toggle replace",
     replaceWith: "Replace with",
     replace: "Replace",
@@ -643,6 +647,25 @@ export const en = {
     resume: {
       rateLimitCooldown: "Resumed after rate limit cooldown",
       recovery: "---- Agent recovery: {{prompt}} ----",
+    },
+  },
+  promptCache: {
+    missLimit: {
+      title_one: "Stopped after {{count}} cache miss",
+      title_other: "Stopped after {{count}} cache misses",
+      message:
+        "Each miss sends the whole chat again at full price, and this host allows {{limit}}. Nothing can reach this agent until you clear the count.",
+      compacted:
+        "Each miss sends the whole chat again at full price, and this host allows {{limit}}. The chat was compacted once. Nothing can reach this agent until you clear the count.",
+      refused: "Not sent. This agent is stopped: press Clear above, then send again.",
+      clear: "Clear",
+    },
+    compactSize: {
+      label: "Compact from",
+      value: "{{size}} tokens",
+      accessibilityLabel: "Context size to compact from",
+      decrease: "Compact smaller chats",
+      increase: "Compact only larger chats",
     },
   },
   rateLimitCooldown: {
@@ -3746,6 +3769,20 @@ export const en = {
             "30": "30 minutes",
           },
         },
+        coldSend: {
+          label: "Ask to compact before sending",
+          options: { off: "Off", smart: "Smart", always: "Always" },
+          hints: {
+            off: "Send at once, even when the cache has expired and the whole chat is sent at full price.",
+            smart:
+              "Ask only when the cache has expired and compacting first saves at least a third of the cost.",
+            always: "Ask every time the cache has expired.",
+          },
+        },
+        coldSendMinTokens: {
+          label: "Never ask below",
+          description: "Chats smaller than this are sent at once",
+        },
       },
       autoExpandReasoning: {
         label: "Always expand reasoning",
@@ -4304,7 +4341,7 @@ export const en = {
       },
       cacheAutoCompact: {
         title: "Compact at the warm-up cap",
-        hint: "When an agent's warm-up reaches its idle cap with over 200k tokens of context, compact it instead of letting the cache expire, then stop warming it. Waking it later writes the small summary instead of the whole context. Each agent's own choice in the cache pill still wins.",
+        hint: "When an agent's warm-up reaches its idle cap with a large context (you choose the size below), compact it instead of letting the cache expire, then stop warming it. Waking it later writes the small summary instead of the whole context. Each agent's own choice in the cache pill still wins.",
         accessibilityLabel: "Compact at the warm-up cap",
         error: "Unable to update the compaction setting",
       },
@@ -4339,12 +4376,24 @@ export const en = {
         },
         error: "Unable to update the warm-up method",
       },
+      cacheMissLimit: {
+        title: "Stop agents that keep missing the cache",
+        hint: "Stops an agent after too many cache misses and compacts it once. Only you can start it again, with Clear in its chat.",
+        countTitle: "Misses allowed",
+        countHint: "Counts since you last cleared the agent. The next miss stops it.",
+        error: "Unable to update the cache miss limit",
+      },
+      cacheAutoCompactMinTokens: {
+        title: "Compact from this size",
+        hint: "Smaller chats are left to expire. Each agent can have its own size in its cache pill.",
+        error: "Unable to update the compaction size",
+      },
       clearCacheMisses: {
         title: "Clear miss counts",
         hint_one:
-          "Reset the red miss number on every Claude agent of this host to zero, so it counts new misses only. Session insights keep the full history. {{count}} agent has misses now.",
+          "Reset the red miss number on every Claude agent of this host to zero, so it counts new misses only. Session insights keep the full history. {{count}} agent has misses now. Agents stopped for too many misses can run again.",
         hint_other:
-          "Reset the red miss number on every Claude agent of this host to zero, so it counts new misses only. Session insights keep the full history. {{count}} agents have misses now.",
+          "Reset the red miss number on every Claude agent of this host to zero, so it counts new misses only. Session insights keep the full history. {{count}} agents have misses now. Agents stopped for too many misses can run again.",
         action: "Clear all",
         error: "Unable to clear the miss counts",
       },

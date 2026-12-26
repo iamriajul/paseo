@@ -16,5 +16,6 @@ export interface RestartResumeFacts {
 export function isRestartResumeEligible(facts: RestartResumeFacts): boolean {
   if (!facts.record.persistence?.sessionId) return false;
   if (facts.liveWarmPing) return false;
+  if (facts.record.promptCache?.missBlock) return false;
   return !facts.workspaceArchived;
 }

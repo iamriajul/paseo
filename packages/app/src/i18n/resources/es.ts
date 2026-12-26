@@ -92,6 +92,10 @@ export const es: TranslationResources = {
     matches: "Coincidencias",
     previous: "Coincidencia anterior",
     next: "Siguiente coincidencia",
+    filters: "Filtrar coincidencias",
+    filterMyMessages: "Mis mensajes",
+    filterAgentMessages: "Mensajes de agentes",
+    filterAssistantReplies: "Respuestas del asistente",
     toggleReplace: "Mostrar reemplazo",
     replaceWith: "Reemplazar con",
     replace: "Reemplazar",
@@ -653,6 +657,25 @@ export const es: TranslationResources = {
     resume: {
       rateLimitCooldown: en.message.resume.rateLimitCooldown,
       recovery: "---- Recuperación del agente: {{prompt}} ----",
+    },
+  },
+  promptCache: {
+    missLimit: {
+      title_one: "Detenido tras {{count}} fallo de caché",
+      title_other: "Detenido tras {{count}} fallos de caché",
+      message:
+        "Cada fallo vuelve a enviar todo el chat a precio completo, y este host permite {{limit}}. Nada puede llegar a este agente hasta que borres el contador.",
+      compacted:
+        "Cada fallo vuelve a enviar todo el chat a precio completo, y este host permite {{limit}}. El chat se compactó una vez. Nada puede llegar a este agente hasta que borres el contador.",
+      refused: "No enviado. Este agente está detenido: pulsa Borrar arriba y vuelve a enviar.",
+      clear: "Borrar",
+    },
+    compactSize: {
+      label: "Compactar desde",
+      value: "{{size}} tokens",
+      accessibilityLabel: "Tamaño de contexto desde el que compactar",
+      decrease: "Compactar también chats más pequeños",
+      increase: "Compactar solo chats más grandes",
     },
   },
   rateLimitCooldown: {
@@ -3654,6 +3677,20 @@ export const es: TranslationResources = {
             "30": "30 minutos",
           },
         },
+        coldSend: {
+          label: "Preguntar si compactar antes de enviar",
+          options: { off: "Desactivado", smart: "Inteligente", always: "Siempre" },
+          hints: {
+            off: "Enviar al momento, aunque la caché haya caducado y todo el chat se envíe a precio completo.",
+            smart:
+              "Preguntar solo cuando la caché ha caducado y compactar antes ahorra al menos un tercio del coste.",
+            always: "Preguntar siempre que la caché haya caducado.",
+          },
+        },
+        coldSendMinTokens: {
+          label: "No preguntar nunca por debajo de",
+          description: "Los chats más pequeños se envían al momento",
+        },
       },
       autoExpandReasoning: {
         label: "Siempre expandir razonamiento",
@@ -4218,7 +4255,7 @@ export const es: TranslationResources = {
       },
       cacheAutoCompact: {
         title: "Compactar al llegar al límite de precalentamiento",
-        hint: "Cuando el precalentamiento de un agente llega a su límite de inactividad con más de 200k tokens de contexto, compáctalo en lugar de dejar que la caché caduque y deja de precalentarlo. Al retomarlo se escribe el resumen corto, no todo el contexto. La elección de cada agente en la píldora de caché tiene prioridad.",
+        hint: "Cuando el precalentamiento de un agente llega a su límite de inactividad con un contexto grande (el tamaño se elige abajo), compáctalo en lugar de dejar que la caché caduque y deja de precalentarlo. Al retomarlo se escribe el resumen corto, no todo el contexto. La elección de cada agente en la píldora de caché tiene prioridad.",
         accessibilityLabel: "Compactar al llegar al límite de precalentamiento",
         error: "No se pudo actualizar el ajuste de compactación",
       },
@@ -4253,12 +4290,25 @@ export const es: TranslationResources = {
         },
         error: "No se pudo actualizar el método de calentamiento",
       },
+      cacheMissLimit: {
+        title: "Detener agentes que fallan la caché una y otra vez",
+        hint: "Detiene un agente tras demasiados fallos de caché y lo compacta una vez. Solo tú puedes reanudarlo, con Borrar en su chat.",
+        countTitle: "Fallos permitidos",
+        countHint:
+          "Cuenta desde la última vez que borraste el contador del agente. El siguiente fallo lo detiene.",
+        error: "No se pudo actualizar el límite de fallos de caché",
+      },
+      cacheAutoCompactMinTokens: {
+        title: "Compactar desde este tamaño",
+        hint: "La caché de los chats más pequeños se deja caducar. Cada agente puede tener su propio tamaño en su indicador de caché.",
+        error: "No se pudo actualizar el tamaño de compactación",
+      },
       clearCacheMisses: {
         title: "Borrar recuentos de fallos",
         hint_one:
-          "Pone a cero el número rojo de fallos de cada agente de Claude de este host, para que solo cuente los nuevos. Las estadísticas de la sesión conservan todo el historial. {{count}} agente tiene fallos ahora.",
+          "Pone a cero el número rojo de fallos de cada agente de Claude de este host, para que solo cuente los nuevos. Las estadísticas de la sesión conservan todo el historial. {{count}} agente tiene fallos ahora. Los agentes detenidos por demasiados fallos pueden volver a funcionar.",
         hint_other:
-          "Pone a cero el número rojo de fallos de cada agente de Claude de este host, para que solo cuente los nuevos. Las estadísticas de la sesión conservan todo el historial. {{count}} agentes tienen fallos ahora.",
+          "Pone a cero el número rojo de fallos de cada agente de Claude de este host, para que solo cuente los nuevos. Las estadísticas de la sesión conservan todo el historial. {{count}} agentes tienen fallos ahora. Los agentes detenidos por demasiados fallos pueden volver a funcionar.",
         action: "Borrar todo",
         error: "No se pudieron borrar los recuentos de fallos",
       },

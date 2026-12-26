@@ -22,6 +22,9 @@ import {
   type CacheExpiryStopPolicy,
   CACHE_WARM_MODES,
   resolveCacheWarmMode,
+  resolveCacheAutoCompactMinTokens,
+  resolveCacheMissLimit,
+  DEFAULT_CACHE_MISS_LIMIT,
   type CacheWarmMode,
   CHILD_REPORT_EXPIRED_CACHE_POLICIES,
   resolveChildReportExpiredCachePolicy,
@@ -29,6 +32,7 @@ import {
 } from "@getpaseo/protocol/agent-cache-warm";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useHostFeature } from "@/runtime/host-features";
+import { formatTokenCount } from "@/components/context-window-meter.utils";
 import { agentIdsWithVisibleMisses } from "@/prompt-cache/use-prompt-cache";
 import {
   getTerminalProfileIcon,
@@ -332,6 +336,8 @@ export function HostToolsPage({ serverId }: { serverId: string }) {
             <CacheWarmModeCard serverId={serverId} />
             <CacheWarmSubagentsCard serverId={serverId} />
             <CacheAutoCompactCard serverId={serverId} />
+            <CacheAutoCompactSizeCard serverId={serverId} />
+            <CacheMissLimitCard serverId={serverId} />
             <CacheExpiryStopCard serverId={serverId} />
             <ChildReportExpiredCacheCard serverId={serverId} />
             <ClearCacheMissesCard serverId={serverId} />
@@ -870,6 +876,9 @@ function RateLimitAutoResumeCard({ serverId }: { serverId: string }) {
   );
 }
 
+const HOST_COMPACT_SIZES = [100_000, 200_000, 300_000, 500_000] as const;
+const HOST_MISS_LIMITS = [5, 10, 20, 50] as const;
+
 function CacheWarmSubagentsCard({ serverId }: { serverId: string }) {
   const { t } = useTranslation();
   const isConnected = useHostRuntimeIsConnected(serverId);
@@ -941,6 +950,140 @@ function CacheAutoCompactCard({ serverId }: { serverId: string }) {
           testID="host-page-cache-auto-compact-switch"
         />
       </SettingsRow>
+    </View>
+  );
+}
+
+/** Patches one number of the host config, and offers the current value even when none lists it. */
+function useHostNumberSetting(input: {
+  serverId: string;
+  field: "cacheMissLimit" | "cacheAutoCompactMinTokens";
+  choices: readonly number[];
+  value: number;
+  formatChoice: (value: number) => string;
+}) {
+  const { t } = useTranslation();
+  const { patchConfig } = useDaemonConfig(input.serverId);
+  const { choices, field, formatChoice, value } = input;
+  const options = useMemo(
+    () =>
+      [...new Set([...choices, value])]
+        .sort((a, b) => a - b)
+        .map((choice) => ({
+          value: String(choice),
+          label: formatChoice(choice),
+          testID: `host-page-${field}-${choice}`,
+        })),
+    [choices, field, formatChoice, value],
+  );
+  const change = useCallback(
+    (next: string) => {
+      void patchConfig({ [field]: Number(next) }).catch((error) => {
+        console.error("[HostPage] Failed to update a cache setting", error);
+        Alert.alert(
+          t(`settings.host.${field}.error`),
+          error instanceof Error ? error.message : String(error),
+        );
+      });
+    },
+    [field, patchConfig, t],
+  );
+  return { options, value: String(value), change };
+}
+
+/** Context size from which the idle cap compacts; shown only while that compaction is on. */
+function CacheAutoCompactSizeCard({ serverId }: { serverId: string }) {
+  const { t } = useTranslation();
+  const isConnected = useHostRuntimeIsConnected(serverId);
+  const supported = useHostFeature(serverId, "cacheMissLimit");
+  const { config } = useDaemonConfig(serverId);
+  const setting = useHostNumberSetting({
+    serverId,
+    field: "cacheAutoCompactMinTokens",
+    choices: HOST_COMPACT_SIZES,
+    value: resolveCacheAutoCompactMinTokens({
+      explicitValue: undefined,
+      hostDefault: config?.cacheAutoCompactMinTokens,
+    }),
+    formatChoice: formatTokenCount,
+  });
+
+  if (!isConnected || !supported || config?.cacheAutoCompact !== true) return null;
+
+  return (
+    <View style={settingsStyles.card} testID="host-page-cache-auto-compact-size-card">
+      <PolicyRow
+        title={t("settings.host.cacheAutoCompactMinTokens.title")}
+        hint={t("settings.host.cacheAutoCompactMinTokens.hint")}
+      >
+        <SegmentedControl
+          options={setting.options}
+          value={setting.value}
+          onValueChange={setting.change}
+          testID="host-page-cache-auto-compact-size"
+        />
+      </PolicyRow>
+    </View>
+  );
+}
+
+/** Stops an agent whose cache misses pass the limit, until the user clears them. */
+function CacheMissLimitCard({ serverId }: { serverId: string }) {
+  const { t } = useTranslation();
+  const isConnected = useHostRuntimeIsConnected(serverId);
+  const supported = useHostFeature(serverId, "cacheMissLimit");
+  const { config, patchConfig } = useDaemonConfig(serverId);
+  const enabled = config?.cacheMissLimitEnabled !== false;
+  const setting = useHostNumberSetting({
+    serverId,
+    field: "cacheMissLimit",
+    choices: HOST_MISS_LIMITS,
+    value:
+      resolveCacheMissLimit({ enabled: true, limit: config?.cacheMissLimit }) ??
+      DEFAULT_CACHE_MISS_LIMIT,
+    formatChoice: String,
+  });
+  const toggle = useCallback(
+    (next: boolean) => {
+      void patchConfig({ cacheMissLimitEnabled: next }).catch((error) => {
+        console.error("[HostPage] Failed to update the cache miss limit", error);
+        Alert.alert(
+          t("settings.host.cacheMissLimit.error"),
+          error instanceof Error ? error.message : String(error),
+        );
+      });
+    },
+    [patchConfig, t],
+  );
+
+  if (!isConnected || !supported) return null;
+
+  return (
+    <View style={settingsStyles.card} testID="host-page-cache-miss-limit-card">
+      <SettingsRow
+        label={t("settings.host.cacheMissLimit.title")}
+        hint={t("settings.host.cacheMissLimit.hint")}
+      >
+        <Switch
+          value={enabled}
+          onValueChange={toggle}
+          accessibilityLabel={t("settings.host.cacheMissLimit.title")}
+          testID="host-page-cache-miss-limit-switch"
+        />
+      </SettingsRow>
+      {enabled ? (
+        <PolicyRow
+          title={t("settings.host.cacheMissLimit.countTitle")}
+          hint={t("settings.host.cacheMissLimit.countHint")}
+        >
+          <SegmentedControl
+            options={setting.options}
+            value={setting.value}
+            onValueChange={setting.change}
+            testID="host-page-cache-miss-limit"
+          />
+        </PolicyRow>
+      ) : null}
     </View>
   );
 }

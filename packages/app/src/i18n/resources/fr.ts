@@ -92,6 +92,10 @@ export const fr: TranslationResources = {
     matches: "Résultats de recherche",
     previous: "Résultat précédent",
     next: "Résultat suivant",
+    filters: "Filtrer les résultats",
+    filterMyMessages: "Mes messages",
+    filterAgentMessages: "Messages d’agents",
+    filterAssistantReplies: "Réponses de l’assistant",
     toggleReplace: "Afficher/masquer le remplacement",
     replaceWith: "Remplacer par",
     replace: "Remplacer",
@@ -652,6 +656,25 @@ export const fr: TranslationResources = {
     resume: {
       rateLimitCooldown: en.message.resume.rateLimitCooldown,
       recovery: "---- Reprise de l'agent : {{prompt}} ----",
+    },
+  },
+  promptCache: {
+    missLimit: {
+      title_one: "Arrêté après {{count}} échec de cache",
+      title_other: "Arrêté après {{count}} échecs de cache",
+      message:
+        "Chaque échec renvoie toute la conversation au prix fort, et cet hôte en autorise {{limit}}. Rien ne peut atteindre cet agent tant que vous n'avez pas effacé le compteur.",
+      compacted:
+        "Chaque échec renvoie toute la conversation au prix fort, et cet hôte en autorise {{limit}}. La conversation a été compactée une fois. Rien ne peut atteindre cet agent tant que vous n'avez pas effacé le compteur.",
+      refused: "Non envoyé. Cet agent est arrêté : appuyez sur Effacer ci-dessus, puis renvoyez.",
+      clear: "Effacer",
+    },
+    compactSize: {
+      label: "Compacter à partir de",
+      value: "{{size}} jetons",
+      accessibilityLabel: "Taille de contexte à partir de laquelle compacter",
+      decrease: "Compacter aussi les conversations plus petites",
+      increase: "Compacter seulement les conversations plus grandes",
     },
   },
   rateLimitCooldown: {
@@ -3717,6 +3740,20 @@ export const fr: TranslationResources = {
             "30": "30 minutes",
           },
         },
+        coldSend: {
+          label: "Proposer de compacter avant l'envoi",
+          options: { off: "Désactivé", smart: "Intelligent", always: "Toujours" },
+          hints: {
+            off: "Envoyer tout de suite, même quand le cache a expiré et que toute la conversation part au prix fort.",
+            smart:
+              "Demander seulement quand le cache a expiré et que compacter d'abord économise au moins un tiers du coût.",
+            always: "Demander chaque fois que le cache a expiré.",
+          },
+        },
+        coldSendMinTokens: {
+          label: "Ne jamais demander en dessous de",
+          description: "Les conversations plus petites sont envoyées tout de suite",
+        },
       },
       autoExpandReasoning: {
         label: "Toujours afficher le raisonnement",
@@ -4284,7 +4321,7 @@ export const fr: TranslationResources = {
       },
       cacheAutoCompact: {
         title: "Compacter à la limite de préchauffage",
-        hint: "Quand le préchauffage d'un agent atteint sa limite d'inactivité avec plus de 200k jetons de contexte, le compacter au lieu de laisser le cache expirer, puis arrêter le préchauffage. À la reprise, seul le court résumé est réécrit. Le choix propre à chaque agent dans la pastille du cache prime.",
+        hint: "Quand le préchauffage d'un agent atteint sa limite d'inactivité avec un grand contexte (taille à choisir ci-dessous), le compacter au lieu de laisser le cache expirer, puis arrêter le préchauffage. À la reprise, seul le court résumé est réécrit. Le choix propre à chaque agent dans la pastille du cache prime.",
         accessibilityLabel: "Compacter à la limite de préchauffage",
         error: "Impossible de mettre à jour le réglage de compactage",
       },
@@ -4319,12 +4356,25 @@ export const fr: TranslationResources = {
         },
         error: "Impossible de mettre à jour la méthode de réchauffement",
       },
+      cacheMissLimit: {
+        title: "Arrêter les agents qui ratent sans cesse le cache",
+        hint: "Arrête un agent après trop d'échecs de cache et le compacte une fois. Vous seul pouvez le relancer, avec Effacer dans sa conversation.",
+        countTitle: "Échecs autorisés",
+        countHint:
+          "Compte depuis votre dernier effacement pour cet agent. L'échec suivant l'arrête.",
+        error: "Impossible de mettre à jour la limite d'échecs de cache",
+      },
+      cacheAutoCompactMinTokens: {
+        title: "Compacter à partir de cette taille",
+        hint: "Le cache des conversations plus petites expire. Chaque agent peut avoir sa propre taille dans sa pastille du cache.",
+        error: "Impossible de mettre à jour la taille de compactage",
+      },
       clearCacheMisses: {
         title: "Effacer les compteurs d'échecs",
         hint_one:
-          "Remet à zéro le nombre rouge d'échecs de chaque agent Claude de cet hôte, pour ne compter que les nouveaux. Les statistiques de session gardent tout l'historique. {{count}} agent a des échecs maintenant.",
+          "Remet à zéro le nombre rouge d'échecs de chaque agent Claude de cet hôte, pour ne compter que les nouveaux. Les statistiques de session gardent tout l'historique. {{count}} agent a des échecs maintenant. Les agents arrêtés pour trop d'échecs peuvent repartir.",
         hint_other:
-          "Remet à zéro le nombre rouge d'échecs de chaque agent Claude de cet hôte, pour ne compter que les nouveaux. Les statistiques de session gardent tout l'historique. {{count}} agents ont des échecs maintenant.",
+          "Remet à zéro le nombre rouge d'échecs de chaque agent Claude de cet hôte, pour ne compter que les nouveaux. Les statistiques de session gardent tout l'historique. {{count}} agents ont des échecs maintenant. Les agents arrêtés pour trop d'échecs peuvent repartir.",
         action: "Tout effacer",
         error: "Impossible d'effacer les compteurs d'échecs",
       },

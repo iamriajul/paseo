@@ -1,5 +1,27 @@
 import type { AgentTimelineSearchPayload } from "@getpaseo/client/internal/daemon-client";
-import type { StreamItem } from "@/types/stream";
+import type { AgentTimelineSearchFilters } from "@getpaseo/protocol/messages";
+import { getIncomingAgentMessage, getStreamItemMessageId, type StreamItem } from "@/types/stream";
+
+export type ChatFindFilterKey = "myMessages" | "agentMessages" | "assistantReplies";
+export type ChatFindFilters = Record<ChatFindFilterKey, boolean>;
+
+export const DEFAULT_CHAT_FIND_FILTERS: ChatFindFilters = {
+  myMessages: true,
+  agentMessages: true,
+  assistantReplies: true,
+};
+
+export function hasActiveChatFindFilter(filters: ChatFindFilters): boolean {
+  return !filters.myMessages || !filters.agentMessages || !filters.assistantReplies;
+}
+
+export function enabledChatFindFilterCount(filters: ChatFindFilters): number {
+  return (
+    (filters.myMessages ? 1 : 0) +
+    (filters.agentMessages ? 1 : 0) +
+    (filters.assistantReplies ? 1 : 0)
+  );
+}
 
 /**
  * A message the host says contains the query. `count` is the host's estimate of its
@@ -7,6 +29,15 @@ import type { StreamItem } from "@/types/stream";
  * position the widget shows is exact for every message that has been on screen. The
  * wire field is optional; the search boundary fills it in, so the interior trusts it.
  */
+/** Role matching host search locations, unwrapping plugin replacements and incoming agent calls. */
+function messageRole(item: StreamItem): "user" | "assistant" | null {
+  const source = item.kind === "plugin" ? item.source : item;
+  if (!source) return null;
+  if (source.kind === "user_message" || getIncomingAgentMessage(source) !== null) return "user";
+  if (source.kind === "assistant_message") return "assistant";
+  return null;
+}
+
 type Location = Omit<AgentTimelineSearchPayload["locations"][number], "count"> & {
   count: number;
 };
@@ -42,6 +73,7 @@ function tagged<T>(failure: ChatFindFailure, operation: Promise<T>): Promise<T> 
 interface Snapshot {
   open: boolean;
   query: string;
+  filters: ChatFindFilters;
   phase: "idle" | "searching" | "loading" | "ready" | "error";
   selectedItemId: string | null;
   /** Position across the whole chat: the search scope, not the selected message. */
@@ -50,7 +82,11 @@ interface Snapshot {
   failure: ChatFindFailure | null;
 }
 export interface ChatFindOperations {
-  search(query: string, cursor?: number): Promise<AgentTimelineSearchPayload>;
+  search(
+    query: string,
+    cursor?: number,
+    filters?: AgentTimelineSearchFilters,
+  ): Promise<AgentTimelineSearchPayload>;
   load(epoch: string, seq: number): Promise<unknown>;
   reveal(
     messageId: string,
@@ -65,6 +101,7 @@ export class ChatFindModel {
   private state: Snapshot = {
     open: false,
     query: "",
+    filters: { ...DEFAULT_CHAT_FIND_FILTERS },
     phase: "idle",
     selectedItemId: null,
     occurrence: 0,
@@ -111,9 +148,16 @@ export class ChatFindModel {
   };
   readonly close = () => {
     this.cancel();
-    this.publish({ open: false, phase: "idle", selectedItemId: null, count: 0, failure: null });
+    this.publish({
+      open: false,
+      phase: "idle",
+      selectedItemId: null,
+      count: 0,
+      failure: null,
+      filters: { ...DEFAULT_CHAT_FIND_FILTERS },
+    });
   };
-  readonly setQuery = (query: string) => {
+  private startQuery(query: string, delayMs: number, filters = this.state.filters) {
     this.cancel();
     this.locations = [];
     this.resultEpoch = null;
@@ -123,6 +167,7 @@ export class ChatFindModel {
     this.inMessage = { occurrence: 0, count: 0 };
     this.publish({
       query,
+      filters,
       phase: query.trim() ? "searching" : "idle",
       selectedItemId: null,
       occurrence: 0,
@@ -131,11 +176,28 @@ export class ChatFindModel {
     });
     if (!query.trim()) return;
     const signal = this.abort.signal;
+    if (delayMs <= 0) {
+      void this.search(signal);
+      return;
+    }
     this.timer = setTimeout(() => {
       void this.search(signal);
-    }, 120);
+    }, delayMs);
+  }
+  readonly setQuery = (query: string) => {
+    this.startQuery(query, 120);
   };
-  readonly retry = () => this.setQuery(this.state.query);
+  readonly toggleFilter = (key: ChatFindFilterKey) => {
+    const current = this.state.filters;
+    if (current[key] && enabledChatFindFilterCount(current) <= 1) return;
+    const next: ChatFindFilters = { ...current, [key]: !current[key] };
+    if (!this.state.open) {
+      this.publish({ filters: next });
+      return;
+    }
+    this.startQuery(this.state.query, 0, next);
+  };
+  readonly retry = () => this.startQuery(this.state.query, 0);
   private fail(error: unknown, signal: AbortSignal) {
     if (signal.aborted) return;
     this.cancel();
@@ -151,9 +213,15 @@ export class ChatFindModel {
   private async search(signal: AbortSignal) {
     this.searchedRewindSeq = this.rewindSeq;
     try {
+      const filters = hasActiveChatFindFilter(this.state.filters) ? this.state.filters : undefined;
       let cursor: number | undefined;
       do {
-        const result = await tagged("connection", this.operations.search(this.state.query, cursor));
+        const result = await tagged(
+          "connection",
+          filters
+            ? this.operations.search(this.state.query, cursor, filters)
+            : this.operations.search(this.state.query, cursor),
+        );
         if (signal.aborted) return;
         const historyChanged = this.epoch !== null && result.epoch !== this.epoch;
         const searchChanged = this.resultEpoch !== null && result.epoch !== this.resultEpoch;
@@ -195,10 +263,12 @@ export class ChatFindModel {
         before = Math.max(before, seq);
         continue;
       }
-      const sameRole = item.kind === `${location.role}_message`;
-      if (sameRole && (!exact || seq === location.seq)) return { id: item.id, seq, before };
+      const role = messageRole(item);
+      if (role === location.role && (!exact || seq === location.seq)) {
+        return { id: getStreamItemMessageId(item), seq, before };
+      }
       // A prompt is a hard boundary; never resolve an assistant hit in a later response.
-      if (item.kind === "user_message") return null;
+      if (role === "user") return null;
     }
     return null;
   }
@@ -234,7 +304,10 @@ export class ChatFindModel {
       const cached = this.resolved.get(location);
       const stillLoaded =
         cached &&
-        this.items.some((item) => item.id === cached.id && item.timelineCursor?.seq === cached.seq);
+        this.items.some(
+          (item) =>
+            getStreamItemMessageId(item) === cached.id && item.timelineCursor?.seq === cached.seq,
+        );
       let target = stillLoaded ? cached : this.target(location, true);
       if (!target) {
         await tagged("connection", this.operations.load(epoch, location.seq));

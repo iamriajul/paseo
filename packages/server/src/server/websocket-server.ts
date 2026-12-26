@@ -66,7 +66,11 @@ import type { AgentStorage } from "./agent/agent-storage.js";
 import type { DownloadTokenStore } from "./file-download/token-store.js";
 import type { TerminalManager } from "../terminal/terminal-manager.js";
 import type pino from "pino";
-import type { ProjectRegistry, WorkspaceRegistry } from "./workspace-registry.js";
+import type {
+  PersistedWorkspaceRecord,
+  ProjectRegistry,
+  WorkspaceRegistry,
+} from "./workspace-registry.js";
 import type { ProjectUpdate } from "./workspace-reconciliation-service.js";
 import type { ScheduleService } from "./schedule/service.js";
 import type { CheckoutDiffManager, CheckoutDiffMetrics } from "./checkout-diff-manager.js";
@@ -1105,6 +1109,7 @@ export class VoiceAssistantWebSocketServer {
           { replayState: false },
         ),
       onStop: (notify) => agentManager.onStop(notify),
+      assertAcceptsPrompts: (agentId) => agentManager.assertAcceptsPrompts(agentId),
       onFollowUpCleared: (agentId) => agentManager.releasePendingTurnClaim(agentId),
       dispatch: async (batch) => {
         const prompt = await this.holdAgentMessages(batch);
@@ -1548,6 +1553,14 @@ export class VoiceAssistantWebSocketServer {
           this.logger.warn({ err: error }, "Failed to publish workspace updates");
         }
       }),
+    );
+  }
+
+  public async publishWorkspaceRecovered(workspace: PersistedWorkspaceRecord): Promise<void> {
+    await Promise.all(
+      this.listSessions().map((activeSession) =>
+        activeSession.refreshRecoveredWorkspaceForExternalMutation(workspace),
+      ),
     );
   }
 
@@ -2246,13 +2259,7 @@ export class VoiceAssistantWebSocketServer {
       onLifecycleIntent: options.onLifecycleIntent,
       logger: options.connectionLogger.child({ module: "session" }),
       publishWorkspaceArchiveUpdates: (workspaceIds) => this.publishWorkspaceUpdates(workspaceIds),
-      onWorkspaceRecovered: async (workspace) => {
-        await Promise.all(
-          this.listSessions().map((activeSession) =>
-            activeSession.refreshRecoveredWorkspaceForExternalMutation(workspace),
-          ),
-        );
-      },
+      onWorkspaceRecovered: (workspace) => this.publishWorkspaceRecovered(workspace),
       publishScriptStatusUpdate: (message) => this.publishScriptStatusUpdate(message),
       downloadTokenStore: this.downloadTokenStore,
       createNetworkTunnelTicket: (permissions) =>
@@ -2916,6 +2923,8 @@ export class VoiceAssistantWebSocketServer {
         agentTimelinePromptIndex: true,
         // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.
         agentHistorySearch: true,
+        // COMPAT(chatFindFilters): added in v0.22.904, remove gate after 2027-12-26.
+        chatFindFilters: true,
         // COMPAT(checkoutRefresh): added in v0.1.86, remove gate after 2026-11-29.
         checkoutRefresh: true,
         // COMPAT(workspaceMultiplicity): added in v0.1.97, drop the gate when floor >= v0.1.97
@@ -3001,6 +3010,8 @@ export class VoiceAssistantWebSocketServer {
         cacheWarmMode: true,
         // COMPAT(cacheWarmMaxPings): added in v0.15.902, drop gate after 2027-05-01.
         cacheWarmMaxPings: true,
+        // COMPAT(cacheMissLimit): added in v0.22.905, drop gate after 2027-06-26.
+        cacheMissLimit: true,
         // COMPAT(cacheWarmClosesPermissions): added in v0.15.908, drop gate after 2027-05-01.
         cacheWarmClosesPermissions: true,
         // COMPAT(cacheWarmStopReasons): added in v0.15.911, drop gate after 2027-05-01.
@@ -4173,6 +4184,7 @@ export class VoiceAssistantWebSocketServer {
       agentId: params.agentId,
       assistantMessage,
       permissionRequest: findLatestPermissionRequest(agent.pendingPermissions),
+      cacheMissBlock: this.agentManager.getMissBlock(params.agentId),
     });
 
     const plan = this.planOncePerUnreadFinish(

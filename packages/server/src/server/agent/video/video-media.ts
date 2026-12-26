@@ -64,7 +64,7 @@ export async function extractFrames(
 
 /** The window's sound as 24 kHz mono WAV. */
 export async function extractSound(
-  video: VideoFile,
+  video: Pick<VideoFile, "path" | "demuxer">,
   window: TimeWindow,
   signal?: AbortSignal,
 ): Promise<Buffer<ArrayBuffer>> {

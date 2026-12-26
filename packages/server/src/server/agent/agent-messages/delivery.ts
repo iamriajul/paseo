@@ -215,6 +215,11 @@ interface Dependencies {
   subscribe?: (listener: (recipientId: string) => void) => () => void;
   /** Notify before a recipient's turn is stopped with no prompt replacing it. */
   onStop?: (listener: (recipientId: string) => void) => () => void;
+  /**
+   * Throws when nothing may be sent to the recipient (the cache miss limit blocked it). A person's
+   * or an agent's message is refused with that error; a notification is saved and held instead.
+   */
+  assertAcceptsPrompts?: (recipientId: string) => Promise<void> | undefined;
   /** Notify whenever a recipient no longer has a ready follow-up so a pending turn claim can release. */
   onFollowUpCleared?: (recipientId: string) => void;
   tryRunOutOfBand?(
@@ -1421,6 +1426,12 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     await Promise.all(writes);
   }
 
+  /** Notifications are saved for a blocked recipient; a person or an agent hears the refusal. */
+  function refuseWhenBlocked(message: Message): Promise<void> | undefined {
+    const refusable = !message.source || message.source.kind === "agent-message";
+    return refusable ? dependencies.assertAcceptsPrompts?.(message.recipientId) : undefined;
+  }
+
   async function enqueueMessage(
     message: Message,
     options: {
@@ -1434,6 +1445,8 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     if (!message.text.trim() && !attachments.length) {
       throw new Error("Agent message is empty");
     }
+    const checking = refuseWhenBlocked(message);
+    if (checking) await checking;
     const id = message.messageId ?? randomUUID();
     const queued = inboxes.get(recipientId)?.messages.find((entry) => entry.id === id);
     if (queued) {
@@ -1551,6 +1564,8 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       send: (joined: JoinedPrompt) => Promise<Result>,
     ): Promise<DirectSendResult<Result>> {
       const { recipientId } = direct;
+      const checking = dependencies.assertAcceptsPrompts?.(recipientId);
+      if (checking) await checking;
       // A retried direct send whose earlier attempt was queued must return that queued entry
       // rather than duplicating or interrupting the turn ahead of it.
       if (direct.messageId) {
@@ -1644,6 +1659,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     },
     async promote(recipientId, messageId, urgency) {
       if (closed) throw new Error("Agent message delivery is closed");
+      await dependencies.assertAcceptsPrompts?.(recipientId);
       const before = inboxes.get(recipientId);
       const stopped = before ? watchForStop(before) : () => false;
       const result = await store.promote(recipientId, messageId, urgency);

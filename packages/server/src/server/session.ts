@@ -126,6 +126,7 @@ import {
   loadAgentHistory,
   type AgentHistorySource,
 } from "./agent/agent-loading.js";
+import { AgentCacheMissBlockedError } from "./agent/cache-miss-limit.js";
 import { compactWithModel } from "./agent/compact-with-model.js";
 import {
   sendPromptToAgent,
@@ -335,6 +336,7 @@ import {
 } from "./session/workspace-provisioning/workspace-provisioning-service.js";
 import {
   createWorkspaceRecoveryService,
+  syncCheckoutWorktreeManagerRecords,
   type WorkspaceRecoveryService,
 } from "./session/workspace-recovery/workspace-recovery-service.js";
 import {
@@ -342,7 +344,7 @@ import {
   matchesAgentUpdatesFilter,
   type AgentUpdatesService,
 } from "./session/agent-updates/agent-updates-service.js";
-import { createRealpathAwarePathMatcher, expandTilde, isPathInsideRoot } from "../utils/path.js";
+import { expandTilde, isPathInsideRoot } from "../utils/path.js";
 import { withTimeout } from "../utils/promise-timeout.js";
 import {
   searchDirectoryEntries,
@@ -1418,25 +1420,18 @@ export class Session {
         this.workspaceRegistry.waitForDeferredPublication?.(workspaceId) ?? Promise.resolve(false),
       isCheckoutUntrusted: (checkoutPath) =>
         isCheckoutUntrusted(this.workspaceRegistry, checkoutPath),
-      syncCheckoutWorktreeManager: async ({
+      syncCheckoutWorktreeManager: ({
         worktreeRoot,
         worktreeManagerPluginId,
         excludeWorkspaceId,
-      }) => {
-        const matchesCheckout = createRealpathAwarePathMatcher(worktreeRoot);
-        const workspaces = await this.workspaceRegistry.listAll();
-        const timestamp = new Date().toISOString();
-        for (const candidate of workspaces) {
-          if (candidate.workspaceId === excludeWorkspaceId) continue;
-          if (!matchesCheckout(candidate.worktreeRoot ?? candidate.cwd)) continue;
-          if ((candidate.worktreeManagerPluginId ?? null) === worktreeManagerPluginId) continue;
-          const { worktreeManagerPluginId: _previous, ...withoutManager } = candidate;
-          const updated: PersistedWorkspaceRecord = worktreeManagerPluginId
-            ? { ...withoutManager, worktreeManagerPluginId, updatedAt: timestamp }
-            : { ...withoutManager, updatedAt: timestamp };
-          await this.workspaceRegistry.upsert(updated);
-        }
-      },
+      }) =>
+        syncCheckoutWorktreeManagerRecords({
+          worktreeRoot,
+          worktreeManagerPluginId,
+          excludeWorkspaceId,
+          listAll: () => this.workspaceRegistry.listAll(),
+          upsert: (candidate) => this.workspaceRegistry.upsert(candidate),
+        }),
     });
     this.diffSession = new DiffSession(checkoutDiffManager.streams, this.sessionLogger, {
       retainWorkspaceDemand: (key, cwd) => this.workspaceObservation.retainCwdDemand(key, cwd),
@@ -11297,13 +11292,7 @@ export class Session {
     let error: string | null = null;
     for (const agentId of msg.agentIds) {
       try {
-        // A stored agent loads without starting its process, so its count clears and persists.
-        await ensureAgentLoaded(agentId, {
-          agentManager: this.agentManager,
-          agentStorage: this.agentStorage,
-          logger: this.sessionLogger,
-        });
-        if (this.agentManager.clearPromptCacheMisses(agentId)) cleared.push(agentId);
+        if (await this.agentManager.clearPromptCacheMisses(agentId)) cleared.push(agentId);
       } catch (err) {
         this.sessionLogger.warn({ err, agentId }, "Clearing prompt cache misses failed");
         error = err instanceof Error ? err.message : String(err);
@@ -11511,7 +11500,12 @@ export class Session {
         direction: "tail",
         limit: 1,
       });
-      const result = await searchTimeline({ rows, query: msg.query, cursor: msg.cursor });
+      const result = await searchTimeline({
+        rows,
+        query: msg.query,
+        cursor: msg.cursor,
+        filters: msg.filters,
+      });
       const after = await this.agentManager.fetchTimeline(msg.agentId, {
         direction: "tail",
         limit: 1,
@@ -12785,6 +12779,8 @@ export class Session {
 
     try {
       const agentId = resolved.agentId;
+      // Before the message gets a receipt, so the same message can be sent again after a Clear.
+      await this.agentManager.assertAcceptsPrompts(agentId);
 
       const { prompt, uploadedImages, clientUploadedImages, attachments } =
         await resolveAgentPrompt({
@@ -12976,7 +12972,11 @@ export class Session {
       });
     } catch (error) {
       if (this.delivery.requestSignal.aborted) return;
-      this.handleAgentRunError(resolved.agentId, error, "Failed to send agent message");
+      const blocked = error instanceof AgentCacheMissBlockedError;
+      // The chat's own banner says why, so a refused send logs no failure.
+      if (!blocked) {
+        this.handleAgentRunError(resolved.agentId, error, "Failed to send agent message");
+      }
       this.emit({
         type: "send_agent_message_response",
         payload: {
@@ -12984,6 +12984,7 @@ export class Session {
           agentId: resolved.agentId,
           accepted: false,
           error: errorToFriendlyMessage(error),
+          ...(blocked ? { errorCode: error.code } : {}),
         },
       });
     }

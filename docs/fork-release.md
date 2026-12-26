@@ -67,6 +67,17 @@ gh variable delete MACOS_RUNNER --repo iamriajul/paseo                          
 
 GitHub cancels a job that gets no runner within about 15 minutes ("The job was not acquired by Runner of type hosted"), and it said in December 2026 that Apple Silicon capacity for public repositories would stay short into early 2027. The Intel build keeps GitHub's `macos-26-intel`.
 
+## Android runner
+
+The `ANDROID_RUNNER` repository variable is the `runs-on` label for `publish-fork-android-apk` in `.github/workflows/android-apk-release.yml`. When it is unset the job uses GitHub's `ubuntu-latest`. The next run picks up a change; a run that already exists keeps the runner it started with.
+
+```bash
+gh variable set ANDROID_RUNNER --repo iamriajul/paseo --body "namespace-profile-android"   # a Namespace profile
+gh variable delete ANDROID_RUNNER --repo iamriajul/paseo                                   # back to GitHub's
+```
+
+`scripts/android-build-resources.mjs` scales Gradle's `--max-workers` from the runner's CPU cores and memory (keeping `2` on GitHub's 4-vCPU / 16 GB runner) and adds swap only when memory is under 32 GB.
+
 ## What The Fork Publishes
 
 - Desktop installers and updater manifests are published to the fork's GitHub Releases.

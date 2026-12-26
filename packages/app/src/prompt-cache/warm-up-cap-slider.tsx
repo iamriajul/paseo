@@ -2,7 +2,9 @@ import React, { memo, useCallback, useMemo, type ReactElement } from "react";
 import { Text, View, type AccessibilityActionEvent } from "react-native";
 import Minus from "lucide-react-native/icons/minus";
 import Plus from "lucide-react-native/icons/plus";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { formatTokenCount } from "@/components/context-window-meter.utils";
 import type { Theme } from "@/styles/theme";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { PressHighlight } from "@/components/ui/press-highlight";
@@ -13,14 +15,16 @@ const iconColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMute
 
 const ACCESSIBILITY_ACTIONS = [{ name: "increment" }, { name: "decrement" }] as const;
 
-const CapStep = memo(function CapStep({
+const SliderStep = memo(function SliderStep({
   step,
   on,
   onSelect,
+  testID,
 }: {
   step: number;
   on: boolean;
   onSelect: (step: number) => void;
+  testID: string;
 }): ReactElement {
   const press = useCallback(() => onSelect(step), [onSelect, step]);
   return (
@@ -29,30 +33,42 @@ const CapStep = memo(function CapStep({
       style={styles.stepHit}
       accessibilityElementsHidden
       importantForAccessibility="no"
-      testID={`prompt-cache-cap-step-${step}`}
+      testID={testID}
     >
       <View style={[styles.step, on ? styles.stepOn : styles.stepOff]} />
     </PressHighlight>
   );
 });
 
-/**
- * The agent's warm-up cap per idle stretch, from 1 to the window's maximum. A row of steps, one
- * per warm-up, so each value is one tap and the range reads at a glance; the buttons and the
- * screen reader's adjust actions move it by one.
- */
-export const WarmUpCapSlider = memo(function WarmUpCapSlider({
-  value,
-  max,
-  coversText,
-  onChange,
-}: {
+interface StepSliderProps {
+  label: string;
+  /** The chosen value in words, on the label's row. */
+  valueText: string;
+  accessibilityLabel: string;
+  decreaseLabel: string;
+  increaseLabel: string;
+  /** The chosen step, from 1. */
   value: number;
   max: number;
-  /** How long the chosen cap keeps an idle agent warm, such as "40m". */
-  coversText: string;
   onChange: (value: number) => void;
-}): ReactElement {
+  testID: string;
+}
+
+/**
+ * A setting with a few steps, from 1 to `max`. A row of steps, so each value is one tap and the
+ * range reads at a glance; the buttons and the screen reader's adjust actions move it by one.
+ */
+const StepSlider = memo(function StepSlider({
+  label,
+  valueText,
+  accessibilityLabel,
+  decreaseLabel,
+  increaseLabel,
+  value,
+  max,
+  onChange,
+  testID,
+}: StepSliderProps): ReactElement {
   const set = useCallback(
     (next: number) => {
       const clamped = Math.min(max, Math.max(1, next));
@@ -70,23 +86,26 @@ export const WarmUpCapSlider = memo(function WarmUpCapSlider({
     [decrease, increase],
   );
   const steps = Array.from({ length: max }, (_, index) => index + 1);
-  const accessibilityValue = useMemo(() => ({ min: 1, max, now: value }), [max, value]);
+  const accessibilityValue = useMemo(
+    () => ({ min: 1, max, now: value, text: valueText }),
+    [max, value, valueText],
+  );
 
   return (
-    <View style={styles.block} testID="prompt-cache-cap-slider">
+    <View style={styles.block} testID={`${testID}-slider`}>
       <View style={styles.header}>
-        <Text style={styles.label}>Cap per idle stretch</Text>
-        <Text style={styles.value} testID="prompt-cache-cap-slider-value">
-          {value} of {max} · covers {coversText}
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.value} testID={`${testID}-slider-value`}>
+          {valueText}
         </Text>
       </View>
       <View style={styles.row}>
         <ToolbarButton
-          label="Fewer warm-ups"
+          label={decreaseLabel}
           compact
           disabled={value <= 1}
           onPress={decrease}
-          testID="prompt-cache-cap-decrease"
+          testID={`${testID}-decrease`}
         >
           <ThemedMinus size={14} uniProps={iconColorMapping} />
         </ToolbarButton>
@@ -94,21 +113,27 @@ export const WarmUpCapSlider = memo(function WarmUpCapSlider({
           style={styles.track}
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel="Warm-ups per idle stretch"
+          accessibilityLabel={accessibilityLabel}
           accessibilityValue={accessibilityValue}
           accessibilityActions={ACCESSIBILITY_ACTIONS}
           onAccessibilityAction={onAccessibilityAction}
         >
           {steps.map((step) => (
-            <CapStep key={step} step={step} on={step <= value} onSelect={set} />
+            <SliderStep
+              key={step}
+              step={step}
+              on={step <= value}
+              onSelect={set}
+              testID={`${testID}-step-${step}`}
+            />
           ))}
         </View>
         <ToolbarButton
-          label="More warm-ups"
+          label={increaseLabel}
           compact
           disabled={value >= max}
           onPress={increase}
-          testID="prompt-cache-cap-increase"
+          testID={`${testID}-increase`}
         >
           <ThemedPlus size={14} uniProps={iconColorMapping} />
         </ToolbarButton>
@@ -116,6 +141,75 @@ export const WarmUpCapSlider = memo(function WarmUpCapSlider({
     </View>
   );
 });
+
+/** The agent's warm-up cap per idle stretch, from 1 to the window's maximum: a step per warm-up. */
+export function WarmUpCapSlider({
+  value,
+  max,
+  coversText,
+  onChange,
+}: {
+  value: number;
+  max: number;
+  /** How long the chosen cap keeps an idle agent warm, such as "40m". */
+  coversText: string;
+  onChange: (value: number) => void;
+}): ReactElement {
+  return (
+    <StepSlider
+      label="Cap per idle stretch"
+      valueText={`${value} of ${max} · covers ${coversText}`}
+      accessibilityLabel="Warm-ups per idle stretch"
+      decreaseLabel="Fewer warm-ups"
+      increaseLabel="More warm-ups"
+      value={value}
+      max={max}
+      onChange={onChange}
+      testID="prompt-cache-cap"
+    />
+  );
+}
+
+/** Context sizes offered for the idle-cap compaction, here and in the host settings. */
+export const AUTO_COMPACT_MIN_TOKENS_STEPS = [
+  100_000, 150_000, 200_000, 300_000, 400_000, 500_000, 700_000,
+] as const;
+
+/** The context size from which this agent compacts at the cap instead of expiring. */
+export function AutoCompactSizeSlider({
+  minTokens,
+  onChange,
+}: {
+  minTokens: number;
+  onChange: (minTokens: number) => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  // A size set by hand between two steps sits on the step below it.
+  const step = Math.max(
+    1,
+    AUTO_COMPACT_MIN_TOKENS_STEPS.filter((tokens) => tokens <= minTokens).length,
+  );
+  const change = useCallback(
+    (next: number) => {
+      const tokens = AUTO_COMPACT_MIN_TOKENS_STEPS[next - 1];
+      if (tokens !== undefined) onChange(tokens);
+    },
+    [onChange],
+  );
+  return (
+    <StepSlider
+      label={t("promptCache.compactSize.label")}
+      valueText={t("promptCache.compactSize.value", { size: formatTokenCount(minTokens) })}
+      accessibilityLabel={t("promptCache.compactSize.accessibilityLabel")}
+      decreaseLabel={t("promptCache.compactSize.decrease")}
+      increaseLabel={t("promptCache.compactSize.increase")}
+      value={step}
+      max={AUTO_COMPACT_MIN_TOKENS_STEPS.length}
+      onChange={change}
+      testID="prompt-cache-compact-size"
+    />
+  );
+}
 
 const styles = StyleSheet.create((theme: Theme) => ({
   block: {

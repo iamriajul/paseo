@@ -1,4 +1,4 @@
-import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
+import { getIncomingAgentMessage, getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import type { ChatFindOperations } from "./model";
 import type { ChatFindProps } from "./types";
 import { findSourceMatches, type ChatFindMark } from "./marks";
@@ -23,7 +23,10 @@ const REVEAL_TIMEOUT_MS = 5000;
 /** The text chat find can count in a row; null for a row that renders no message text. */
 function searchableText(items: StreamItem[], messageId: string): string | null {
   const item = items.find((candidate) => getStreamItemMessageId(candidate) === messageId);
-  if (item?.kind === "user_message" || item?.kind === "assistant_message") return item.text;
+  if (!item) return null;
+  if (item.kind === "user_message" || item.kind === "assistant_message") return item.text;
+  const agentMessage = getIncomingAgentMessage(item);
+  if (agentMessage) return agentMessage.text;
   return null;
 }
 

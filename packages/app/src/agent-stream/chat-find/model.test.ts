@@ -447,3 +447,152 @@ it("counts one match per message from a host that reports no counts", async () =
     model.close();
   }
 });
+
+it("filters matches, keeps choice while open, blocks unchecking last filter, and resets on close", async () => {
+  const queries: Array<{ query: string; filters?: unknown }> = [];
+  const model = new ChatFindModel({
+    async search(query, _cursor, filters) {
+      queries.push({ query, filters });
+      if (
+        filters &&
+        typeof filters === "object" &&
+        "myMessages" in filters &&
+        !filters.myMessages
+      ) {
+        return response([{ seq: 2, role: "assistant", count: 1 }]);
+      }
+      return response([
+        { seq: 1, role: "user", count: 1 },
+        { seq: 2, role: "assistant", count: 1 },
+      ]);
+    },
+    async load() {},
+    async reveal() {
+      return { count: 1, occurrence: 0 };
+    },
+    clear() {},
+  });
+  const userMessage: StreamItem = {
+    id: "row-1",
+    kind: "user_message",
+    text: "target",
+    timestamp: new Date(0),
+    timelineCursor: { epoch: "epoch", seq: 1, anchorSeq: 1 },
+  };
+  try {
+    model.updateHistory("epoch", [userMessage, message(2)], null);
+    model.open();
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: true,
+      agentMessages: true,
+      assistantReplies: true,
+    });
+
+    model.setQuery("target");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().count).toBe(2);
+    expect(queries.at(-1)).toEqual({ query: "target", filters: undefined });
+
+    // Disabling My messages re-searches immediately with filters and persists across query edits.
+    model.toggleFilter("myMessages");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().count).toBe(1);
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: false,
+      agentMessages: true,
+      assistantReplies: true,
+    });
+    expect(queries.at(-1)).toEqual({
+      query: "target",
+      filters: { myMessages: false, agentMessages: true, assistantReplies: true },
+    });
+
+    // Unchecking the second filter leaves only Assistant replies enabled; unchecking the last is blocked.
+    model.toggleFilter("agentMessages");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: false,
+      agentMessages: false,
+      assistantReplies: true,
+    });
+    const searchCountBefore = queries.length;
+    model.toggleFilter("assistantReplies");
+    expect(model.getSnapshot().filters.assistantReplies).toBe(true);
+    expect(queries).toHaveLength(searchCountBefore);
+
+    // Filter choice stays active while the find bar remains open.
+    model.setQuery("target");
+    await expect.poll(() => queries.length).toBe(searchCountBefore + 1);
+    expect(queries.at(-1)).toEqual({
+      query: "target",
+      filters: { myMessages: false, agentMessages: false, assistantReplies: true },
+    });
+
+    // Closing resets filters to all on.
+    model.close();
+    expect(model.getSnapshot().filters).toEqual({
+      myMessages: true,
+      agentMessages: true,
+      assistantReplies: true,
+    });
+  } finally {
+    model.close();
+  }
+});
+
+it("resolves incoming agent_message tool_call hits and enforces their prompt boundary", async () => {
+  const revealed: string[] = [];
+  const incomingAgentMessage: StreamItem = {
+    kind: "tool_call",
+    id: "agent-msg-1",
+    timestamp: new Date(0),
+    timelineCursor: { epoch: "epoch", seq: 2, anchorSeq: 2 },
+    payload: {
+      source: "agent",
+      data: {
+        provider: "claude",
+        callId: "agent-msg-1",
+        name: "agent_message",
+        status: "completed",
+        detail: { type: "unknown", input: {}, output: null },
+        error: null,
+        agentMessage: {
+          event: "message",
+          text: "needle in agent message",
+          sender: { id: "sender-1", title: "Reviewer" },
+        },
+      },
+    },
+  };
+  const laterReply: StreamItem = message(3, "needle in later reply");
+  const model = new ChatFindModel({
+    async search() {
+      return response([
+        { seq: 2, role: "user" },
+        { seq: 3, role: "assistant" },
+      ]);
+    },
+    async load() {
+      throw new Error("Already loaded");
+    },
+    async reveal(id) {
+      revealed.push(id);
+      return { occurrence: 0, count: 1 };
+    },
+    clear() {},
+  });
+  try {
+    model.updateHistory("epoch", [incomingAgentMessage, laterReply], null);
+    model.open();
+    model.setQuery("needle");
+    await expect.poll(() => model.getSnapshot().phase).toBe("ready");
+    expect(model.getSnapshot().selectedItemId).toBe("agent-msg-1");
+    expect(model.getSnapshot().count).toBe(2);
+
+    model.next();
+    await expect.poll(() => model.getSnapshot().selectedItemId).toBe("row-3");
+    expect(revealed).toEqual(["agent-msg-1", "row-3"]);
+  } finally {
+    model.close();
+  }
+});

@@ -2,6 +2,7 @@ import type { AgentAddress } from "@getpaseo/protocol/addresses";
 import { getParentAddressFromLabels } from "@getpaseo/protocol/agent-labels";
 import { useEffect, useMemo } from "react";
 import { usePendingArchiveAgentKeys } from "@/hooks/use-archive-agent";
+import { resolvePromptCacheMisses } from "@/prompt-cache/use-prompt-cache";
 import equal from "fast-deep-equal";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import { useSessionStore, type Agent } from "@/stores/session-store";
@@ -24,6 +25,10 @@ export interface PaseoSubagentRow {
   waitingOn?: Agent["waitingOn"];
   turn: Agent["turn"];
   requiresAttention: Agent["requiresAttention"];
+  /** Uncleared prompt-cache misses, the red number its workspace row would show. */
+  cacheMisses: number;
+  /** The host's cache miss limit stopped it, so it waits for the user. */
+  cacheMissBlocked: boolean;
   createdAt: Agent["createdAt"];
 }
 
@@ -74,6 +79,8 @@ function toSubagentRow(agent: Agent): SubagentRow {
     waitingOn: agent.waitingOn,
     turn: agent.turn,
     requiresAttention: agent.requiresAttention,
+    cacheMisses: resolvePromptCacheMisses(agent),
+    cacheMissBlocked: agent.promptCache?.missBlock !== undefined,
     createdAt: agent.createdAt,
   };
 }

@@ -399,12 +399,22 @@ export function usePromptCacheAgent(serverId: string, agentId: string): Agent | 
   });
 }
 
-/** Claude agents on a host whose red miss count is above zero; the host settings clear them all. */
+/** The red miss count on a workspace or subagent row; other providers' misses stay in the pill. */
+export function resolvePromptCacheMisses(agent: Agent): number {
+  if (!isFirstPartyClaudeAgent(agent)) return 0;
+  return visiblePromptCacheMisses(resolveTotals(agent), agent.promptCache?.missesCleared);
+}
+
+/**
+ * Agents on a host with something to clear: a Claude agent's red miss count, or any agent the
+ * cache miss limit stopped. The host settings clear them all.
+ */
 export function agentIdsWithVisibleMisses(agents: Iterable<Agent>): string[] {
   const ids: string[] = [];
   for (const agent of agents) {
     const view = resolvePromptCacheView(agent, 0);
-    if (view.isClaude && view.misses > 0) ids.push(agent.id);
+    const blocked = agent.promptCache?.missBlock !== undefined;
+    if (blocked || (view.isClaude && view.misses > 0)) ids.push(agent.id);
   }
   return ids;
 }

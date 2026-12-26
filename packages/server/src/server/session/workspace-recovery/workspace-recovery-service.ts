@@ -470,3 +470,29 @@ function createRecoveryPlan(
     workspace: input.workspace,
   };
 }
+
+export async function syncCheckoutWorktreeManagerRecords(input: {
+  worktreeRoot: string;
+  worktreeManagerPluginId: string | null;
+  excludeWorkspaceId: string;
+  listAll: () => Promise<PersistedWorkspaceRecord[]>;
+  upsert: (workspace: PersistedWorkspaceRecord) => Promise<void>;
+}): Promise<void> {
+  const matchesCheckout = createRealpathAwarePathMatcher(input.worktreeRoot);
+  const workspaces = await input.listAll();
+  const timestamp = new Date().toISOString();
+  for (const candidate of workspaces) {
+    if (candidate.workspaceId === input.excludeWorkspaceId) continue;
+    if (!matchesCheckout(candidate.worktreeRoot ?? candidate.cwd)) continue;
+    if ((candidate.worktreeManagerPluginId ?? null) === input.worktreeManagerPluginId) continue;
+    const { worktreeManagerPluginId: _previous, ...withoutManager } = candidate;
+    const updated: PersistedWorkspaceRecord = input.worktreeManagerPluginId
+      ? {
+          ...withoutManager,
+          worktreeManagerPluginId: input.worktreeManagerPluginId,
+          updatedAt: timestamp,
+        }
+      : { ...withoutManager, updatedAt: timestamp };
+    await input.upsert(updated);
+  }
+}

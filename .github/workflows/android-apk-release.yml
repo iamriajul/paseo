@@ -39,7 +39,8 @@ jobs:
   # this target. Dispatching this workflow builds it regardless. See
   # docs/fork-release.md#release-targets.
   release-targets:
-    runs-on: ubuntu-latest
+    # Fork: ANDROID_RUNNER picks the Linux runner for the fork APK build. See docs/fork-release.md#android-runner.
+    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
     outputs:
       android-apk: ${{ steps.resolve.outputs.android-apk }}
     steps:
@@ -59,7 +60,8 @@ jobs:
     if: ${{ !github.event.inputs.nightly_version && needs.release-targets.outputs.android-apk == 'true' }}
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    # Fork: ANDROID_RUNNER picks the Linux runner for the fork APK build. See docs/fork-release.md#android-runner.
+    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -98,7 +100,8 @@ jobs:
       packages: read
       id-token: write
       attestations: write
-    runs-on: ubuntu-latest
+    # Fork: ANDROID_RUNNER picks the Linux runner for the fork APK build. See docs/fork-release.md#android-runner.
+    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -255,7 +258,8 @@ jobs:
     permissions:
       contents: write
       packages: read
-    runs-on: ubuntu-latest
+    # Fork: ANDROID_RUNNER picks the Linux runner for the fork APK build. See docs/fork-release.md#android-runner.
+    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
     env:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -284,6 +288,14 @@ jobs:
             echo "::error::Checkout does not match the release tag $SOURCE_TAG."
             exit 1
           fi
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          registry-url: "https://npm.pkg.github.com"
+          scope: "@boudra"
 
       - name: Resolve release tag
         shell: bash
@@ -317,6 +329,39 @@ jobs:
             exit 1
           fi
 
+      - name: Prepare runner environment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Minimal runner images (e.g. Namespace) may lack tools preinstalled on GitHub's ubuntu-latest.
+          missing_pkgs=()
+          command -v curl >/dev/null 2>&1 || missing_pkgs+=(curl)
+          command -v jq >/dev/null 2>&1 || missing_pkgs+=(jq)
+          command -v unzip >/dev/null 2>&1 || missing_pkgs+=(unzip)
+          if (( ${#missing_pkgs[@]} > 0 )); then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends "${missing_pkgs[@]}"
+          fi
+
+          # Free space from GitHub-hosted runner toolchains when those paths exist.
+          for dir in /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost; do
+            if [[ -e "$dir" ]]; then
+              sudo rm -rf "$dir"
+            fi
+          done
+
+          # Ensure Android SDK root exists and is writable on images without a preinstalled SDK.
+          sdk_dir="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [[ ! -d "$sdk_dir" ]]; then
+            sudo mkdir -p "$sdk_dir"
+            sudo chown -R "$(id -u):$(id -g)" "$sdk_dir"
+          elif [[ ! -w "$sdk_dir" ]]; then
+            sudo chown -R "$(id -u):$(id -g)" "$sdk_dir"
+          fi
+          echo "ANDROID_HOME=$sdk_dir" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_dir" >> "$GITHUB_ENV"
+
       - name: Setup Java
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
@@ -330,14 +375,6 @@ jobs:
           # the obsolete `tools` package from the SDK repository, so the
           # default invocation fails with "Failed to find package 'tools'".
           packages: platform-tools
-
-      - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          registry-url: "https://npm.pkg.github.com"
-          scope: "@boudra"
 
       - name: Install JS dependencies
         run: npm ci
@@ -483,8 +520,8 @@ jobs:
         # newArchEnabled + reactCompiler + heavy native modules (skia, pdf, nitro, worklets,
         # reanimated) spike memory past the 4-vCPU/16GB free runner at the bundle/hermes peak.
         # Two mitigations, because the peak shifts between the bundle and native-compile phases:
-        #   1. 10G swap so a transient overshoot overflows instead of OOM-killing the agent.
-        #   2. --max-workers=2 to cap concurrent native compile jobs later in the build.
+        #   1. 10G swap when RAM is under 32 GB so a transient overshoot does not OOM-kill the agent.
+        #   2. --max-workers scaled from runner cores and RAM (2 on 4-vCPU / 16 GB) to fit memory.
         # Both stay well under the 90m ceiling. If this still OOMs, the runner is undersized
         # for the app (use a larger runner) rather than a tuning problem.
         timeout-minutes: 90
@@ -492,8 +529,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Add swap headroom before the memory-heavy assemble (see OOM guard above).
-          if ! swapon --show | grep -q /mnt/paseo-swap; then
+          eval "$(node scripts/android-build-resources.mjs)"
+          echo "Runner resources: mem_gib=${mem_gib} max_workers=${max_workers} needs_swap=${needs_swap}"
+
+          # Add swap headroom only when memory is under 32 GB (e.g. GitHub's 16 GB standard runner).
+          if [[ "$needs_swap" == "true" ]] && ! swapon --show | grep -q /mnt/paseo-swap; then
+            sudo mkdir -p /mnt
             sudo fallocate -l 10G /mnt/paseo-swap || sudo dd if=/dev/zero of=/mnt/paseo-swap bs=1M count=10240
             sudo chmod 600 /mnt/paseo-swap
             sudo mkswap /mnt/paseo-swap
@@ -515,10 +556,10 @@ jobs:
           trap 'kill "$heartbeat_pid" 2>/dev/null || true' EXIT
 
           # arm64-v8a covers nearly all modern phones and avoids compiling 4 ABIs.
-          # --max-workers=2 caps concurrent native compile jobs to fit runner RAM (OOM guard).
+          # Scale --max-workers from runner cores and RAM (2 on 4-vCPU / 16 GB).
           ./gradlew :app:assembleRelease \
             --console=plain \
-            --max-workers=2 \
+            --max-workers="$max_workers" \
             -Dorg.gradle.parallel=false \
             -PreactNativeArchitectures=arm64-v8a \
             -x lint \

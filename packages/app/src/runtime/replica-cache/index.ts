@@ -279,6 +279,7 @@ const StoredAgentSnapshotSchema = z.strictObject({
   promptCache: AgentPromptCacheStateSchema.optional(),
   gatewayAccounts: z.array(GatewayAccountChangeSchema).optional(),
   cacheAutoCompact: z.boolean().optional(),
+  cacheAutoCompactMinTokens: z.number().optional(),
   status: AgentStatusSchema,
   backgroundWork: AgentBackgroundWorkSummarySchema.optional(),
   waitingOn: z.number().int().nonnegative().optional(),
@@ -804,6 +805,7 @@ function serializeCacheWarmState(
     | "promptCache"
     | "gatewayAccounts"
     | "cacheAutoCompact"
+    | "cacheAutoCompactMinTokens"
   >,
 ) {
   return {
@@ -815,6 +817,9 @@ function serializeCacheWarmState(
     ...(agent.promptCache ? { promptCache: agent.promptCache } : {}),
     ...(agent.gatewayAccounts?.length ? { gatewayAccounts: agent.gatewayAccounts } : {}),
     ...(agent.cacheAutoCompact !== undefined ? { cacheAutoCompact: agent.cacheAutoCompact } : {}),
+    ...(agent.cacheAutoCompactMinTokens !== undefined
+      ? { cacheAutoCompactMinTokens: agent.cacheAutoCompactMinTokens }
+      : {}),
   };
 }
 

@@ -25,6 +25,7 @@ export interface CompactWithModelInput {
  */
 export async function compactWithModel(input: CompactWithModelInput): Promise<void> {
   const { agentManager, agentId } = input;
+  await agentManager.assertAcceptsPrompts(agentId);
   await ensureAgentLoaded(agentId, {
     agentManager,
     agentStorage: input.agentStorage,

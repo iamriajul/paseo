@@ -69,12 +69,17 @@ export function derivePendingPermissionKey(
   return `${agentId}:${fallbackId}`;
 }
 
-function pickCacheAutoCompact(source: { cacheAutoCompact?: boolean; cacheWarmMaxPings?: number }): {
-  cacheAutoCompact?: boolean;
-  cacheWarmMaxPings?: number;
-} {
+type CacheCapChoices = Pick<
+  Agent,
+  "cacheAutoCompact" | "cacheAutoCompactMinTokens" | "cacheWarmMaxPings"
+>;
+
+function pickCacheAutoCompact(source: CacheCapChoices): CacheCapChoices {
   return {
     ...(source.cacheAutoCompact === undefined ? {} : { cacheAutoCompact: source.cacheAutoCompact }),
+    ...(source.cacheAutoCompactMinTokens === undefined
+      ? {}
+      : { cacheAutoCompactMinTokens: source.cacheAutoCompactMinTokens }),
     ...(source.cacheWarmMaxPings === undefined
       ? {}
       : { cacheWarmMaxPings: source.cacheWarmMaxPings }),

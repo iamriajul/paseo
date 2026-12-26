@@ -95,6 +95,33 @@ export function applyCacheWarmMaxPings(
  */
 export const CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS = 200_000;
 
+/**
+ * Per-agent context size from which the idle cap compacts, over the host's
+ * `cacheAutoCompactMinTokens`. Stored daemon-side in featureValues like `cache_auto_compact`.
+ */
+export const CACHE_AUTO_COMPACT_MIN_TOKENS_FEATURE_ID = "cache_auto_compact_min_tokens";
+export const CACHE_AUTO_COMPACT_MIN_TOKENS_FLOOR = 50_000;
+export const CACHE_AUTO_COMPACT_MIN_TOKENS_CEILING = 900_000;
+
+export function isCacheAutoCompactMinTokensValue(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= CACHE_AUTO_COMPACT_MIN_TOKENS_FLOOR &&
+    value <= CACHE_AUTO_COMPACT_MIN_TOKENS_CEILING
+  );
+}
+
+/** The agent's own size, else the host's, else 200k. A value out of range counts as unset. */
+export function resolveCacheAutoCompactMinTokens(input: {
+  explicitValue: unknown;
+  hostDefault: unknown;
+}): number {
+  if (isCacheAutoCompactMinTokensValue(input.explicitValue)) return input.explicitValue;
+  if (isCacheAutoCompactMinTokensValue(input.hostDefault)) return input.hostDefault;
+  return CACHE_AUTO_COMPACT_MIN_CONTEXT_TOKENS;
+}
+
 export const CACHE_AUTO_COMPACT_PROMPT = "/compact";
 
 export function resolveCacheAutoCompactEnabled(input: {
@@ -354,6 +381,47 @@ export interface AgentPromptCacheState {
    * insights keep reading the full totals and journal.
    */
   missesCleared?: PromptCacheMissesCleared;
+  /**
+   * Miss total the miss limit counts from. An agent recorded before the limit existed starts at
+   * the misses it already had, so updating the host blocks nobody for its past, and misses older
+   * daemons counted for requests with no prompt cache never add up to a block.
+   */
+  missLimitBase?: number;
+  /** The miss limit stopped this agent. Only the user's Clear removes it. */
+  missBlock?: PromptCacheMissBlock;
+}
+
+/** The agent went over the host's cache miss limit, so nothing may start a request for it. */
+export interface PromptCacheMissBlock {
+  at: string;
+  /** Misses counted toward the limit when it was passed. */
+  misses: number;
+  limit: number;
+  /** Paseo compacted the agent after stopping it; absent while it runs and when it failed. */
+  compacted?: boolean;
+}
+
+export const DEFAULT_CACHE_MISS_LIMIT = 10;
+export const CACHE_MISS_LIMIT_MAX = 1_000;
+
+/** Host settings `cacheMissLimitEnabled` and `cacheMissLimit`; null when the limit is off. */
+export function resolveCacheMissLimit(input: { enabled: unknown; limit: unknown }): number | null {
+  if (input.enabled === false) return null;
+  return typeof input.limit === "number" &&
+    Number.isInteger(input.limit) &&
+    input.limit >= 1 &&
+    input.limit <= CACHE_MISS_LIMIT_MAX
+    ? input.limit
+    : DEFAULT_CACHE_MISS_LIMIT;
+}
+
+/** Misses that count toward the limit: since the user's Clear and since the limit existed. */
+export function promptCacheMissesTowardLimit(
+  state: Pick<AgentPromptCacheState, "totals" | "missesCleared" | "missLimitBase">,
+): number {
+  if (!state.totals) return 0;
+  const base = Math.max(state.missesCleared?.misses ?? 0, state.missLimitBase ?? 0);
+  return Math.max(0, state.totals.misses - base);
 }
 
 export interface PromptCacheMissesCleared {
@@ -679,12 +747,24 @@ function appendHistory(
 function keepCacheState(
   previous: AgentPromptCacheState,
   sample: PromptCacheRequestSample,
-  next: Pick<AgentPromptCacheState, "latestTurnId" | "history" | "totals">,
+  next: Pick<AgentPromptCacheState, "latestTurnId" | "history" | "totals" | "missLimitBase">,
 ): AgentPromptCacheState {
   return {
     ...previous,
     ...next,
     lastActivityAt: sample.isWarmPing ? previous.lastActivityAt : sample.at,
+  };
+}
+
+/** A request keeps the miss limit's block, and starts the count of an agent older than the limit. */
+function nextMissLimitState(
+  previous: AgentPromptCacheState | undefined,
+  priorTotals: PromptCacheTotals,
+): Pick<AgentPromptCacheState, "missLimitBase" | "missBlock"> {
+  if (!previous) return { missLimitBase: 0 };
+  return {
+    missLimitBase: previous.missLimitBase ?? priorTotals.misses,
+    ...(previous.missBlock ? { missBlock: previous.missBlock } : {}),
   };
 }
 
@@ -701,8 +781,16 @@ export function recordPromptCacheRequest(
   const priorTotals = previous?.totals ?? sumPromptCacheTotals(previous?.history ?? []);
   const latestTurnId = nextLatestTurnId(previous, sample);
   const history = appendHistory(previous, entry);
+  const limitState = nextMissLimitState(previous, priorTotals);
   const basis = hasNoPromptCache(sample) ? cachedBasis(previous) : undefined;
-  if (basis) return keepCacheState(basis, sample, { latestTurnId, history, totals: priorTotals });
+  if (basis) {
+    return keepCacheState(basis, sample, {
+      latestTurnId,
+      history,
+      totals: priorTotals,
+      ...limitState,
+    });
+  }
   return {
     lastRequest: sample,
     turnFirstRequest: previous && !startsTurn ? previous.turnFirstRequest : sample,
@@ -716,6 +804,7 @@ export function recordPromptCacheRequest(
     compactions: previous?.compactions,
     totals: addToTotals(priorTotals, entry),
     missesCleared: previous?.missesCleared,
+    ...limitState,
   };
 }
 

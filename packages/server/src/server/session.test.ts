@@ -439,6 +439,7 @@ function createSessionForTest(options: SessionForTestOptions = {}): Session {
       getAgentWaitingOn: () => 0,
       getAgentLocalWaitingOn: () => 0,
       subscribe: vi.fn(() => () => {}),
+      assertAcceptsPrompts: () => undefined,
       ...options.agentManager,
     }),
     agentStorage: asAgentStorage({

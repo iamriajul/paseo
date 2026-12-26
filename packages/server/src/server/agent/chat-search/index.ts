@@ -1,3 +1,5 @@
+import { isCacheWarmPrompt } from "@getpaseo/protocol/agent-cache-warm";
+import type { AgentTimelineSearchFilters } from "@getpaseo/protocol/messages";
 import MarkdownIt from "markdown-it";
 import { setImmediate } from "node:timers/promises";
 import type { AgentTimelineRow } from "../agent-timeline-store-types.js";
@@ -14,6 +16,7 @@ interface SearchInput {
   rows: readonly AgentTimelineRow[];
   query: string;
   cursor?: number;
+  filters?: AgentTimelineSearchFilters;
 }
 
 // Discovery is deliberately approximate. Only the client can verify displayed text, so
@@ -56,25 +59,65 @@ function countMatches(text: string, pattern: RegExp): number {
   return count;
 }
 
-export async function searchTimeline({ rows, query, cursor = 0 }: SearchInput) {
+function resolveSearchableItem(
+  item: AgentTimelineRow["item"],
+  filters: ResolvedSearchFilters,
+): { role: SearchLocation["role"]; blocks: string[] } | null {
+  if (item.type === "assistant_message") {
+    if (!filters.assistantReplies) return null;
+    return { role: "assistant", blocks: searchableBlocks(item.text.replace(/\r/g, "")) };
+  }
+  if (item.type === "tool_call" && item.agentMessage?.event === "message") {
+    if (!filters.agentMessages) return null;
+    return { role: "user", blocks: [item.agentMessage.text.replace(/\r/g, "")] };
+  }
+  if (item.type === "user_message") {
+    const isAgentSent = Boolean(item.resume) || isCacheWarmPrompt(item.text);
+    if (isAgentSent ? !filters.agentMessages : !filters.myMessages) return null;
+    return { role: "user", blocks: [item.text.replace(/\r/g, "")] };
+  }
+  return null;
+}
+
+interface ResolvedSearchFilters {
+  myMessages: boolean;
+  agentMessages: boolean;
+  assistantReplies: boolean;
+}
+
+function resolveFilters(filters?: AgentTimelineSearchFilters): ResolvedSearchFilters {
+  return {
+    myMessages: filters?.myMessages ?? true,
+    agentMessages: filters?.agentMessages ?? true,
+    assistantReplies: filters?.assistantReplies ?? true,
+  };
+}
+
+export async function searchTimeline({ rows, query, cursor = 0, filters }: SearchInput) {
   const locations: SearchLocation[] = [];
   if (!query.trim()) return { locations, nextCursor: null };
+  const resolvedFilters = resolveFilters(filters);
+  if (
+    !resolvedFilters.myMessages &&
+    !resolvedFilters.agentMessages &&
+    !resolvedFilters.assistantReplies
+  ) {
+    return { locations, nextCursor: null };
+  }
   const pattern = searchPattern(query);
   let lastYield = performance.now();
   for (const entry of projectTimelineRows({ rows, mode: "projected" })) {
     if (entry.seqEnd <= cursor) continue;
-    const item = entry.item;
-    if (item.type !== "user_message" && item.type !== "assistant_message") continue;
-    const raw = item.text.replace(/\r/g, "");
-    const blocks = item.type === "assistant_message" ? searchableBlocks(raw) : [raw];
-    const count = blocks.reduce((sum, block) => sum + countMatches(block, pattern), 0);
+    const target = resolveSearchableItem(entry.item, resolvedFilters);
+    if (!target) continue;
+    const count = target.blocks.reduce((sum, block) => sum + countMatches(block, pattern), 0);
     if (count) {
       if (locations.length === PAGE_SIZE) {
         return { locations, nextCursor: locations[PAGE_SIZE - 1]!.seq };
       }
       locations.push({
         seq: entry.seqEnd,
-        role: item.type === "user_message" ? "user" : "assistant",
+        role: target.role,
         count,
       });
     }

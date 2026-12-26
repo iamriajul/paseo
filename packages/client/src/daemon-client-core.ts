@@ -19,6 +19,7 @@ import {
 import { messageTooLargeError } from "./daemon-client-transport-utils.js";
 import type { HostAdd, HostUpdate, HostDirectory } from "@getpaseo/protocol/hosts";
 import type {
+  AgentTimelineSearchFilters,
   DaemonPermission,
   McpServerAccess,
   McpServerConfigureAuthPatch,
@@ -783,6 +784,17 @@ export interface SwitchAgentProviderResult {
   deliveryStatus?: "queued";
 }
 
+/** The host refused a message; `code` says why, when the host names it ("cache_miss_limit"). */
+export class SendAgentMessageError extends Error {
+  readonly code: string | null;
+
+  constructor(message: string, code: string | null) {
+    super(message);
+    this.name = "SendAgentMessageError";
+    this.code = code;
+  }
+}
+
 export class AgentProviderSwitchError extends Error {
   constructor(
     message: string,
@@ -1165,6 +1177,7 @@ export interface AgentTimelineSearchOptions {
   agentId: string;
   query: string;
   cursor?: number;
+  filters?: AgentTimelineSearchFilters;
 }
 
 export type AgentTimelineSearchPayload = Extract<
@@ -5294,11 +5307,19 @@ export class DaemonClientCore {
     agentId,
     query,
     cursor,
+    filters,
   }: AgentTimelineSearchOptions): Promise<AgentTimelineSearchPayload> {
     const requestId = this.createRequestId();
     const payload = await this.sendCorrelatedSessionRequest({
       requestId,
-      message: { type: "agent.timeline.search.request", requestId, agentId, query, cursor },
+      message: {
+        type: "agent.timeline.search.request",
+        requestId,
+        agentId,
+        query,
+        cursor,
+        ...(filters ? { filters } : {}),
+      },
       responseType: "agent.timeline.search.response",
     });
     if (payload.error) throw new Error(payload.error);
@@ -5991,7 +6012,10 @@ export class DaemonClientCore {
       },
     });
     if (!payload.accepted) {
-      throw new Error(payload.error ?? "sendAgentMessage rejected");
+      throw new SendAgentMessageError(
+        payload.error ?? "sendAgentMessage rejected",
+        payload.errorCode ?? null,
+      );
     }
     return {
       ...(payload.deliveryStatus ? { deliveryStatus: payload.deliveryStatus } : {}),

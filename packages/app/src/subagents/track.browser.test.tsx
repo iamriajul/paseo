@@ -118,6 +118,8 @@ function row(
     workspaceId,
     turn: { phase: "idle", cancellationRequestId: null },
     requiresAttention: false,
+    cacheMisses: 0,
+    cacheMissBlocked: false,
     createdAt: CREATED_AT,
   };
 }

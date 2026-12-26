@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   estimateClaudeUsageCostUsd,
+  estimateColdSendCost,
   estimateNextRequestCost,
   estimateRequestInputCostUsd,
   resolveClaudeTokenPrices,
@@ -11,6 +12,15 @@ describe("resolveClaudeTokenPrices", () => {
     expect(resolveClaudeTokenPrices("claude-opus-5-5")?.cacheReadMultiplier).toBe(0.05);
     expect(resolveClaudeTokenPrices("claude-opus-5")?.cacheReadMultiplier).toBe(0.1);
     expect(resolveClaudeTokenPrices("claude-opus-5")?.inputUsdPerMTok(1)).toBe(5);
+  });
+
+  it("prices the 5.6 models and Fable 5.2 as themselves, not as the older model they extend", () => {
+    const opus = resolveClaudeTokenPrices("claude-opus-5-6");
+    expect([opus?.inputUsdPerMTok(1), opus?.cacheReadMultiplier]).toEqual([4, 0.05]);
+    const sonnet = resolveClaudeTokenPrices("claude-sonnet-5-6");
+    expect([sonnet?.inputUsdPerMTok(1), sonnet?.cacheReadMultiplier]).toEqual([2, 0.05]);
+    const fable = resolveClaudeTokenPrices("claude-fable-5-2");
+    expect([fable?.inputUsdPerMTok(1), fable?.cacheReadMultiplier]).toEqual([8, 0.025]);
   });
 
   it("prices the 1M-context variant and family aliases", () => {
@@ -60,6 +70,20 @@ describe("estimateNextRequestCost", () => {
     });
     expect(cost.warmUsd).toBeCloseTo(0.09, 6);
     expect(cost.coldUsd).toBeCloseTo(2.25, 6);
+  });
+});
+
+describe("estimateColdSendCost", () => {
+  it("weighs a full write against a Haiku compaction and the write of its summary", () => {
+    const cost = estimateColdSendCost({
+      contextTokens: 500_000,
+      agentPrices: resolveClaudeTokenPrices("claude-opus-5-6")!,
+      compactPrices: resolveClaudeTokenPrices("claude-haiku-5-5")!,
+      ttl: "5m",
+    });
+    expect(cost.sendNowUsd).toBeCloseTo(2.5, 6);
+    // Haiku writes 500k at $0.625/M and 15k out at $2.50/M; Opus then writes 92k at $5/M.
+    expect(cost.compactFirstUsd).toBeCloseTo(0.3125 + 0.0375 + 0.46, 6);
   });
 });
 

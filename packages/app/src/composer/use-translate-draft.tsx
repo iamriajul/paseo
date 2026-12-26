@@ -56,7 +56,7 @@ export function useTranslateDraft(input: {
       },
     });
     // Once the user edits or sends the translation, Undo would throw that away.
-    let isShown = false;
+    let isShown = textSource.getSnapshot() === translated;
     const stopWatching = textSource.subscribe(() => {
       const isTranslation = textSource.getSnapshot() === translated;
       if (isTranslation) isShown = true;

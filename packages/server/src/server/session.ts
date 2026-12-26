@@ -335,6 +335,7 @@ import {
 } from "./session/workspace-provisioning/workspace-provisioning-service.js";
 import {
   createWorkspaceRecoveryService,
+  syncCheckoutWorktreeManagerRecords,
   type WorkspaceRecoveryService,
 } from "./session/workspace-recovery/workspace-recovery-service.js";
 import {
@@ -342,7 +343,7 @@ import {
   matchesAgentUpdatesFilter,
   type AgentUpdatesService,
 } from "./session/agent-updates/agent-updates-service.js";
-import { createRealpathAwarePathMatcher, expandTilde, isPathInsideRoot } from "../utils/path.js";
+import { expandTilde, isPathInsideRoot } from "../utils/path.js";
 import { withTimeout } from "../utils/promise-timeout.js";
 import {
   searchDirectoryEntries,
@@ -1418,25 +1419,18 @@ export class Session {
         this.workspaceRegistry.waitForDeferredPublication?.(workspaceId) ?? Promise.resolve(false),
       isCheckoutUntrusted: (checkoutPath) =>
         isCheckoutUntrusted(this.workspaceRegistry, checkoutPath),
-      syncCheckoutWorktreeManager: async ({
+      syncCheckoutWorktreeManager: ({
         worktreeRoot,
         worktreeManagerPluginId,
         excludeWorkspaceId,
-      }) => {
-        const matchesCheckout = createRealpathAwarePathMatcher(worktreeRoot);
-        const workspaces = await this.workspaceRegistry.listAll();
-        const timestamp = new Date().toISOString();
-        for (const candidate of workspaces) {
-          if (candidate.workspaceId === excludeWorkspaceId) continue;
-          if (!matchesCheckout(candidate.worktreeRoot ?? candidate.cwd)) continue;
-          if ((candidate.worktreeManagerPluginId ?? null) === worktreeManagerPluginId) continue;
-          const { worktreeManagerPluginId: _previous, ...withoutManager } = candidate;
-          const updated: PersistedWorkspaceRecord = worktreeManagerPluginId
-            ? { ...withoutManager, worktreeManagerPluginId, updatedAt: timestamp }
-            : { ...withoutManager, updatedAt: timestamp };
-          await this.workspaceRegistry.upsert(updated);
-        }
-      },
+      }) =>
+        syncCheckoutWorktreeManagerRecords({
+          worktreeRoot,
+          worktreeManagerPluginId,
+          excludeWorkspaceId,
+          listAll: () => this.workspaceRegistry.listAll(),
+          upsert: (candidate) => this.workspaceRegistry.upsert(candidate),
+        }),
     });
     this.diffSession = new DiffSession(checkoutDiffManager.streams, this.sessionLogger, {
       retainWorkspaceDemand: (key, cwd) => this.workspaceObservation.retainCwdDemand(key, cwd),

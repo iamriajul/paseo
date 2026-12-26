@@ -38,6 +38,7 @@ export const WorkspaceDiscoveryItemSchema = z.object({
   updatedAt: z.string(),
   background: z.literal(true).optional(),
   hasMetadata: z.literal(true).optional(),
+  archivedAt: z.string().optional(),
 });
 
 export const WorkspaceInspectPayloadSchema = z.object({
@@ -83,7 +84,7 @@ export type WorkspaceInspectPayload = z.infer<typeof WorkspaceInspectPayloadSche
 export type AgentDiscoveryItem = z.infer<typeof AgentDiscoveryItemSchema>;
 
 export function toWorkspaceMcpListItem(
-  workspace: WorkspaceDescriptorPayload,
+  workspace: WorkspaceDescriptorPayload & { archivedAt?: string | null },
   serverId?: string,
 ): WorkspaceDiscoveryItem {
   const branch = workspace.gitRuntime?.currentBranch ?? workspace.branch ?? undefined;
@@ -107,6 +108,7 @@ export function toWorkspaceMcpListItem(
     updatedAt: workspace.updatedAt ?? workspace.activityAt ?? workspace.createdAt ?? "",
     ...(workspace.background ? { background: true as const } : {}),
     ...(hasMetadata ? { hasMetadata: true as const } : {}),
+    ...(workspace.archivedAt ? { archivedAt: workspace.archivedAt } : {}),
   };
 }
 

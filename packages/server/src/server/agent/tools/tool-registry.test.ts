@@ -118,6 +118,16 @@ describe("Paseo Tool Registry grouping, scope, and permission metadata", () => {
       scope: "both",
       permission: "workspace.read",
     });
+    expect(catalog.getTool("unarchive_workspace")).toMatchObject({
+      group: "orchestration",
+      scope: "both",
+      permission: "workspace.manage",
+    });
+    expect(catalog.getTool("unarchive_agent")).toMatchObject({
+      group: "orchestration",
+      scope: "both",
+      permission: "workspace.write",
+    });
     expect(catalog.getTool("list_hosts")).toMatchObject({
       group: "orchestration",
       scope: "both",

@@ -252,6 +252,12 @@ export const PASEO_TOOL_CATALOG = {
     context: targetAgent(),
     detail: { inputOrder: ["agentId"] },
   },
+  unarchive_agent: {
+    label: "Unarchive agent",
+    completedLabel: "Unarchived agent",
+    context: targetAgent(),
+    detail: { inputOrder: ["agentId"] },
+  },
   kill_agent: {
     label: "Kill agent",
     completedLabel: "Killed agent",
@@ -279,7 +285,15 @@ export const PASEO_TOOL_CATALOG = {
     completedLabel: "Listed workspaces",
     context: field("query", "projectId", "cwd"),
     detail: {
-      inputOrder: ["query", "projectId", "cwd", "includeBackground", "limit", "serverId"],
+      inputOrder: [
+        "query",
+        "projectId",
+        "cwd",
+        "includeArchived",
+        "includeBackground",
+        "limit",
+        "serverId",
+      ],
     },
   },
   inspect_workspace: {
@@ -307,6 +321,15 @@ export const PASEO_TOOL_CATALOG = {
     detail: {
       inputOrder: ["workspaceId"],
       outputFields: ["workspaceId", "archivedAgentIds", "removedDirectory"],
+    },
+  },
+  unarchive_workspace: {
+    label: "Unarchive workspace",
+    completedLabel: "Unarchived workspace",
+    context: field("workspaceId"),
+    detail: {
+      inputOrder: ["workspaceId"],
+      outputFields: ["workspaceId", "action", "restoredWorktree", "unarchivedAgentIds"],
     },
   },
   list_workspace_scripts: {

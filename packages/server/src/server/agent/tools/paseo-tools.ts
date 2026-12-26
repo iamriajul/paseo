@@ -83,6 +83,7 @@ import {
   type ArchiveDependencies,
 } from "../../workspace-archive-service.js";
 import { createWorkspaceArchive, type WorkspaceArchive } from "../../workspace-archive/index.js";
+import type { WorkspaceRecoveryAction } from "../../session/workspace-recovery/workspace-recovery-service.js";
 import { createAgentCommand } from "../create-agent/create.js";
 import { inheritWorkspaceBackground } from "../create-agent/intent.js";
 import type { VoiceCallerContext, VoiceSpeakHandler } from "../../voice-types.js";
@@ -120,7 +121,11 @@ import {
   serializeSnapshotWithMetadata,
   toScheduleSummary,
 } from "../mcp-shared.js";
-import { sendPromptToAgent, waitForAgentRunStartWithTimeout } from "../agent-prompt.js";
+import {
+  sendPromptToAgent,
+  unarchiveAgentState,
+  waitForAgentRunStartWithTimeout,
+} from "../agent-prompt.js";
 import { respondToAgentPermission } from "../permission-response.js";
 import {
   archiveAgentCommand,
@@ -201,12 +206,19 @@ export interface PaseoToolHostDependencies {
   workspaceArchiveOperations?: ArchiveDependencies["workspaceArchiveOperations"];
   /** Centralized daemon WorkspaceArchive factory; when provided, skips re-assembling archive deps. */
   createWorkspaceArchive?: (overrides?: Partial<ArchiveDependencies>) => WorkspaceArchive;
+  /** Centralized daemon WorkspaceRecovery entrypoint (matches workspace.recovery.* in the app). */
+  restoreWorkspace?: (workspaceId: string) => Promise<{
+    workspaceId: string;
+    action: WorkspaceRecoveryAction;
+    unarchivedAgentIds: string[];
+  }>;
   assertWorkspaceAutomationAllowed?: ArchiveDependencies["assertWorkspaceAutomationAllowed"];
   isCheckoutUntrusted?: ArchiveDependencies["isCheckoutUntrusted"];
   listActiveWorkspaces?: ArchiveDependencies["listActiveWorkspaces"];
   archiveWorkspaceRecord?: ArchiveDependencies["archiveWorkspaceRecord"];
   emitWorkspaceUpdatesForWorkspaceIds?: ArchiveDependencies["emitWorkspaceUpdatesForWorkspaceIds"];
-  workspaceRegistry?: Pick<WorkspaceRegistry, "get" | "listActive" | "upsert" | "update">;
+  workspaceRegistry?: Pick<WorkspaceRegistry, "get" | "listActive" | "upsert" | "update"> &
+    Partial<Pick<WorkspaceRegistry, "listAll">>;
   projectRegistry?: Pick<ProjectRegistry, "get" | "list">;
   workspaceRuntimeStore?: WorkspaceRuntimeStore;
   getArchivingAt?: (workspaceId: string) => string | null;
@@ -2074,6 +2086,11 @@ function createToolCatalog(
           .min(1)
           .optional()
           .describe("Filter to exact or descendant directory path (expands leading ~)."),
+        includeArchived: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Include archived workspaces (defaults to false)."),
         includeBackground: z
           .boolean()
           .optional()
@@ -2094,11 +2111,19 @@ function createToolCatalog(
         hasMore: z.boolean(),
       },
     },
-    async ({ query, projectId, cwd, includeBackground = false, limit = 20 }) => {
+    async ({
+      query,
+      projectId,
+      cwd,
+      includeArchived = false,
+      includeBackground = false,
+      limit = 20,
+    }) => {
       const result = await getWorkspaceDirectory().queryWorkspaces({
         query: query?.trim() || undefined,
         projectId: projectId?.trim() || undefined,
         cwd: cwd?.trim() || undefined,
+        includeArchived,
         includeBackground,
         limit,
       });
@@ -2217,6 +2242,64 @@ function createToolCatalog(
             : {}),
         }),
       };
+    },
+  );
+
+  registerTool(
+    "unarchive_workspace",
+    {
+      title: "Unarchive workspace",
+      description:
+        "Unarchive a workspace using the same recovery flow as the app, bringing back the agents its archive took down and restoring a deleted worktree if needed.",
+      inputSchema: { workspaceId: z.string().min(1) },
+      outputSchema: {
+        workspaceId: z.string(),
+        unarchived: z.boolean(),
+        alreadyActive: z.boolean().optional(),
+        action: z.enum(["unarchive", "restore", "recreate_directory", "already_active"]),
+        restoredWorktree: z.boolean(),
+        unarchivedAgentIds: z.array(z.string()),
+      },
+    },
+    async ({ workspaceId }) => {
+      if (!options.restoreWorkspace) {
+        throw new Error("Workspace recovery is required to unarchive workspaces");
+      }
+      if (options.workspaceRegistry) {
+        const workspace = await options.workspaceRegistry.get(workspaceId);
+        if (!workspace) {
+          throw new PaseoToolInputError(`Workspace not found: ${workspaceId}`);
+        }
+        if (!workspace.archivedAt) {
+          return {
+            content: [{ type: "text", text: `Workspace ${workspaceId} is already active.` }],
+            structuredContent: ensureValidJson({
+              workspaceId,
+              unarchived: false,
+              alreadyActive: true,
+              action: "already_active",
+              restoredWorktree: false,
+              unarchivedAgentIds: [],
+            }),
+          };
+        }
+      }
+      try {
+        const restored = await options.restoreWorkspace(workspaceId);
+        return {
+          content: [],
+          structuredContent: ensureValidJson({
+            workspaceId: restored.workspaceId,
+            unarchived: true,
+            action: restored.action,
+            restoredWorktree: restored.action === "restore",
+            unarchivedAgentIds: restored.unarchivedAgentIds,
+          }),
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new PaseoToolInputError(message);
+      }
     },
   );
 
@@ -3208,6 +3291,42 @@ function createToolCatalog(
       return {
         content: [],
         structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "unarchive_agent",
+    {
+      title: "Unarchive agent",
+      description: "Restore a previously archived agent back into the active agent list.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+      },
+      outputSchema: {
+        agentId: z.string(),
+        success: z.boolean(),
+        alreadyActive: z.boolean().optional(),
+      },
+    },
+    async ({ agentId: requestedAgentId }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      const preRecord = await agentStorage.get(agentId);
+      const preLiveAgent = agentManager.getAgent(agentId);
+      if ((!preRecord && !preLiveAgent) || preLiveAgent?.internal || preRecord?.internal) {
+        throw new PaseoToolInputError(`Unknown agent '${agentId}'`);
+      }
+      const unarchived = await unarchiveAgentState(agentStorage, agentManager, agentId);
+      const alreadyActive = !unarchived;
+      return {
+        content: alreadyActive
+          ? [{ type: "text", text: `Agent ${agentId} is already active.` }]
+          : [],
+        structuredContent: ensureValidJson({
+          agentId,
+          success: true,
+          ...(alreadyActive ? { alreadyActive: true } : {}),
+        }),
       };
     },
   );

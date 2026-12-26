@@ -2397,3 +2397,13 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/agent/chat-search/index.test.ts --bail=1
 npm test --workspace=@getpaseo/app -- src/agent-stream/chat-find/model.test.ts --bail=1
 ```
+
+## mcp-unarchive-tools
+
+**MCP exposes unarchive_workspace, unarchive_agent, and includeArchived workspace listing**
+
+`paseo-tools.ts` registers `unarchive_workspace` (`workspace.manage`, using `bootstrap.ts`'s `WorkspaceRecoveryService` pipeline and `unarchiveWorkspaceAgents` so deleted worktrees and workspace-archived agents restore identically to the app) and `unarchive_agent` (`workspace.write`, using `unarchiveAgentState`), and adds `includeArchived` to `list_workspaces` backed by `WorkspaceDirectory.queryWorkspaces` and `WorkspaceDiscoveryItemSchema.archivedAt`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/workspace-directory.test.ts packages/server/src/server/agent/tools/tool-registry.test.ts --bail=1
+```

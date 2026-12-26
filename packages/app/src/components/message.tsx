@@ -35,7 +35,7 @@ import { getDefaultMarkdownClipboardEnvironment } from "@/utils/rich-clipboard-d
 import { formatDuration, formatMessageTimestamp } from "@/utils/time";
 import { resolveToolCallIcon } from "@/utils/tool-call-icon";
 import { useToolCallExpanded } from "@/tool-calls/expansion-context";
-import { useOpenAgentTrailing } from "@/tool-calls/use-open-agent";
+import { useOpenTargetTrailing } from "@/tool-calls/use-open-agent";
 import { useTargetAgentTitle } from "@/tool-calls/use-target-agent-title";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
@@ -2264,6 +2264,7 @@ function areExpandableBadgePropsEqual(previous: ExpandableBadgeProps, next: Expa
 
 interface ToolCallProps {
   serverId?: string;
+  workspaceId?: string;
   toolName: string;
   mcp?: McpToolIdentity;
   args?: unknown;
@@ -2287,6 +2288,7 @@ interface ToolCallProps {
 
 export const ToolCall = memo(function ToolCall({
   serverId,
+  workspaceId,
   toolName,
   mcp,
   args,
@@ -2337,12 +2339,15 @@ export const ToolCall = memo(function ToolCall({
     mcp,
     detail: effectiveDetail,
   });
-  const renderOpenAgent = useOpenAgentTrailing({
+  const renderOpenTarget = useOpenTargetTrailing({
     serverId,
+    workspaceId,
     toolName,
     mcp,
+    status,
     detail: effectiveDetail,
     metadata,
+    onOpenFilePath,
   });
   const presentation = useMemo(
     () =>
@@ -2466,7 +2471,7 @@ export const ToolCall = memo(function ToolCall({
       onToggle={presentation.canOpenDetails ? handleToggle : undefined}
       onOpenFile={handleOpenFile}
       renderDetails={presentation.canOpenDetails && shouldRenderInline ? renderDetails : undefined}
-      renderTrailing={renderOpenAgent}
+      renderTrailing={renderOpenTarget}
       isLoading={status === "running" || status === "executing"}
       isError={status === "failed"}
       isLastInSequence={isLastInSequence}
@@ -2479,6 +2484,7 @@ function areToolCallPropsEqual(previous: ToolCallProps, next: ToolCallProps) {
   if (previous.toolName !== next.toolName) return false;
   if (previous.mcp !== next.mcp) return false;
   if (previous.serverId !== next.serverId) return false;
+  if (previous.workspaceId !== next.workspaceId) return false;
   if (previous.args !== next.args) return false;
   if (previous.result !== next.result) return false;
   if (previous.error !== next.error) return false;

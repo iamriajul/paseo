@@ -11,8 +11,14 @@ function parseJsonText(value: unknown): unknown {
   }
 }
 
-/** The tool's own result inside an MCP envelope: structured content, else its one JSON text. */
-export function unwrapMcpResult(output: unknown): unknown {
+function isOutputWrapper(record: Record<string, unknown>): boolean {
+  for (const key of Object.keys(record)) {
+    if (key !== "output" && key !== "files") return false;
+  }
+  return record.output !== undefined;
+}
+
+function unwrapMcpEnvelope(output: unknown): unknown {
   if (!isRecord(output)) return output;
 
   if (output.structuredContent !== undefined) {
@@ -27,4 +33,20 @@ export function unwrapMcpResult(output: unknown): unknown {
   }
 
   return output;
+}
+
+/**
+ * The tool's own result inside an MCP or provider envelope: structured content,
+ * one JSON/text content item, or a wrapper record whose own `output` holds it.
+ */
+export function unwrapMcpResult(output: unknown): unknown {
+  const unwrapped = unwrapMcpEnvelope(output);
+  if (isRecord(unwrapped) && unwrapped.output !== undefined && isOutputWrapper(unwrapped)) {
+    const inner =
+      typeof unwrapped.output === "string"
+        ? (parseJsonText(unwrapped.output) ?? unwrapped.output)
+        : unwrapped.output;
+    return unwrapMcpEnvelope(inner);
+  }
+  return unwrapped;
 }

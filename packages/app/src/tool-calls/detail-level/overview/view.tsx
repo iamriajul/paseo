@@ -12,7 +12,7 @@ import { useIsCompactFormFactor } from "@/constants/layout";
 import { useRevealedText } from "@/hooks/use-revealed-text";
 import { useToolCallExpanded, useToolCallExpansion } from "@/tool-calls/expansion-context";
 import { buildToolCallPresentation } from "@/tool-calls/presentation";
-import { useOpenAgentTrailing } from "@/tool-calls/use-open-agent";
+import { useOpenTargetTrailing } from "@/tool-calls/use-open-agent";
 import { useTargetAgentTitle } from "@/tool-calls/use-target-agent-title";
 import type { StreamItem, ThoughtItem, ToolCallItem } from "@/types/stream";
 import { resolveToolCallIcon } from "@/utils/tool-call-icon";
@@ -40,6 +40,7 @@ export interface ToolCallRunRowProps {
   isLastInSequence: boolean;
   cwd?: string;
   serverId?: string;
+  workspaceId?: string;
   autoExpandReasoning: boolean;
   onGroupExpandedChange: (groupId: string, expanded: boolean) => void;
   onOpenFilePath?: (filePath: string) => void;
@@ -108,8 +109,10 @@ function useToolCallRunPresentation(input: {
   group: ToolCallRunRowProps["group"];
   cwd: string | undefined;
   serverId: string | undefined;
+  workspaceId: string | undefined;
+  onOpenFilePath: ((filePath: string) => void) | undefined;
 }) {
-  const { item, group, cwd, serverId } = input;
+  const { item, group, cwd, serverId, workspaceId, onOpenFilePath } = input;
   const revealedThoughtText = useRevealedText(
     item.kind === "thought" ? item.text : "",
     item.kind === "thought" && item.status !== "ready" ? "streaming" : "complete",
@@ -139,12 +142,15 @@ function useToolCallRunPresentation(input: {
       }),
     [cwd, loneDescriptor, targetAgentTitle],
   );
-  const openAgent = useOpenAgentTrailing({
+  const openTarget = useOpenTargetTrailing({
     serverId,
+    workspaceId,
     toolName: loneDescriptor.toolName,
     mcp: loneDescriptor.mcp,
+    status: loneDescriptor.status,
     detail: loneDescriptor.detail,
     metadata: loneDescriptor.metadata,
+    onOpenFilePath,
   });
   const aggregateSummary = useOverviewSummaryLabel(group?.summary ?? EMPTY_SUMMARY);
   return {
@@ -152,7 +158,7 @@ function useToolCallRunPresentation(input: {
     lonePresentation,
     targetAgentTitle,
     aggregateSummary,
-    renderOpenAgent: group ? undefined : openAgent,
+    renderOpenTarget: group ? undefined : openTarget,
   };
 }
 
@@ -168,6 +174,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
   isLastInSequence,
   cwd,
   serverId,
+  workspaceId,
   autoExpandReasoning,
   onGroupExpandedChange,
   onOpenFilePath,
@@ -185,12 +192,14 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
     standalone: true,
   });
 
-  const { loneDescriptor, lonePresentation, targetAgentTitle, aggregateSummary, renderOpenAgent } =
+  const { loneDescriptor, lonePresentation, targetAgentTitle, aggregateSummary, renderOpenTarget } =
     useToolCallRunPresentation({
       item,
       group,
       cwd,
       serverId,
+      workspaceId,
+      onOpenFilePath,
     });
 
   const isGrouped = group !== undefined;
@@ -329,7 +338,7 @@ export const ToolCallRunRow = memo(function ToolCallRunRow({
         onToggle={badge.canOpenDetails ? handleToggle : undefined}
         onOpenFile={handleOpenFile}
         renderDetails={badge.canOpenDetails && shouldRenderInline ? renderDetails : undefined}
-        renderTrailing={renderOpenAgent}
+        renderTrailing={renderOpenTarget}
         borderlessWhenExpanded={isGrouped}
       />
       {isCompact && isGrouped ? (

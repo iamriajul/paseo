@@ -117,6 +117,7 @@ interface BacklogScreenProps {
   projectId: string;
   displayName?: string;
   openCreate?: boolean;
+  taskId?: string;
 }
 
 interface AttachmentPreview {
@@ -175,6 +176,7 @@ export function BacklogScreen({
   projectId,
   displayName,
   openCreate = false,
+  taskId,
 }: BacklogScreenProps) {
   if (serverId && projectId) {
     return (
@@ -183,10 +185,11 @@ export function BacklogScreen({
         projectId={projectId}
         displayName={displayName}
         openCreate={openCreate}
+        taskId={taskId}
       />
     );
   }
-  return <MasterBacklogScreen openCreate={openCreate} />;
+  return <MasterBacklogScreen openCreate={openCreate} serverId={serverId} taskId={taskId} />;
 }
 
 function ProjectBacklogScreen({
@@ -194,6 +197,7 @@ function ProjectBacklogScreen({
   projectId,
   displayName,
   openCreate = false,
+  taskId: initialTaskId,
 }: BacklogScreenProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -254,6 +258,21 @@ function ProjectBacklogScreen({
   });
 
   const tasks = tasksQuery.data ?? EMPTY_TASKS;
+  const handledInitialTaskRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialTaskId) {
+      handledInitialTaskRef.current = null;
+      return;
+    }
+    if (!tasksQuery.isSuccess || handledInitialTaskRef.current === initialTaskId) {
+      return;
+    }
+    const matched = tasks.find((entry) => entry.id === initialTaskId);
+    handledInitialTaskRef.current = initialTaskId;
+    if (matched) {
+      setEditingTask(matched);
+    }
+  }, [initialTaskId, tasks, tasksQuery.isSuccess]);
   const visibleTasks = useMemo(() => {
     const sorted = [...tasks].sort((left, right) => {
       if (left.status !== right.status) {
@@ -543,7 +562,17 @@ function ProjectBacklogScreen({
   }, [displayName, openCreate, projectId, serverId]);
   const handleCloseEdit = useCallback(() => {
     setEditingTask(null);
-  }, []);
+    if (!initialTaskId) {
+      return;
+    }
+    router.replace(
+      buildBacklogRoute({
+        serverId,
+        projectId,
+        displayName,
+      }) as Href,
+    );
+  }, [displayName, initialTaskId, projectId, serverId]);
   const handleClosePreview = useCallback(() => {
     setPreview(null);
   }, []);
@@ -704,7 +733,15 @@ function ProjectBacklogScreen({
   );
 }
 
-function MasterBacklogScreen({ openCreate = false }: { openCreate?: boolean }) {
+function MasterBacklogScreen({
+  openCreate = false,
+  serverId: initialServerId,
+  taskId: initialTaskId,
+}: {
+  openCreate?: boolean;
+  serverId?: string;
+  taskId?: string;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -789,6 +826,24 @@ function MasterBacklogScreen({ openCreate = false }: { openCreate?: boolean }) {
       ),
     [projects, tasksQuery.data?.hostTasks],
   );
+  const handledInitialTaskRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialTaskId) {
+      handledInitialTaskRef.current = null;
+      return;
+    }
+    if (!tasksQuery.isSuccess || handledInitialTaskRef.current === initialTaskId) {
+      return;
+    }
+    const matched = annotatedTasks.find(
+      (entry) =>
+        entry.id === initialTaskId && (!initialServerId || entry.serverId === initialServerId),
+    );
+    handledInitialTaskRef.current = initialTaskId;
+    if (matched) {
+      setEditingTask(matched);
+    }
+  }, [annotatedTasks, initialServerId, initialTaskId, tasksQuery.isSuccess]);
   const projectFilterOptions = useMemo(
     () => buildMasterBacklogProjectFilterOptions(annotatedTasks),
     [annotatedTasks],
@@ -1103,7 +1158,11 @@ function MasterBacklogScreen({ openCreate = false }: { openCreate?: boolean }) {
   }, [openCreate]);
   const handleCloseEdit = useCallback(() => {
     setEditingTask(null);
-  }, []);
+    if (!initialTaskId) {
+      return;
+    }
+    router.replace(buildBacklogRoute() as Href);
+  }, [initialTaskId]);
   const handleClosePreview = useCallback(() => {
     setPreview(null);
   }, []);

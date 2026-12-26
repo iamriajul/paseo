@@ -4,6 +4,12 @@ import { getPaseoToolEntry, PASEO_TOOL_CATALOG, type PaseoToolName } from "./cat
 import { toSummaryText } from "./summary-text.js";
 
 export { agentNotificationMetadata, getToolCallAgentRef, type AgentRef } from "./agent-ref.js";
+export {
+  getToolCallOpenTarget,
+  type ToolCallOpenTarget,
+  type ToolCallStatus,
+} from "./open-target.js";
+export type { ToolCallOpenTargetKind } from "./catalog.js";
 export { legacyAgentNotificationToolCall, stripAgentMessageHeader } from "./agent-message.js";
 export {
   buildPaseoToolDetailSections,

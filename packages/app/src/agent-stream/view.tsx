@@ -773,9 +773,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       },
     );
 
+    const canOpenToolCallFile = Boolean(onOpenWorkspaceFile || context.workspaceId);
     const handleToolCallOpenFile = useStableEvent((filePath: string) => {
       handleInlinePathPress({ raw: filePath, path: filePath }, "preferred");
     });
+    const toolCallOpenFileHandler = canOpenToolCallFile ? handleToolCallOpenFile : undefined;
 
     const handleForkAssistantTurn: AssistantTurnForkHandler = useStableEvent(
       async ({ target, boundary }) => {
@@ -1303,9 +1305,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               detail={data.detail}
               cwd={context.cwd}
               serverId={resolvedServerId}
+              workspaceId={context.workspaceId}
               metadata={data.metadata}
               isLastInSequence={isLastInSequence}
-              onOpenFilePath={handleToolCallOpenFile}
+              onOpenFilePath={toolCallOpenFileHandler}
               standalone={options.standalone}
               maxDetailHeight={options.maxDetailHeight}
             />
@@ -1323,14 +1326,23 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             args={data.arguments}
             result={data.result}
             status={data.status}
+            serverId={resolvedServerId}
+            workspaceId={context.workspaceId}
             isLastInSequence={isLastInSequence}
-            onOpenFilePath={handleToolCallOpenFile}
+            onOpenFilePath={toolCallOpenFileHandler}
             standalone={options.standalone}
             maxDetailHeight={options.maxDetailHeight}
           />
         );
       },
-      [agentId, context.cwd, resolvedServerId, setInlineDetailsExpanded, handleToolCallOpenFile],
+      [
+        agentId,
+        context.cwd,
+        context.workspaceId,
+        resolvedServerId,
+        setInlineDetailsExpanded,
+        toolCallOpenFileHandler,
+      ],
     );
 
     // Read through a stable event so live group updates do not change the renderer identity
@@ -1361,9 +1373,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             isLastInSequence={layoutItem.isLastInToolSequence}
             cwd={context.cwd}
             serverId={resolvedServerId}
+            workspaceId={context.workspaceId}
             autoExpandReasoning={autoExpandReasoning}
             onGroupExpandedChange={setToolCallGroupExpanded}
-            onOpenFilePath={handleToolCallOpenFile}
+            onOpenFilePath={toolCallOpenFileHandler}
             onInlineDetailsExpandedChangeByItemId={setInlineDetailsExpanded}
           >
             {group && expanded
@@ -1397,9 +1410,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [
         autoExpandReasoning,
         context.cwd,
+        context.workspaceId,
         expandedToolCallGroups,
         getToolCallGroup,
-        handleToolCallOpenFile,
+        toolCallOpenFileHandler,
         renderSingleToolCallItem,
         resolvedServerId,
         setInlineDetailsExpanded,

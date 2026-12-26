@@ -3,11 +3,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactElement,
 } from "react";
 import { ScrollView, Text, View } from "react-native";
+import { router, type Href } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import Plus from "lucide-react-native/icons/plus";
@@ -44,6 +46,7 @@ import {
   buildScheduleProjectTargets,
 } from "@/schedules/schedule-project-targets";
 import { filterScheduleRowsBySearchQuery } from "@/utils/schedule-list-search";
+import { buildSchedulesRoute } from "@/utils/host-routes";
 import type { ScheduleSummary } from "@getpaseo/protocol/schedule/types";
 
 type FormState =
@@ -53,17 +56,33 @@ type FormState =
 
 const EMPTY_SCHEDULES: AggregatedSchedule[] = [];
 
-export function SchedulesScreen(): ReactElement {
+export interface SchedulesScreenProps {
+  initialServerId?: string;
+  initialScheduleId?: string;
+}
+
+export function SchedulesScreen({
+  initialServerId,
+  initialScheduleId,
+}: SchedulesScreenProps = {}): ReactElement {
   const isFocused = useIsFocused();
 
   if (!isFocused) {
     return <View style={styles.container} />;
   }
 
-  return <SchedulesScreenContent />;
+  return (
+    <SchedulesScreenContent
+      initialServerId={initialServerId}
+      initialScheduleId={initialScheduleId}
+    />
+  );
 }
 
-function SchedulesScreenContent(): ReactElement {
+function SchedulesScreenContent({
+  initialServerId,
+  initialScheduleId,
+}: SchedulesScreenProps): ReactElement {
   const { t } = useTranslation();
   const { loadState, hostWarnings, isError, refetch } = useSchedules();
   const schedules = loadState.status === "loaded" ? loadState.data : EMPTY_SCHEDULES;
@@ -111,7 +130,12 @@ function SchedulesScreenContent(): ReactElement {
   const openEdit = useCallback((schedule: AggregatedSchedule) => {
     setForm({ mode: "edit", serverId: schedule.serverId, schedule });
   }, []);
-  const closeForm = useCallback(() => setForm({ mode: "closed" }), []);
+  const closeForm = useCallback(() => {
+    setForm({ mode: "closed" });
+    if (initialScheduleId || initialServerId) {
+      router.replace(buildSchedulesRoute() as Href);
+    }
+  }, [initialScheduleId, initialServerId]);
 
   const agentsByKey = useMemo(() => {
     const map = new Map<string, ScheduleTargetAgent>();
@@ -168,6 +192,29 @@ function SchedulesScreenContent(): ReactElement {
     () => filterScheduleRowsBySearchQuery(hostFilteredRows, searchQuery),
     [hostFilteredRows, searchQuery],
   );
+
+  const handledInitialScheduleRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialScheduleId) {
+      handledInitialScheduleRef.current = null;
+      return;
+    }
+    if (loadState.status !== "loaded" || handledInitialScheduleRef.current === initialScheduleId) {
+      return;
+    }
+    const matched = resolvedRows.find(
+      ({ schedule }) =>
+        schedule.id === initialScheduleId &&
+        (!initialServerId || schedule.serverId === initialServerId),
+    );
+    handledInitialScheduleRef.current = initialScheduleId;
+    if (matched) {
+      if (matched.resolved.bucket !== statusFilter) {
+        setStatusFilter(matched.resolved.bucket);
+      }
+      openEdit(matched.schedule);
+    }
+  }, [initialScheduleId, initialServerId, loadState.status, openEdit, resolvedRows, statusFilter]);
 
   const showLoadError = isError && loadState.status !== "loaded";
   const showHostFilter = hosts.length > 1;

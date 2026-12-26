@@ -6,6 +6,7 @@ import {
   buildHostWorkspaceOpenRoute,
   buildHostWorkspaceRoute,
   buildNewWorkspaceRoute,
+  buildSchedulesRoute,
   resolveKnownHostRoute,
   buildProjectSettingsRoute,
   buildProjectsSettingsRoute,
@@ -263,6 +264,19 @@ describe("global routes", () => {
 
   it("buildBacklogRoute can open the add-task form", () => {
     expect(buildBacklogRoute({ create: true })).toBe("/backlog?create=1");
+  });
+
+  it("buildBacklogRoute accepts a target taskId", () => {
+    expect(buildBacklogRoute({ serverId: "local", projectId: "project-1", taskId: "task-1" })).toBe(
+      "/backlog?serverId=local&projectId=project-1&taskId=task-1",
+    );
+  });
+
+  it("buildSchedulesRoute accepts optional host and scheduleId", () => {
+    expect(buildSchedulesRoute()).toBe("/schedules");
+    expect(buildSchedulesRoute({ serverId: "local", scheduleId: "sch-1" })).toBe(
+      "/schedules?serverId=local&scheduleId=sch-1",
+    );
   });
 });
 

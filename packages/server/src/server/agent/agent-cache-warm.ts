@@ -26,7 +26,7 @@ import {
   type PromptCacheWindows,
 } from "@getpaseo/protocol/agent-cache-warm";
 import type { AgentCacheWarmPause } from "@getpaseo/protocol/messages";
-import type { AgentManager, ManagedAgent } from "./agent-manager.js";
+import type { AgentManager, ManagedAgent, WarmUpOutcome } from "./agent-manager.js";
 import type { AgentPermissionRequest } from "./agent-sdk-types.js";
 import type { AgentStorage, StoredAgentRecord } from "./agent-storage.js";
 import { sendPreparedPromptToAgent } from "./agent-prompt.js";
@@ -455,6 +455,15 @@ function sendsRequest(decision: CacheWarmDecision): decision is SendingDecision 
   );
 }
 
+interface WarmUpAttempt {
+  agentId: string;
+  counts: { consecutivePings: number; maxPings: number };
+  logMessage: string;
+  attempt: () => Promise<WarmUpOutcome>;
+  /** False for closing a pending question or permission: its failure sent nothing to Anthropic. */
+  isWarmUp?: boolean;
+}
+
 export class AgentCacheWarmManager {
   private readonly agentManager: AgentManager;
   private readonly agentStorage: AgentStorage;
@@ -618,6 +627,7 @@ export class AgentCacheWarmManager {
 
   private viewAgent(agentId: string): CacheWarmView | null {
     const agent = this.agentManager.getAgent(agentId);
+    const dormant = this.dormantRecords.get(agentId);
     const pause = this.getAccountPause(agentId);
     const retryAtMs = pause?.retryAt ? Date.parse(pause.retryAt) : Number.NaN;
     const input: ViewInput = {
@@ -632,7 +642,7 @@ export class AgentCacheWarmManager {
         this.warmsThroughFork() &&
         (agent
           ? this.agentManager.canWarmPromptCache(agentId)
-          : this.dormantRecords.get(agentId)?.provider === "claude"),
+          : dormant?.provider === "claude" && !dormant.promptCache?.forkWarmMiss),
     };
     if (agent) {
       return viewLiveAgent(agent, {
@@ -640,8 +650,7 @@ export class AgentCacheWarmManager {
         hasInFlightRun: this.agentManager.hasInFlightRun?.(agentId) ?? false,
       });
     }
-    const record = this.dormantRecords.get(agentId);
-    return record ? viewDormantRecord(record, input) : null;
+    return dormant ? viewDormantRecord(dormant, input) : null;
   }
 
   private decide(agentId: string): CacheWarmDecision {
@@ -714,7 +723,7 @@ export class AgentCacheWarmManager {
         this.schedule(agentId);
         return false;
       case "close-pending":
-        return this.runAttempt({
+        return this.runTurnAttempt({
           agentId,
           counts: decision,
           logMessage: "Closing an unanswered question or permission",
@@ -722,22 +731,23 @@ export class AgentCacheWarmManager {
           isWarmUp: false,
         });
       case "ping":
-        return this.runAttempt({
+        return this.runTurnAttempt({
           agentId,
           counts: decision,
           logMessage: "Warming prompt cache",
           attempt: () => this.sendCacheWarmPing(agentId),
         });
       case "fork-warm": {
-        const warmed = await this.runAttempt({
+        const outcome = await this.runAttempt({
           agentId,
           counts: decision,
           logMessage: "Warming prompt cache through a fork",
           attempt: () => this.warmThroughFork(agentId),
         });
-        // No turn follows a fork, so nothing else times the next warm-up.
-        if (warmed) this.schedule(agentId);
-        return warmed;
+        // No turn follows a fork, so nothing else times the next warm-up. After a missed one that is
+        // a ping, due at once: the agent's own cache still has the last of its window.
+        if (outcome !== "unsent") this.schedule(agentId);
+        return outcome !== "unsent";
       }
       case "compact":
         return this.compactAtCap(agentId, decision.contextTokens);
@@ -810,14 +820,11 @@ export class AgentCacheWarmManager {
     return sent;
   }
 
-  private async runAttempt(input: {
-    agentId: string;
-    counts: { consecutivePings: number; maxPings: number };
-    logMessage: string;
-    attempt: () => Promise<boolean>;
-    /** False for closing a pending question or permission: its failure sent nothing to Anthropic. */
-    isWarmUp?: boolean;
-  }): Promise<boolean> {
+  private async runTurnAttempt(input: WarmUpAttempt): Promise<boolean> {
+    return (await this.runAttempt(input)) === "sent";
+  }
+
+  private async runAttempt(input: WarmUpAttempt): Promise<WarmUpOutcome> {
     const { agentId, counts, logMessage, attempt, isWarmUp = true } = input;
     this.logger.info(
       { agentId, pingNumber: counts.consecutivePings + 1, maxPings: counts.maxPings },
@@ -827,9 +834,9 @@ export class AgentCacheWarmManager {
     // the anchor, so a warm-up that never reaches Anthropic cannot pass for a warm cache.
     this.lastAttemptAt.set(agentId, this.now());
     this.pingsInFlight.add(agentId);
-    let sent = false;
+    let outcome: WarmUpOutcome = "unsent";
     try {
-      sent = await attempt();
+      outcome = await attempt();
     } catch (error) {
       this.logger.warn({ err: error, agentId }, "Cache warm attempt failed");
     } finally {
@@ -839,11 +846,15 @@ export class AgentCacheWarmManager {
     // of retrying in a tight loop. Any new request moves the anchor past it and re-arms.
     // Only a warm-up that never reached Anthropic is a "failed" stop; a close that failed tried
     // nothing there, and the question or permission it left open is what keeps the stretch idle.
-    if (!sent && isWarmUp) this.recordStop(agentId, { reason: "failed" });
-    if (sent) {
+    if (outcome === "unsent" && isWarmUp) this.recordStop(agentId, { reason: "failed" });
+    if (outcome !== "unsent") {
+      // A missed fork kept nothing warm, so it spends none of the cap, and the ping that replaces
+      // it must not read as a second try of a warm-up that failed.
+      const kept = outcome === "sent";
+      if (!kept) this.lastAttemptAt.delete(agentId);
       // Published on its own: a warm-up reply can finish its turn before the send resolves,
       // so the turn's last state update would not carry the new counts.
-      const consecutive = counts.consecutivePings + 1;
+      const consecutive = counts.consecutivePings + (kept ? 1 : 0);
       this.consecutivePings.set(agentId, consecutive);
       this.agentManager.setCacheWarmCounts(
         agentId,
@@ -854,7 +865,7 @@ export class AgentCacheWarmManager {
         { publish: true },
       );
     }
-    return sent;
+    return outcome;
   }
 
   /**
@@ -864,7 +875,7 @@ export class AgentCacheWarmManager {
   private async closePendingRequests(
     agentId: string,
     pending: { questions: AgentPermissionRequest[]; permissions: AgentPermissionRequest[] },
-  ): Promise<boolean> {
+  ): Promise<WarmUpOutcome> {
     for (const question of pending.questions) {
       await this.agentManager.respondToPermission(agentId, question.id, {
         behavior: "deny",
@@ -886,10 +897,10 @@ export class AgentCacheWarmManager {
     if (closedPermission) {
       this.agentManager.markPermissionClosed(agentId, describeClosedPermission(closedPermission));
     }
-    return true;
+    return "sent";
   }
 
-  private async warmThroughFork(agentId: string): Promise<boolean> {
+  private async warmThroughFork(agentId: string): Promise<WarmUpOutcome> {
     if (!this.agentManager.getAgent(agentId)) {
       await this.loadAgent(agentId);
       // Only the loaded session knows whether a fork reads its cache. A stored agent is idle, so
@@ -910,8 +921,9 @@ export class AgentCacheWarmManager {
     this.schedule(agentId);
   }
 
-  private sendCacheWarmPing(agentId: string): Promise<boolean> {
-    return this.sendPrompt(agentId, this.pingPrompt, { lowestWarmUpEffort: true });
+  private async sendCacheWarmPing(agentId: string): Promise<WarmUpOutcome> {
+    const sent = await this.sendPrompt(agentId, this.pingPrompt, { lowestWarmUpEffort: true });
+    return sent ? "sent" : "unsent";
   }
 
   /** Sent as a warm-up turn so it raises no attention and keeps the idle-stretch counts. */

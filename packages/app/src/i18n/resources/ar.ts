@@ -677,6 +677,8 @@ export const ar: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "أخفق تسخين في قراءة الذاكرة المؤقتة وكتب {{tokens}} من الرموز. يسخّن Paseo الآن عبر رسالة ping.",
     missLimit: {
       title_one: "تم الإيقاف بعد {{count}} إخفاق في الذاكرة المؤقتة",
       title_other: "تم الإيقاف بعد {{count}} من إخفاقات الذاكرة المؤقتة",

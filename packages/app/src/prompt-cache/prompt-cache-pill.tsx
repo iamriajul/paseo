@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useState, type ReactElement } from "react";
+import { useTranslation } from "react-i18next";
 import { View, Text } from "react-native";
 import Database from "lucide-react-native/icons/database";
 import Flame from "lucide-react-native/icons/flame";
@@ -383,6 +384,16 @@ function CapProgress({ warmup }: { warmup: PromptCacheWarmup }): ReactElement {
   );
 }
 
+function WarmUpMissedNote({ cache }: { cache: PromptCacheState }): ReactElement | null {
+  const { t } = useTranslation();
+  if (cache.missedWarmUpWriteTokens === null || !cache.warmup?.enabled) return null;
+  return (
+    <Text style={styles.warmUpMissed} testID="prompt-cache-warm-up-missed">
+      {t("promptCache.warmUpMissed", { tokens: formatTokenCount(cache.missedWarmUpWriteTokens) })}
+    </Text>
+  );
+}
+
 function InferredNote({ cache }: { cache: PromptCacheState }): ReactElement | null {
   if (!cache.writeInferred) return null;
   return (
@@ -456,6 +467,7 @@ export const PromptCachePill = memo(function PromptCachePill({
                 statusTestID="prompt-cache-cap-count"
               />
               <CapProgress warmup={warmup} />
+              <WarmUpMissedNote cache={cache} />
               {moneyCost && warmup.enabled ? (
                 <Text style={styles.label} testID="prompt-cache-warm-up-cost">
                   {resolveWarmUpMoneyText(warmup, moneyCost)}
@@ -578,6 +590,10 @@ const styles = StyleSheet.create((theme: Theme) => ({
     backgroundColor: theme.colors.foregroundMuted,
   },
   danger: {
+    color: theme.colors.statusDanger,
+  },
+  warmUpMissed: {
+    fontSize: theme.fontSize.sm,
     color: theme.colors.statusDanger,
   },
   switchRow: {

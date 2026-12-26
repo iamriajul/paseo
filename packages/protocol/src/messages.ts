@@ -1238,6 +1238,7 @@ const PromptCacheHistoryEntrySchema = z.object({
   awayMs: z.number().optional(),
   afterCompaction: z.boolean().optional(),
   previousInputTokens: z.number().optional(),
+  warmUpMissed: z.boolean().optional(),
 });
 
 export const GatewayAccountChangeSchema = z.object({
@@ -1277,6 +1278,17 @@ export const AgentPromptCacheStateSchema = z.object({
   turnFirstRequest: PromptCacheRequestSampleSchema,
   observedTtl: z.enum(["5m", "1h"]).optional(),
   contextInputTokens: z.number().optional(),
+  ownRequest: z
+    .object({
+      at: z.string(),
+      readTokens: z.number(),
+      writeTokens: z.number(),
+      model: z.string().optional(),
+    })
+    .optional(),
+  forkWarmMiss: z
+    .object({ at: z.string(), writeTokens: z.number(), runtimeId: z.string().optional() })
+    .optional(),
   questionClosedAt: z.string().optional(),
   permissionClosed: z
     .object({ at: z.string(), tool: z.string(), command: z.string().optional() })

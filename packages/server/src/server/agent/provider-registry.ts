@@ -540,6 +540,7 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
     hasLiveRuntime: inner.hasLiveRuntime?.bind(inner),
     warmPromptCache: inner.warmPromptCache?.bind(inner),
     canWarmPromptCache: inner.canWarmPromptCache?.bind(inner),
+    runtimeId: inner.runtimeId?.bind(inner),
     listCommands: inner.listCommands?.bind(inner),
     setModel: inner.setModel?.bind(inner),
     setThinkingOption: inner.setThinkingOption?.bind(inner),

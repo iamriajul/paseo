@@ -670,6 +670,8 @@ export const ko: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "워밍업이 캐시를 읽지 못해 {{tokens}} 토큰을 새로 썼습니다. 이제 Paseo는 ping으로 워밍업합니다.",
     missLimit: {
       title_one: "캐시 미스 {{count}}회 후 중지됨",
       title_other: "캐시 미스 {{count}}회 후 중지됨",

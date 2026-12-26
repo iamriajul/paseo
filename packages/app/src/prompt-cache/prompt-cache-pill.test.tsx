@@ -4,6 +4,7 @@ import React from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, fireEvent, act } from "@testing-library/react";
 import type { AgentPromptCacheState } from "@getpaseo/protocol/agent-cache-warm";
+import { i18n } from "@/i18n/i18next";
 import { PromptCachePill } from "./prompt-cache-pill";
 import { useSessionStore, type SessionState, type Agent } from "@/stores/session-store";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
@@ -322,6 +323,28 @@ describe("PromptCachePill", () => {
   it("does not render for non-Claude sessions", () => {
     const { queryByTestId } = renderPill(claudeAgent({ provider: "codex" }));
     expect(queryByTestId("prompt-cache-pill")).toBeNull();
+  });
+
+  it("says a warm-up missed the cache and counts down to the ping that replaced it", async () => {
+    if (!i18n.isInitialized) await i18n.init();
+    await i18n.changeLanguage("en");
+    const promptCache = {
+      ...promptCacheAt(NOW - MINUTE),
+      forkWarmMiss: { at: new Date(NOW).toISOString(), writeTokens: 344_483 },
+    };
+    const busy = claudeAgent({ ttl: "5m", status: "running", promptCache });
+    const { getByTestId } = renderPill(busy, { cacheWarmFork: true });
+    expect(getByTestId("prompt-cache-warm-up-missed").textContent).toBe(
+      "A warm-up missed the cache and wrote 344k tokens. Paseo now warms with a ping.",
+    );
+    // A ping waits for the turn, where a fork would count down through it.
+    expect(getByTestId("prompt-cache-cap-count").textContent).toContain("Resumes after this turn");
+    cleanup();
+
+    const good = renderPill(claudeAgent({ ttl: "5m", promptCache: promptCacheAt(NOW - MINUTE) }), {
+      cacheWarmFork: true,
+    });
+    expect(good.queryByTestId("prompt-cache-warm-up-missed")).toBeNull();
   });
 
   it("shows a Codex agent's journal, marked inferred, without warm-up", () => {

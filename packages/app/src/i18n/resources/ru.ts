@@ -676,6 +676,8 @@ export const ru: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "Прогрев не попал в кэш и записал токенов: {{tokens}}. Теперь Paseo прогревает через ping.",
     missLimit: {
       title_one: "Остановлен после {{count}} промаха кэша",
       title_other: "Остановлен после {{count}} промахов кэша",

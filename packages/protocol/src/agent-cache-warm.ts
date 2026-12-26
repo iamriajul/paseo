@@ -289,6 +289,12 @@ export interface PromptCacheHistoryEntry {
    * session's first request.
    */
   previousInputTokens?: number;
+  /**
+   * A fork warm-up that did not read what the agent's own latest request left in the cache. It is
+   * a miss whatever share it read: once such a fork has written a cache of its own, the forks after
+   * it read that one, while the agent's cache expires.
+   */
+  warmUpMissed?: boolean;
 }
 
 /**
@@ -342,6 +348,34 @@ export interface PromptCacheTotals {
   misses: number;
 }
 
+/**
+ * The agent's own latest request with a prompt cache, a v1 ping included: what it read and wrote
+ * is what it left in the cache, so a fork warm-up that keeps that cache reads at least as much.
+ */
+export interface PromptCacheOwnRequest {
+  at: string;
+  readTokens: number;
+  writeTokens: number;
+  model?: string;
+}
+
+/** The latest fork warm-up that missed the agent's cache. While it is set, warm-up uses the ping. */
+export interface PromptCacheForkWarmMiss {
+  at: string;
+  /** What the fork wrote to a cache the agent never reads. */
+  writeTokens: number;
+  /** The agent process it happened under; a request from another process allows forks again. */
+  runtimeId?: string;
+}
+
+/** What recording a request needs beyond the request itself. */
+export interface PromptCacheRecordContext {
+  /** When a fork warm-up began; its sample is stamped when it ends. */
+  forkStartedAt?: string;
+  /** The agent process running now. */
+  runtimeId?: string;
+}
+
 export interface AgentPromptCacheState {
   lastRequest: PromptCacheRequestSample;
   /** First request of the latest turn: the one that answers "did my prompt hit the cache". */
@@ -355,6 +389,10 @@ export interface AgentPromptCacheState {
    * Absent on records written before it; they fall back to the latest request.
    */
   contextInputTokens?: number;
+  /** Absent on records written before it and after a rewind; no fork is judged until the next one. */
+  ownRequest?: PromptCacheOwnRequest;
+  /** Cleared by a compaction and by the agent's first request from a new process. */
+  forkWarmMiss?: PromptCacheForkWarmMiss;
   /** When warm-up closed the user's unanswered question; cleared by the user's next message. */
   questionClosedAt?: string;
   /**
@@ -443,9 +481,10 @@ export function visiblePromptCacheMisses(
  * read. A native fork's first request is measured against the context it inherited.
  */
 export function isPromptCacheHit(
-  entry: PromptCacheRequestTokens & Pick<PromptCacheHistoryEntry, "gapMs" | "previousInputTokens">,
+  entry: PromptCacheRequestTokens &
+    Pick<PromptCacheHistoryEntry, "gapMs" | "previousInputTokens" | "warmUpMissed">,
 ): boolean {
-  if (entry.gapMs === null || hasNoPromptCache(entry)) return false;
+  if (entry.gapMs === null || entry.warmUpMissed || hasNoPromptCache(entry)) return false;
   if (entry.previousInputTokens !== undefined) {
     return entry.readTokens >= PROMPT_CACHE_PREVIOUS_READ_RATIO * entry.previousInputTokens;
   }
@@ -724,11 +763,6 @@ function buildHistoryEntry(
   };
 }
 
-/**
- * A request without a prompt cache leaves the cache as it was: the countdown, the TTL, the context
- * the next request is measured against and the last prompt's hit all stay on the agent's latest
- * request that had one. It is still the agent's activity and part of its history.
- */
 /** A warm-up belongs to no turn, so it leaves the latest turn as it was. */
 function nextLatestTurnId(
   previous: AgentPromptCacheState | undefined,
@@ -744,6 +778,11 @@ function appendHistory(
   return [...(previous?.history ?? []), entry].slice(-PROMPT_CACHE_HISTORY_LIMIT);
 }
 
+/**
+ * A request without a prompt cache, or a fork warm-up that missed, leaves the agent's cache as it
+ * was: the countdown, the TTL, the context the next request is measured against and the last
+ * prompt's hit all stay on the latest request that touched it. It is still part of the history.
+ */
 function keepCacheState(
   previous: AgentPromptCacheState,
   sample: PromptCacheRequestSample,
@@ -768,12 +807,107 @@ function nextMissLimitState(
   };
 }
 
+/** A fork this close to a request of the agent's own ran beside it, so it could not read its write. */
+export const FORK_WARM_OVERLAP_MS = 30_000;
+
+/**
+ * How far short of the agent's cache a fork may read and still have kept it. Over two months of
+ * journals two forks fell 2 and 84 tokens short and did no harm; every real miss, the forks reading
+ * a cache an earlier miss wrote included, fell at least 800 short.
+ */
+export const FORK_WARM_MISS_SLACK_TOKENS = 256;
+
+function toOwnRequest(sample: PromptCacheRequestSample): PromptCacheOwnRequest {
+  return {
+    at: sample.at,
+    readTokens: sample.readTokens,
+    writeTokens: sample.writeTokens,
+    ...(sample.model ? { model: sample.model } : {}),
+  };
+}
+
+/** The agent's cache may have expired before the fork ended, by the TTL last seen, else 5 minutes. */
+function endedAfterExpiry(
+  previous: AgentPromptCacheState,
+  sample: PromptCacheRequestSample,
+): boolean {
+  const anchorMs = resolvePromptCacheAnchorMs({ promptCache: previous });
+  if (anchorMs === null) return false;
+  const { cacheWindowMs } = PROMPT_CACHE_WINDOWS[previous.observedTtl ?? "5m"];
+  return Date.parse(sample.at) >= anchorMs + cacheWindowMs;
+}
+
+/**
+ * Whether a fork warm-up failed to keep the agent's cache: it read less than the agent's own latest
+ * request left there. A fork that came too late to read it renewed it by writing the context again,
+ * so there its write counts too; one that sent less than the agent's context is still a miss.
+ * False whenever it cannot be told: no such request is on record, the two overlapped, the context
+ * was compacted since, the model changed, or the fork had no prompt cache.
+ */
+function missedAgentCache(
+  previous: AgentPromptCacheState | undefined,
+  sample: PromptCacheRequestSample,
+  context: PromptCacheRecordContext,
+): boolean {
+  const own = previous?.ownRequest;
+  if (!previous || !sample.forkWarmUp || !own || hasNoPromptCache(sample)) return false;
+  if (sample.model !== own.model) return false;
+  if (context.forkStartedAt !== undefined && own.at >= context.forkStartedAt) return false;
+  if (Date.parse(sample.at) - Date.parse(own.at) < FORK_WARM_OVERLAP_MS) return false;
+  if ((previous.compactions?.at(-1)?.at ?? "") >= own.at) return false;
+  const keptTokens =
+    sample.readTokens + (endedAfterExpiry(previous, sample) ? sample.writeTokens : 0);
+  return keptTokens + FORK_WARM_MISS_SLACK_TOKENS < own.readTokens + own.writeTokens;
+}
+
+/** Counts the miss and leaves everything known about the agent's own cache as it was. */
+function recordMissedForkWarmUp(
+  previous: AgentPromptCacheState,
+  sample: PromptCacheRequestSample,
+  context: PromptCacheRecordContext,
+): AgentPromptCacheState {
+  const entry = { ...buildHistoryEntry(previous, sample, false, undefined), warmUpMissed: true };
+  const priorTotals = previous.totals ?? sumPromptCacheTotals(previous.history ?? []);
+  return {
+    ...keepCacheState(previous, sample, {
+      latestTurnId: previous.latestTurnId,
+      history: appendHistory(previous, entry),
+      totals: addToTotals(priorTotals, entry),
+      ...nextMissLimitState(previous, priorTotals),
+    }),
+    forkWarmMiss: {
+      at: sample.at,
+      writeTokens: sample.writeTokens,
+      ...(context.runtimeId ? { runtimeId: context.runtimeId } : {}),
+    },
+  };
+}
+
+/** Forks stay off for the process one missed under; a request from another process allows them. */
+function nextForkWarmState(
+  previous: AgentPromptCacheState | undefined,
+  sample: PromptCacheRequestSample,
+  context: PromptCacheRecordContext,
+): Pick<AgentPromptCacheState, "ownRequest" | "forkWarmMiss"> {
+  const miss = previous?.forkWarmMiss;
+  const keepsMiss = miss && (sample.forkWarmUp || miss.runtimeId === context.runtimeId);
+  const ownRequest = sample.forkWarmUp ? previous?.ownRequest : toOwnRequest(sample);
+  return {
+    ...(ownRequest ? { ownRequest } : {}),
+    ...(keepsMiss ? { forkWarmMiss: miss } : {}),
+  };
+}
+
 /** Records one main-thread request into the cache state; pure so the daemon and tests share it. */
 export function recordPromptCacheRequest(
   previous: AgentPromptCacheState | undefined,
   sample: PromptCacheRequestSample,
   inherited?: PromptCacheInheritance,
+  context: PromptCacheRecordContext = {},
 ): AgentPromptCacheState {
+  if (previous && missedAgentCache(previous, sample, context)) {
+    return recordMissedForkWarmUp(previous, sample, context);
+  }
   // A warm-up belongs to no turn: it can land in the middle of one, and the agent's next request
   // there still continues that turn.
   const startsTurn = startsNewTurn(previous, sample);
@@ -796,6 +930,7 @@ export function recordPromptCacheRequest(
     turnFirstRequest: previous && !startsTurn ? previous.turnFirstRequest : sample,
     observedTtl: sample.writeTtl ?? previous?.observedTtl,
     contextInputTokens: nextContextInputTokens(previous, sample),
+    ...nextForkWarmState(previous, sample, context),
     questionClosedAt: previous?.questionClosedAt,
     permissionClosed: previous?.permissionClosed,
     lastActivityAt: sample.isWarmPing ? previous?.lastActivityAt : sample.at,
@@ -816,6 +951,15 @@ export function latestPromptCacheEntry(
 }
 
 /**
+ * A rewind cut the context, so the next fork reads less than the agent's last request left in the
+ * cache and that says nothing about whether it kept it.
+ */
+export function recordPromptCacheRewind(state: AgentPromptCacheState): AgentPromptCacheState {
+  const { ownRequest: _ownRequest, ...rest } = state;
+  return rest;
+}
+
+/**
  * Records a compaction. Without a request on record there is no cache state to attach it to,
  * and the next request is the agent's first anyway, so nothing is lost.
  */
@@ -824,8 +968,10 @@ export function recordPromptCacheCompaction(
   compaction: PromptCacheCompaction,
 ): AgentPromptCacheState | undefined {
   if (!previous) return undefined;
+  // Claude Code renders the prompt again after a compaction, so a fork may match it again.
+  const { forkWarmMiss: _forkWarmMiss, ...rest } = previous;
   return {
-    ...previous,
+    ...rest,
     compactions: [...(previous.compactions ?? []), compaction].slice(
       -PROMPT_CACHE_COMPACTION_LIMIT,
     ),

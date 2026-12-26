@@ -92,6 +92,7 @@ function resolveOutcome(
   if (entry.afterCompaction) return { outcome: "after compaction", tone: "neutral" };
   if (isPromptCacheHit(entry)) return { outcome: "hit", tone: "hit" };
   if (isAvoidablePromptCacheMiss(entry)) {
+    if (entry.warmUpMissed) return { outcome: "miss · did not keep the cache", tone: "miss" };
     // An expired cache was gone whichever account served the request, so expiry is the cause.
     if (entry.gapMs > cacheWindowMs) return { outcome: "miss · expired", tone: "miss" };
     if (switched) return { outcome: "miss · account switched", tone: "miss" };

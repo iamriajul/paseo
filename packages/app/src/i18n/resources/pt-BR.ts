@@ -675,6 +675,8 @@ export const ptBR: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "Um aquecimento não leu o cache e gravou {{tokens}} tokens. Agora o Paseo aquece com um ping.",
     missLimit: {
       title_one: "Parado após {{count}} falha de cache",
       title_other: "Parado após {{count}} falhas de cache",

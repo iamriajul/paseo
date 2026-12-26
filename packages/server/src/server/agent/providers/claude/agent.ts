@@ -3307,6 +3307,7 @@ class ClaudeAgentSession implements AgentSession {
   private replayingHistory = false;
   private turnState: TurnState = "idle";
   private readonly turnNamespace = randomUUID();
+  private launchedRuntimeId: string | null = null;
   private nextTurnOrdinal = 1;
   private cancelCurrentTurn: (() => void) | null = null;
   private cachedRuntimeInfo: AgentRuntimeInfo | null = null;
@@ -4339,6 +4340,10 @@ class ClaudeAgentSession implements AgentSession {
       .keepRecord;
   }
 
+  runtimeId(): string | null {
+    return this.launchedRuntimeId;
+  }
+
   hasLiveRuntime(): boolean {
     return this.childProcess !== null;
   }
@@ -5237,6 +5242,7 @@ class ClaudeAgentSession implements AgentSession {
         },
       );
       this.query = query;
+      this.launchedRuntimeId = randomUUID();
       this.activePaseoMcpServer = pendingPaseoMcpServer;
       pendingPaseoMcpServer = null;
       // A new conversation's append waits for the session id Claude Code reports, which the

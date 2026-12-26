@@ -667,6 +667,8 @@ export const en = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "A warm-up missed the cache and wrote {{tokens}} tokens. Paseo now warms with a ping.",
     missLimit: {
       title_one: "Stopped after {{count}} cache miss",
       title_other: "Stopped after {{count}} cache misses",

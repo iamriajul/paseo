@@ -27,6 +27,7 @@ import {
   recordPromptCacheRequest,
   hasNoPromptCache,
   recordPromptCacheCompaction,
+  recordPromptCacheRewind,
   type PromptCacheInheritance,
   latestPromptCacheEntry,
   promptCacheInputTokens,
@@ -642,7 +643,12 @@ export interface AgentAttentionEvent {
   finishedTurnId?: string;
   /** When the agent's current unread attention started; null when the agent is read. */
   attentionTimestamp: Date | null;
+  /** A warm-up did not keep the agent's cache: the user is told, the agent itself is unchanged. */
+  warmUpMissed?: boolean;
 }
+
+/** How a warm-up ended: sent, never reached the provider, or read a cache that is not the agent's. */
+export type WarmUpOutcome = "sent" | "unsent" | "missed";
 
 export type AgentAttentionCallback = (event: AgentAttentionEvent) => void;
 
@@ -7617,6 +7623,8 @@ export class AgentManager {
     target: { providerMessageId: string; mode: RewindMode },
   ): Promise<"retired" | "unreported"> {
     const scope: TimelineScope = { agentId: agent.id };
+    // Before the outcome is known: judging no fork until the next request is right either way.
+    if (agent.promptCache) agent.promptCache = recordPromptCacheRewind(agent.promptCache);
     let result: ConversationRewindResult;
     try {
       result = (await invokeRewindCapability(agent.session, {
@@ -9731,32 +9739,67 @@ export class AgentManager {
   }
 
   /**
-   * Warms the agent's prompt cache without a turn and records the warm-up request. False when the
-   * session cannot warm this way or the request carried no cache accounting.
+   * Warms the agent's prompt cache without a turn and records the warm-up request. "unsent" when
+   * the session cannot warm this way or the request carried no cache accounting; "missed" when the
+   * request did not read the agent's cache, so it kept nothing warm.
    */
-  async warmPromptCache(agentId: string): Promise<boolean> {
+  async warmPromptCache(agentId: string): Promise<WarmUpOutcome> {
     const agent = this.requireSessionAgent(agentId);
     this.assertMayRequest(agentId);
+    const forkStartedAt = new Date().toISOString();
     const result = await agent.session.warmPromptCache?.();
-    if (!result || promptCacheInputTokens(result) === 0) return false;
+    if (!result || promptCacheInputTokens(result) === 0) return "unsent";
     const { costUsd, ...tokens } = result;
     if (costUsd !== undefined) agent.warmUpCostUsd = (agent.warmUpCostUsd ?? 0) + costUsd;
-    this.recordPromptCacheRequest(agent, tokens, { isWarmPing: true, turnId: null, fork: true });
+    const alreadyMissed = agent.promptCache?.forkWarmMiss !== undefined;
+    this.recordPromptCacheRequest(agent, tokens, { forkStartedAt });
     this.emitState(agent);
-    return true;
+    const missed = agent.promptCache?.history?.at(-1)?.warmUpMissed === true;
+    if (missed && !alreadyMissed) this.notifyWarmUpMissed(agent);
+    return missed ? "missed" : "sent";
   }
 
+  /**
+   * Tells the user once per stretch of missed warm-ups. A subagent's miss is told too: its parent
+   * hears nothing of it and could do nothing about it.
+   */
+  private notifyWarmUpMissed(agent: ActiveManagedAgent): void {
+    const { forkWarmMiss, missBlock } = agent.promptCache ?? {};
+    this.logger.warn(
+      { agentId: agent.id, writeTokens: forkWarmMiss?.writeTokens },
+      "A fork warm-up missed the agent's prompt cache; warming it with the ping",
+    );
+    // The miss limit's own notification already says the agent was stopped.
+    if (missBlock || !raisesAttention(agent) || isSideQuestionAgent(agent)) return;
+    this.onAgentAttention?.({
+      agentId: agent.id,
+      provider: agent.provider,
+      reason: "error",
+      attentionTimestamp: null,
+      warmUpMissed: true,
+    });
+  }
+
+  async getAgentTitle(agentId: string): Promise<string | null> {
+    const stored = await this.registry?.get(agentId);
+    return stored?.title ?? this.agents.get(agentId)?.config.title ?? null;
+  }
+
+  /** Whether a fork can warm the agent: its session allows one, and none has missed its cache. */
   canWarmPromptCache(agentId: string): boolean {
-    const session = this.agents.get(agentId)?.session;
+    const agent = this.agents.get(agentId);
+    const session = agent?.session;
     return (
-      typeof session?.warmPromptCache === "function" && session.canWarmPromptCache?.() !== false
+      agent?.promptCache?.forkWarmMiss === undefined &&
+      typeof session?.warmPromptCache === "function" &&
+      session.canWarmPromptCache?.() !== false
     );
   }
 
   private recordPromptCacheRequest(
     agent: ActiveManagedAgent,
     tokens: NonNullable<AgentUsage["requestCache"]>,
-    warmUp?: { isWarmPing: true; turnId: null; fork: true },
+    fork?: { forkStartedAt: string },
   ): void {
     // A translating gateway reports no input tokens on message_start, and the cache sample is
     // taken from that event alone. An all-zero sample carries no accounting, so it is not a request.
@@ -9764,16 +9807,18 @@ export class AgentManager {
     const sample: PromptCacheRequestSample = {
       ...tokens,
       at: new Date().toISOString(),
-      turnId: warmUp ? warmUp.turnId : promptCacheTurnKey(agent),
-      isWarmPing: warmUp ? true : Boolean(agent.activeTurnIsWarmPing),
+      turnId: fork ? null : promptCacheTurnKey(agent),
+      isWarmPing: fork ? true : Boolean(agent.activeTurnIsWarmPing),
       ...resolveRequestModel(agent),
-      ...(warmUp?.fork ? { forkWarmUp: true } : {}),
+      ...(fork ? { forkWarmUp: true } : {}),
     };
     const before = agent.promptCache;
+    const runtimeId = agent.session.runtimeId?.();
     agent.promptCache = recordPromptCacheRequest(
       before,
       sample,
       before ? undefined : this.inheritedPromptCache(agent),
+      { ...fork, ...(runtimeId ? { runtimeId } : {}) },
     );
     const entry = latestPromptCacheEntry(agent.promptCache);
     if (entry) {

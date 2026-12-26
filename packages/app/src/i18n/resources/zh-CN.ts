@@ -668,6 +668,7 @@ export const zhCN: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed: "一次预热未命中缓存，写入了 {{tokens}} 个 token。Paseo 现在改用 ping 预热。",
     missLimit: {
       title_one: "缓存未命中 {{count}} 次，已停止",
       title_other: "缓存未命中 {{count}} 次，已停止",

@@ -675,6 +675,8 @@ export const ja: TranslationResources = {
     },
   },
   promptCache: {
+    warmUpMissed:
+      "ウォームアップがキャッシュを読めず、{{tokens}} トークンを書き込みました。現在は ping でウォームアップしています。",
     missLimit: {
       title_one: "キャッシュミス {{count}} 回で停止しました",
       title_other: "キャッシュミス {{count}} 回で停止しました",

@@ -2426,6 +2426,18 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 npm test --workspace=@getpaseo/app -- src/voice/voice-runtime.test.ts src/audio/pcm/native-stream.test.ts --bail=1
 ```
 
+## voice-stop-keeps-work
+
+**ending voice mode leaves the agent's work running**
+
+Official Paseo cancels the running agent before it turns voice mode off, because turning it off reloads the agent to take the voice prompt out. The user who hands work over by voice and hangs up expects it to go on. The app now only ends the call. A live call never changed the agent, so nothing else happens. After official voice mode the host waits until the run ends and restores the agent then; starting voice mode again before that drops the pending restore. Stop still stops the agent.
+
+```bash
+npm test --workspace=@getpaseo/app -- src/composer/input/state.test.ts --bail=1 -t "stopRealtimeVoice"
+! grep -A8 "export async function stopRealtimeVoice" packages/app/src/composer/input/state.ts | grep -q cancelAgent
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/voice/voice-session.test.ts --bail=1 -t "running work alone|started again before the restore"
+```
+
 ## git-trace-pid-same-tick
 
 **the git trace records the process id even when a command starts and ends in the same tick**

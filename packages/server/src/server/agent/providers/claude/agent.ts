@@ -4280,7 +4280,14 @@ class ClaudeAgentSession implements AgentSession {
         // the fork wrote it to the cache on every warm-up (27-33k tokens on a 620k session). The
         // transcript keeps the session's copies, so the prefix is unchanged; the fork only says
         // the files are no longer present. Checked against Claude Code 2.1.318.
-        env: { ...routeAsSession(options, routedSessionId), CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" },
+        env: {
+          ...routeAsSession(options, routedSessionId),
+          CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+          // An idle session can already be past the size at which its next turn compacts. The fork's
+          // ping is such a turn: it summarised the whole context and then sent the short summary,
+          // so the session's cache expired. Checked against Claude Code 2.1.358.
+          DISABLE_AUTO_COMPACT: "1",
+        },
       }),
       canUseTool: async () => ({ behavior: "deny", message: "A cache warm-up runs no tools." }),
       stderr: (data: string) =>

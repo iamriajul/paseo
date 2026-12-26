@@ -2141,6 +2141,9 @@ describe("ClaudeAgentSession features", () => {
       expect(
         (options.settings as { env?: Record<string, string> }).env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS,
       ).toBe("1");
+      expect((options.settings as { env?: Record<string, string> }).env?.DISABLE_AUTO_COMPACT).toBe(
+        "1",
+      );
       expect(close).toHaveBeenCalled();
     } finally {
       await session.close();

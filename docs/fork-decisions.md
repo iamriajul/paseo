@@ -444,6 +444,7 @@ grep -q "serverBrowserVideoListeners" packages/client/src/daemon-client-core.ts
 grep -q "encodeServerBrowserVideoKeyframeRequest" packages/client/src/daemon-client-core.ts
 grep -q "src/server/server-browser/tab-video-extension" packages/server/package.json
 npx vitest run packages/protocol/src/binary-frames/server-browser.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/server-browser/engine-mode.test.ts src/server-browser/use-server-browser-opener.test.ts --bail=1
 ```
 
 ## guest-webview-focus

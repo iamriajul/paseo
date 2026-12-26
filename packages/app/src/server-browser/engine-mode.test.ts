@@ -79,9 +79,9 @@ describe("default for new tabs", () => {
     });
   });
 
-  it("says Automatic means desktop and Server is unavailable while the server browser is off", () => {
+  it("says Automatic uses desktop in app and Server is unavailable while the server browser is off", () => {
     expect(describeNewTabTarget({ target: "auto", serverBrowserEnabled: false })).toContain(
-      "Automatic opens agents' new tabs in the desktop app's Browser",
+      "Automatic opens new tabs and pressed workspace links in this app's Browser on desktop",
     );
     expect(describeNewTabTarget({ target: "server", serverBrowserEnabled: false })).toContain(
       "Server is unavailable",

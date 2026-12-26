@@ -2366,6 +2366,16 @@ npm test --workspace=@getpaseo/app -- src/voice/voice-runtime.test.ts src/audio/
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/utils/run-git-command-trace.integration.test.ts --bail=1
 ```
 
+## collapse-punctuation-replies
+
+**a reply whose text is only punctuation or whitespace never stays as the visible reply of a collapsed turn**
+
+When an agent finishes a turn with `.` or whitespace, `findLastReplyIndex` in `packages/app/src/agent-stream/turn-collapse/model.ts` skips it so the last real reply stays visible and the `.` folds into the summary row. When the turn has no real reply, the summary row folds the entire turn including `.`. Replies with words, emojis, or Markdown images stay visible, and a turn still running is unchanged.
+
+```bash
+npm test --workspace=@getpaseo/app -- src/agent-stream/turn-collapse/model.test.ts --bail=1
+```
+
 ## fetch-agent-reads-no-history
 
 **the test that fetching one agent reads no full history ignores the cache warm-up's own read**

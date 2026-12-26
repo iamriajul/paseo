@@ -2465,6 +2465,16 @@ npm test --workspace=@getpaseo/app -- src/composer/input/state.test.ts --bail=1 
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/voice/voice-session.test.ts --bail=1 -t "running work alone|started again before the restore"
 ```
 
+## plain-reference-own-repository
+
+**`#123` in chat opens the fork's own pull request when the fork is `gh`'s default repository**
+
+Official Paseo links a plain `#123` in a fork's checkout to the parent repository, where contributors' pull requests live. In a fork that has its own pull requests the link opens an unrelated one. `gh repo set-default` records the choice as `remote.origin.gh-resolved = base`, and `getReferenceRepository` in `github-service.ts` now follows it. Without that setting the parent still wins.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/services/github-service.test.ts --bail=1 -t "stays on the fork"
+```
+
 ## git-trace-pid-same-tick
 
 **the git trace records the process id even when a command starts and ends in the same tick**

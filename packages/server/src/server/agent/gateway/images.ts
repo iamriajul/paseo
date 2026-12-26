@@ -1,13 +1,12 @@
 // gateway/images.ts — CLIProxyAPI image generation (`POST /v1/images/generations`
 // and `/v1/images/edits`) and the image models its `GET /v1/models` lists.
+import { listGatewayModelIds } from "./model-ids.js";
 import { z } from "zod";
 import { GatewayResponseError, requestGateway, type GatewayConnection } from "./request.js";
 
-const MODEL_LIST_TIMEOUT_MS = 10_000;
 /** Below the 300 s undici waits for response headers, so our own message is the one shown. */
 export const GATEWAY_IMAGE_TIMEOUT_MS = 290_000;
 
-const ModelListSchema = z.object({ data: z.array(z.object({ id: z.string() })) });
 const ImageResponseSchema = z.object({
   data: z
     .array(z.object({ b64_json: z.string().min(1), revised_prompt: z.string().optional() }))
@@ -59,12 +58,8 @@ export function pickDefaultImageModel(imageModels: string[]): string | undefined
 }
 
 export async function listGatewayImageModels(gateway: GatewayConnection): Promise<string[]> {
-  const payload = await requestGateway(gateway, "/v1/models", MODEL_LIST_TIMEOUT_MS);
-  const parsed = ModelListSchema.safeParse(payload);
-  if (!parsed.success) throw new Error("CLIProxyAPI returned an unreadable model list");
-  return parsed.data.data
-    .map((model) => model.id)
-    .filter((id) => /image/i.test(id) && !/video/i.test(id));
+  const ids = await listGatewayModelIds(gateway);
+  return ids.filter((id) => /image/i.test(id) && !/video/i.test(id));
 }
 
 export async function createGatewayImage(

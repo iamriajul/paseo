@@ -22,6 +22,11 @@ interface ComposerForgeAutoAttachInput {
   /** Whether links in the text become attachments: off for a composer that takes none. */
   enabled: boolean;
   text: string;
+  /**
+   * Text that arrived from another device together with its attachments. Its links are settled:
+   * attaching one again would bring back what the user removed there.
+   */
+  receivedText?: string;
   remoteUrl: string | null | undefined;
   attachments: UserComposerAttachment[];
   client: ForgeSearchClient | null;
@@ -51,6 +56,7 @@ export function useComposerForgeAutoAttach(
   const queryClient = useQueryClient();
   const latestRef = useRef(params);
   const removedRefKeysRef = useRef(new Set<string>());
+  const receivedRefKeysRef = useRef<ReadonlySet<string>>(new Set());
   const presentChangeRequestKeysRef = useRef(new Set<string>());
   const activeLookupsRef = useRef(new Set<ActiveForgeLookup>());
   const previousTargetRef = useRef({ serverId: params.serverId, cwd: params.cwd });
@@ -59,6 +65,7 @@ export function useComposerForgeAutoAttach(
   );
 
   latestRef.current = params;
+  settleReceivedRefs(params, receivedRefKeysRef, removedRefKeysRef.current);
   const lookupCandidateKey = getLookupCandidateKey(params, removedRefKeysRef.current);
   const lookupRelevanceKey = getLookupRelevanceKey(params, removedRefKeysRef.current);
   const presentChangeRequestKey = getPresentChangeRequestKey(params);
@@ -164,6 +171,27 @@ export function useComposerForgeAutoAttach(
     }),
     [markForgeAttachmentRemoved, resolvingRefCounts.size],
   );
+}
+
+/** Leaves received links alone while the draft they came in lasts, and not in the next message. */
+function settleReceivedRefs(
+  params: ComposerForgeAutoAttachInput,
+  receivedRefKeysRef: RefObject<ReadonlySet<string>>,
+  removedRefKeys: Set<string>,
+): void {
+  const received = new Set(
+    extractForgeRefs(params.receivedText ?? "", params.remoteUrl).map(forgeRefKey),
+  );
+  for (const key of receivedRefKeysRef.current) {
+    if (!received.has(key)) removedRefKeys.delete(key);
+  }
+  const settled = new Set<string>();
+  for (const key of received) {
+    if (removedRefKeys.has(key) && !receivedRefKeysRef.current.has(key)) continue;
+    settled.add(key);
+    removedRefKeys.add(key);
+  }
+  receivedRefKeysRef.current = settled;
 }
 
 /** The forge links in the text that auto-attach would act on. */

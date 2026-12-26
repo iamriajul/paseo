@@ -11,6 +11,7 @@ import {
 } from "@/hooks/use-agent-form-state";
 import { useDraftProviderOptions } from "@/hooks/use-draft-provider-options";
 import {
+  areAttachmentsEqual,
   buildDraftAgentControls,
   resolveDraftKey,
   type DraftKeyInput,
@@ -23,16 +24,9 @@ import {
   type ProviderSelectionState,
 } from "@/provider-selection/provider-selection";
 import { findThinkingOptionReplacement } from "@/provider-selection/resolve-agent-form";
-import { useHostFeature } from "@/runtime/host-features";
-import { getHostRuntimeStore, useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
-import { useDraftStore, type DraftInput } from "@/stores/draft-store";
-import {
-  clearComposerOnHost,
-  handleUiStateUpdatedForComposer,
-  hydrateComposerFromHost,
-  scheduleComposerHostUpsert,
-} from "@/ui-state/composer-host-sync";
-import { toWireComposerKey } from "@/ui-state/keys";
+import { useDraftStore } from "@/stores/draft-store";
+import { getComposerDraftSync } from "@/ui-state/composer-host-sync";
+import { useHostDraftConnector } from "@/ui-state/use-host-draft-sync";
 import { useShallow } from "zustand/shallow";
 import type { ComposerTextSource } from "@/composer/text-source";
 import { isWeb } from "@/constants/platform";
@@ -123,6 +117,7 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
           )
             listener();
         }),
+      getReceivedText: () => useDraftStore.getState().receivedTextByDraftKey[draftKey],
     }),
     [draftKey],
   );
@@ -138,9 +133,7 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     }
     return formState.selectedServerId?.trim() || null;
   }, [composerOptions?.initialServerId, draftKey, formState.selectedServerId]);
-  const supportsUiState = useHostFeature(hostServerId, "uiState");
-  const connectionStatus = useHostRuntimeConnectionStatus(hostServerId ?? "");
-  const isHostOnline = connectionStatus === "online";
+  const connectToHost = useHostDraftConnector(hostServerId);
   const attachmentFocusRequestId = useDraftStore(
     (state) => state.attachmentFocusRequestByDraftKey[draftKey] ?? 0,
   );
@@ -175,53 +168,8 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     [draftKey],
   );
 
-  // Fork composer-draft-sync: every user edit mirrors to the host, so the draft follows the
-  // user to another device. Typing goes through editText/replaceText, not saveDraft, since
-  // upstream isolated typing updates; remote records land through the store and never call
-  // these, so a synced edit does not echo back.
-  const syncDraftToHost = useCallback(
-    (draft: { text: string; attachments: UserComposerAttachment[] }) => {
-      if (!supportsUiState || !hostServerId) {
-        return;
-      }
-      const client = getHostRuntimeStore().getClient(hostServerId);
-      if (!client) {
-        return;
-      }
-      if (draft.text.length === 0 && draft.attachments.length === 0) {
-        void clearComposerOnHost({ client, clientDraftKey: draftKey });
-        return;
-      }
-      scheduleComposerHostUpsert({
-        client,
-        clientDraftKey: draftKey,
-        text: draft.text,
-        attachments: draft.attachments,
-      });
-    },
-    [draftKey, hostServerId, supportsUiState],
-  );
-
-  const syncTextToHost = useCallback(
-    (nextText: string) => {
-      const current = useDraftStore.getState().getDraftInput(draftKey);
-      syncDraftToHost({ text: nextText, attachments: current?.attachments ?? [] });
-    },
-    [draftKey, syncDraftToHost],
-  );
-
-  const saveDraft = useCallback(
-    (update: (draft: DraftInput) => DraftInput) => {
-      const store = useDraftStore.getState();
-      store.updateDraftInput({ draftKey, update });
-      const next = store.getDraftInput(draftKey);
-      syncDraftToHost(next ?? { text: "", attachments: [] });
-    },
-    [draftKey, syncDraftToHost],
-  );
-
   // Text another module put in the draft (a plugin writing to a composer that is not on screen)
-  // reaches the input the way a rewind restore does.
+  // or an edit from another device reaches the input the way a rewind restore does.
   const replacementRequest = useDraftStore(
     (state) => state.textReplacementRequestByDraftKey[draftKey] ?? 0,
   );
@@ -230,6 +178,8 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     const shown = shownReplacementRequestRef.current;
     if (shown.draftKey === draftKey && shown.request === replacementRequest) return;
     shownReplacementRequestRef.current = { draftKey, request: replacementRequest };
+    // A keystroke may have landed since the draft changed. It is the newer edit.
+    useDraftStore.getState().flushDraftText(draftKey);
     publishTextReplacement("replace", textSource.getSnapshot());
   }, [draftKey, publishTextReplacement, replacementRequest, textSource]);
 
@@ -251,9 +201,8 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
       } else {
         useDraftStore.getState().editDraftText({ draftKey, text: nextText });
       }
-      syncTextToHost(nextText);
     },
-    [draftKey, syncTextToHost],
+    [draftKey],
   );
 
   const replaceText = useCallback(
@@ -262,19 +211,24 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
       hydratedReplacementPendingRef.current = false;
       useDraftStore.getState().editDraftText({ draftKey, text: nextText });
       publishTextReplacement("replace", nextText);
-      syncTextToHost(nextText);
     },
-    [draftKey, publishTextReplacement, syncTextToHost],
+    [draftKey, publishTextReplacement],
   );
 
   const setAttachments = useCallback(
     (updater: AttachmentUpdater) => {
-      saveDraft((current) => ({
-        ...current,
-        attachments: typeof updater === "function" ? updater(current.attachments) : updater,
-      }));
+      const store = useDraftStore.getState();
+      const current = store.getDraftInput(draftKey)?.attachments ?? [];
+      const next = typeof updater === "function" ? updater(current) : updater;
+      // Composers set attachments as they open. Saving an unchanged list would make an old draft
+      // look freshly edited, and it would then win over the one on the host.
+      if (areAttachmentsEqual({ left: current, right: next })) return;
+      store.updateDraftInput({
+        draftKey,
+        update: (draft) => ({ ...draft, attachments: next }),
+      });
     },
-    [saveDraft],
+    [draftKey],
   );
 
   const metadata = useDraftStore((state) => state.metadataByDraftKey[draftKey] ?? NO_METADATA);
@@ -293,14 +247,8 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     (lifecycle: "sent" | "abandoned") => {
       useDraftStore.getState().clearDraftInput({ draftKey, lifecycle });
       if (lifecycle === "sent") useDraftStore.getState().clearDraftMetadata({ draftKey });
-      if (supportsUiState && hostServerId) {
-        const client = getHostRuntimeStore().getClient(hostServerId);
-        if (client) {
-          void clearComposerOnHost({ client, clientDraftKey: draftKey });
-        }
-      }
     },
-    [draftKey, hostServerId, supportsUiState],
+    [draftKey],
   );
 
   useEffect(() => {
@@ -327,67 +275,42 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     };
   }, [draftKey]);
 
+  // The host's draft follows the user from device to device. The sync watches the draft store, so
+  // every edit reaches the host whichever part of the app made it. On the first run the input waits
+  // for the host's answer; later runs only reconnect, and a newer draft arrives as a replacement.
+  const hydratedDraftKeyRef = useRef<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    editedBeforeHostAnswerRef.current = false;
+    let connection: ReturnType<NonNullable<typeof connectToHost>> | null = null;
+    if (hydratedDraftKeyRef.current !== draftKey) editedBeforeHostAnswerRef.current = false;
     void (async () => {
       await useDraftStore.getState().hydrateDraftInput({ draftKey });
-      if (supportsUiState && isHostOnline && hostServerId && toWireComposerKey(draftKey)) {
-        const client = getHostRuntimeStore().getClient(hostServerId);
-        if (client) {
-          try {
-            await hydrateComposerFromHost({
-              client,
-              clientDraftKey: draftKey,
-              shouldApply: () => !editedBeforeHostAnswerRef.current,
-            });
-          } catch (error) {
-            console.warn("[ui-state] composer hydrate failed", error);
-          }
-        }
+      if (cancelled) return;
+      const sync = hostServerId ? getComposerDraftSync(hostServerId, draftKey) : null;
+      if (connectToHost && sync) {
+        connection = connectToHost(sync);
+        await connection.ready;
       }
-      if (!cancelled) {
-        // Typed text already belongs to the input; replacing it with the store's text would drop it.
-        if (!editedBeforeHostAnswerRef.current) {
-          const hydratedText = useDraftStore.getState().getDraftInput(draftKey)?.text ?? "";
-          hydratedReplacementPendingRef.current = true;
-          publishTextReplacement("hydrated", hydratedText);
-        }
-        setHydratedDraftKey(draftKey);
+      if (cancelled || hydratedDraftKeyRef.current === draftKey) return;
+      hydratedDraftKeyRef.current = draftKey;
+      const store = useDraftStore.getState();
+      shownReplacementRequestRef.current = {
+        draftKey,
+        request: store.textReplacementRequestByDraftKey[draftKey] ?? 0,
+      };
+      // Typed text already belongs to the input; replacing it with the store's text would drop it.
+      if (!editedBeforeHostAnswerRef.current) {
+        hydratedReplacementPendingRef.current = true;
+        publishTextReplacement("hydrated", store.getDraftInput(draftKey)?.text ?? "");
       }
+      setHydratedDraftKey(draftKey);
     })();
 
     return () => {
       cancelled = true;
+      connection?.disconnect();
     };
-  }, [draftKey, hostServerId, isHostOnline, supportsUiState, publishTextReplacement]);
-
-  useEffect(() => {
-    if (!supportsUiState || !isHostOnline || !hostServerId) {
-      return;
-    }
-    const client = getHostRuntimeStore().getClient(hostServerId);
-    if (!client) {
-      return;
-    }
-    const wireKey = toWireComposerKey(draftKey);
-    if (!wireKey) {
-      return;
-    }
-    return client.on("ui_state.updated", (message) => {
-      const before = useDraftStore.getState().getDraftInput(draftKey)?.text ?? "";
-      handleUiStateUpdatedForComposer({
-        message,
-        resolveClientDraftKeys: (key) => (key === wireKey ? [draftKey] : []),
-      });
-      // The input owns its text since upstream isolated typing, so a store write alone never
-      // reaches the screen. Publish the accepted remote text the way hydration does.
-      const after = useDraftStore.getState().getDraftInput(draftKey)?.text ?? "";
-      if (after !== before) {
-        publishTextReplacement("replace", after);
-      }
-    });
-  }, [draftKey, hostServerId, isHostOnline, publishTextReplacement, supportsUiState]);
+  }, [connectToHost, draftKey, hostServerId, publishTextReplacement]);
 
   const providerSelection = useMemo<ProviderSelectionState>(
     () => ({

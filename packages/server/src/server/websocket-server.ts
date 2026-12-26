@@ -3078,6 +3078,8 @@ export class VoiceAssistantWebSocketServer {
         metadataCustomEndpoint: true,
         // COMPAT(voiceDictationPolish): added in v0.10.0, remove gate after 2027-04-03 once daemon floor advertises it.
         voiceDictationPolish: true,
+        // COMPAT(voiceDictationTranslate): added in v0.22.905, remove gate after 2027-06-26 once daemon floor advertises it.
+        voiceDictationTranslate: true,
         modelsDevLookup: true,
         // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
         commitBaseClassification: true,

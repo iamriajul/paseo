@@ -224,6 +224,14 @@ export const ko: TranslationResources = {
     },
   },
   composer: {
+    translate: {
+      done: "{{language}}(으)로 번역됨",
+      undo: "실행 취소",
+    },
+    draftSync: {
+      changedElsewhere: "이 초안은 다른 기기에서도 변경되었습니다",
+      useOther: "다른 버전 사용",
+    },
     schedule: {
       schedulePrompt: "프롬프트 예약",
       editScheduledPrompt: "예약된 프롬프트 편집",
@@ -579,6 +587,9 @@ export const ko: TranslationResources = {
       polish: "AI로 받아쓰기 다듬기",
       polishing: "받아쓰기를 다듬는 중…",
       polishFailed: "받아쓰기를 다듬지 못했습니다",
+      translate: "{{language}}(으)로 번역",
+      translating: "{{language}}(으)로 번역 중…",
+      translateFailed: "번역하지 못했습니다. 원래 텍스트는 입력창에 있습니다.",
       failed: "받아쓰기 실패: {{error}}",
       failedRetry: "받아쓰기에 실패했습니다. 다시 시도하려면 누르세요.",
     },
@@ -3524,6 +3535,12 @@ export const ko: TranslationResources = {
         missingKey: "API 키 없음",
         baseUrl: "기본 URL",
         baseUrlHint: "OpenAI 호환 서버용입니다. OpenAI를 사용하려면 비워 두세요.",
+      },
+      translate: {
+        label: "번역 언어",
+        hint: "음성 입력 중 번역 버튼과 입력창의 + 메뉴에서 사용하는 언어입니다.",
+        modelMissing:
+          "번역하려면 이 호스트에서 CLIProxyAPI 또는 사용자 지정 메타데이터 엔드포인트를 설정하세요.",
       },
       live: {
         enabled: "실시간 음성",

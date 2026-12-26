@@ -1,6 +1,7 @@
 import type { SpeechSettings, SpeechSettingsPatch } from "@getpaseo/protocol/speech/rpc-schemas";
 
 import { resolveGatewayConfig } from "../agent/gateway/config.js";
+import { DEFAULT_TRANSLATION_LANGUAGE } from "../session/voice/voice-dictation-rewrite.js";
 import {
   PersistedConfigSchema,
   SpeechSttConfigSchema,
@@ -120,6 +121,8 @@ export function readSpeechSettings(persisted: PersistedConfig, env: NodeJS.Proce
     features: {
       dictation: {
         enabled: providers.dictationStt.enabled !== false,
+        translateTo: dictation?.translateTo ?? DEFAULT_TRANSLATION_LANGUAGE,
+        gatewayConfigured: resolveGatewayConfig(persisted.agents?.cliproxyapi, env) !== null,
         stt: readSite(
           dictation?.stt,
           providers.dictationStt.provider,

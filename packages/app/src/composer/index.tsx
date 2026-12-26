@@ -76,6 +76,7 @@ import Square from "lucide-react-native/icons/square";
 import AudioLines from "lucide-react-native/icons/audio-lines";
 import ImageIcon from "lucide-react-native/icons/image";
 import ClipboardPaste from "lucide-react-native/icons/clipboard-paste";
+import Languages from "lucide-react-native/icons/languages";
 import Paperclip from "lucide-react-native/icons/paperclip";
 import * as Clipboard from "expo-clipboard";
 import { FOOTER_HEIGHT } from "@/constants/layout";
@@ -191,6 +192,9 @@ import { ComposerQueueTrack } from "@/composer/queue/track";
 import { ComposerInputCap } from "@/composer/dock";
 import { useHostFeature } from "@/runtime/host-features";
 import { useWorkspaceAttachmentsForScopes } from "@/attachments/workspace-attachments-store";
+import { useDictationRewrites } from "@/voice/dictation-rewrites";
+import { useTranslateDraft } from "@/composer/use-translate-draft";
+import { useWorkspaceAttachmentsHostSync } from "@/ui-state/use-host-draft-sync";
 import { droppedItemsToSelectedFiles } from "@/composer/attachments/drop";
 import { ComposerGithubPicker } from "./github-picker";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
@@ -713,12 +717,16 @@ function ComposerForgeBinding({
   onResolvingChange,
 }: {
   text: ComposerTextSource;
-  configuration: Omit<Parameters<typeof useComposerForgeAutoAttach>[0], "text">;
+  configuration: Omit<Parameters<typeof useComposerForgeAutoAttach>[0], "text" | "receivedText">;
   ref: React.Ref<ReturnType<typeof useComposerForgeAutoAttach>>;
   onResolvingChange: (resolving: boolean) => void;
 }) {
   const value = useSyncExternalStore(text.subscribe, text.getSnapshot, text.getSnapshot);
-  const binding = useComposerForgeAutoAttach({ ...configuration, text: value });
+  const binding = useComposerForgeAutoAttach({
+    ...configuration,
+    text: value,
+    receivedText: text.getReceivedText?.(),
+  });
   useImperativeHandle(ref, () => binding, [binding]);
   useLayoutEffect(
     () => onResolvingChange(binding.isResolving),
@@ -1037,6 +1045,7 @@ function ComposerContentImpl({
   const messagePlaceholder = resolveMessagePlaceholder(inputMode, isDesktopLayout, t, placeholder);
   const setUserInput = onChangeText;
   const workspaceAttachments = useWorkspaceAttachmentsForScopes(attachmentScopeKeys);
+  useWorkspaceAttachmentsHostSync(serverId, attachmentScopeKeys);
   const {
     selectedAttachments,
     buildOutgoingAttachments,
@@ -1148,6 +1157,13 @@ function ComposerContentImpl({
     },
     [onChangeText, textSource],
   );
+  const dictationRewrites = useDictationRewrites(serverId);
+  const translateDraft = useTranslateDraft({
+    client,
+    translateTo: dictationRewrites.translateTo,
+    textSource,
+    replaceText: replaceUserInput,
+  });
   const isInputLive = useIsInputLive(messageInputRef);
   const isPanelActive = useRetainedPanelActive();
   const { isActiveComposer, reportInputFocus } = useComposerKeyboardScope();
@@ -2051,6 +2067,20 @@ function ComposerContentImpl({
     : githubSearchResultsQuery.data?.items;
   const githubSearchItems = useMemo(() => githubSearchItemsRaw ?? [], [githubSearchItemsRaw]);
 
+  const translateItems = useMemo<AttachmentMenuItem[]>(() => {
+    if (!translateDraft || !dictationRewrites.translateTo) return [];
+    return [
+      {
+        id: "translate",
+        label: t("message.dictation.translate", { language: dictationRewrites.translateTo.name }),
+        icon: <ThemedLanguages size={ICON_SIZE.md} uniProps={iconForegroundMutedMapping} />,
+        onSelect: () => {
+          void translateDraft();
+        },
+      },
+    ];
+  }, [dictationRewrites.translateTo, t, translateDraft]);
+
   const attachmentMenuItems = useMemo<AttachmentMenuItem[]>(() => {
     const items: AttachmentMenuItem[] = [
       {
@@ -2073,7 +2103,7 @@ function ComposerContentImpl({
       });
     }
     // A side question takes images and nothing else: no issue, PR, plugin or file attachments.
-    if (inputMode === "side_question") return items;
+    if (inputMode === "side_question") return items.concat(translateItems);
     items.push(
       {
         id: "github",
@@ -2094,9 +2124,11 @@ function ComposerContentImpl({
           void handlePickFile();
         },
       },
+      ...translateItems,
     );
     return items;
   }, [
+    translateItems,
     forgePresentation,
     handlePasteImage,
     handlePickFile,
@@ -2406,6 +2438,7 @@ function ComposerContentImpl({
         onPasteImages={mode.showAttachments ? handleNativePasteImages : undefined}
         client={client}
         isReadyForDictation={isDictationReady}
+        dictationRewrites={dictationRewrites}
         placeholder={messagePlaceholder}
         autoFocus={messageInputAutoFocus}
         autoFocusKey={`${serverId}:${agentId}:${autoFocusKey ?? ""}`}
@@ -2685,6 +2718,7 @@ const ThemedAttachmentSpinner = withUnistyles(LoadingSpinner);
 const ThemedArrowRightLeft = withUnistyles(ArrowRightLeft);
 const ThemedAudioLines = withUnistyles(AudioLines);
 const ThemedPaperclip = withUnistyles(Paperclip);
+const ThemedLanguages = withUnistyles(Languages);
 const ThemedImageIcon = withUnistyles(ImageIcon);
 const ThemedClipboardPaste = withUnistyles(ClipboardPaste);
 const iconForegroundMapping = (theme: Theme) => ({ color: theme.colors.foreground });

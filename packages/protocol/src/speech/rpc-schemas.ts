@@ -38,7 +38,16 @@ export const SpeechTtsSettingsSchema = z.union([
 
 export const SpeechSettingsSchema = z
   .object({
-    dictation: z.object({ enabled: z.boolean(), stt: SpeechSttSettingsSchema }).passthrough(),
+    dictation: z
+      .object({
+        enabled: z.boolean(),
+        stt: SpeechSttSettingsSchema,
+        // BCP 47 code. Hosts that cannot translate leave it out.
+        translateTo: z.string().optional(),
+        // Polish and Translate can run without a custom metadata endpoint.
+        gatewayConfigured: z.boolean().optional(),
+      })
+      .passthrough(),
     voiceMode: z
       .object({
         enabled: z.boolean(),
@@ -124,6 +133,7 @@ export const SpeechSettingsPatchSchema = z
       .object({
         enabled: z.boolean().nullable().optional(),
         stt: SpeechSttSettingsPatchSchema.optional(),
+        translateTo: z.string().nullable().optional(),
       })
       .passthrough()
       .optional(),

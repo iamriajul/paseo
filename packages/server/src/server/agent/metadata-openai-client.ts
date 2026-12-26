@@ -96,6 +96,9 @@ export async function generateMetadataOpenAIStructured<T>(input: {
   prompt: string;
   schema: z.ZodType<T>;
   schemaName: string;
+  maxTokens?: number;
+  /** Null leaves the model's own default, for models that accept no other. */
+  temperature?: number | null;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   maxRetries?: number;
@@ -128,6 +131,8 @@ export async function generateMetadataOpenAIStructured<T>(input: {
             prompt: input.prompt,
             schemaName: input.schemaName,
             includeResponseFormat,
+            maxTokens: input.maxTokens ?? 1024,
+            temperature: input.temperature === undefined ? 0 : input.temperature,
           }),
         ),
       });
@@ -158,11 +163,13 @@ function buildChatCompletionsBody(input: {
   prompt: string;
   schemaName: string;
   includeResponseFormat: boolean;
+  maxTokens: number;
+  temperature: number | null;
 }): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: input.model,
-    temperature: 0,
-    max_tokens: 1024,
+    ...(input.temperature === null ? {} : { temperature: input.temperature }),
+    max_tokens: input.maxTokens,
     messages: [
       {
         role: "system",

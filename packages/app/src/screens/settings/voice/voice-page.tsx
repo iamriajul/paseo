@@ -10,6 +10,7 @@ import {
   SettingsRow,
   SettingsRowChildren,
   SettingsSection,
+  SettingsSelect,
 } from "@/components/settings";
 import { Alert } from "@/components/ui/alert";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -20,6 +21,8 @@ import { useToast } from "@/contexts/toast-api-context";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { hasRewriteModel } from "@/voice/dictation-rewrites";
+import { TRANSLATION_LANGUAGES } from "@/voice/translation-languages";
 import { SpeechProviderSheet } from "./speech-provider-sheet";
 import { useLocalSpeechModels } from "./use-local-speech-models";
 import {
@@ -74,6 +77,10 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
   );
   const setDictationEnabled = useCallback(
     (enabled: boolean) => saveSwitch({ dictation: { enabled } }),
+    [saveSwitch],
+  );
+  const setTranslateTo = useCallback(
+    (translateTo: string) => saveSwitch({ dictation: { translateTo } }),
     [saveSwitch],
   );
   const setVoiceModeEnabled = useCallback(
@@ -139,6 +146,20 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
             onChange={setDictationEnabled}
           />
           {siteRow("dictation.stt", t("settings.voice.sites.dictationStt"))}
+          {features.dictation.translateTo ? (
+            <SettingsSelect
+              label={t("settings.voice.translate.label")}
+              hint={t(
+                hasRewriteModel(config)
+                  ? "settings.voice.translate.hint"
+                  : "settings.voice.translate.modelMissing",
+              )}
+              value={features.dictation.translateTo}
+              options={translationOptions(features.dictation.translateTo)}
+              onValueChange={setTranslateTo}
+              testID="voice-translate-to"
+            />
+          ) : null}
         </SettingsCard>
       </SettingsSection>
       <SettingsSection
@@ -179,6 +200,13 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
       ) : null}
     </View>
   );
+}
+
+function translationOptions(selected: string) {
+  const languages = TRANSLATION_LANGUAGES.some((language) => language.code === selected)
+    ? TRANSLATION_LANGUAGES
+    : [{ code: selected, name: selected }, ...TRANSLATION_LANGUAGES];
+  return languages.map((language) => ({ value: language.code, label: language.name }));
 }
 
 function siteLabel(t: TFunction, siteId: SpeechSiteId): string {

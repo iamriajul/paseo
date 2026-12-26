@@ -665,6 +665,10 @@ import { WorkspaceRecentFoldersStore } from "./workspace-recent-folders/store.js
 import { ExplorerThumbnailService } from "./file-explorer/thumbnails/service.js";
 import { ThumbnailRenderer } from "./file-explorer/thumbnails/renderer.js";
 
+function describeInsightsError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function resolveExplorerThumbnails(
   service: ExplorerThumbnailService | undefined,
   paseoHome: string,
@@ -4392,6 +4396,10 @@ export class Session {
         return this.handleAgentSideQuestionOpenRequest(msg);
       case "agent.side_question.estimate.request":
         return this.handleAgentSideQuestionEstimateRequest(msg);
+      case "agent.insights.get.request":
+        return this.handleAgentInsightsRequest(msg);
+      case "agent.insights.requests.list.request":
+        return this.handleAgentInsightsRequestsList(msg);
       default:
         return undefined;
     }
@@ -11298,6 +11306,46 @@ export class Session {
           compactions: [],
           error: error instanceof Error ? error.message : String(error),
         },
+      });
+    }
+  }
+
+  private async handleAgentInsightsRequest(
+    msg: Extract<SessionInboundMessage, { type: "agent.insights.get.request" }>,
+  ): Promise<void> {
+    const { type: _type, requestId, ...input } = msg;
+    const base = { requestId, agentId: msg.agentId };
+    try {
+      const insights = await this.agentManager.readSessionInsights(input);
+      this.emit({
+        type: "agent.insights.get.response",
+        payload: { ...base, insights, error: null },
+      });
+    } catch (error) {
+      this.sessionLogger.warn({ err: error, agentId: msg.agentId }, "Session insights failed");
+      this.emit({
+        type: "agent.insights.get.response",
+        payload: { ...base, insights: null, error: describeInsightsError(error) },
+      });
+    }
+  }
+
+  private async handleAgentInsightsRequestsList(
+    msg: Extract<SessionInboundMessage, { type: "agent.insights.requests.list.request" }>,
+  ): Promise<void> {
+    const { type: _type, requestId, ...input } = msg;
+    const base = { requestId, agentId: msg.agentId };
+    try {
+      const listed = await this.agentManager.listSessionRequests(input);
+      this.emit({
+        type: "agent.insights.requests.list.response",
+        payload: { ...base, ...listed, error: null },
+      });
+    } catch (error) {
+      this.sessionLogger.warn({ err: error, agentId: msg.agentId }, "Session requests failed");
+      this.emit({
+        type: "agent.insights.requests.list.response",
+        payload: { ...base, requests: [], total: 0, error: describeInsightsError(error) },
       });
     }
   }

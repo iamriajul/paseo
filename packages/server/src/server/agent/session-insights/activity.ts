@@ -6,147 +6,79 @@ import {
   ONE_HOUR_CACHE_WARM_MAX_PINGS,
   ONE_HOUR_CACHE_WINDOW_MS,
   promptCacheInputTokens,
-  sumPromptCacheTotals,
   type PromptCacheHistoryEntry,
   type PromptCacheTtl,
 } from "@getpaseo/protocol/agent-cache-warm";
-import type { RequestPricer } from "./prompt-cache-insights";
+import type { RequestPricer } from "@getpaseo/protocol/claude-pricing";
+import type { SessionCacheStrategy, SessionIdleGaps } from "@getpaseo/protocol/session-insights";
 
-/** One stretch of the session: turns running, or nobody working (warm-ups count as idle). */
-export interface ActivitySegment {
-  kind: "active" | "idle";
+export interface TimeSpan {
   startMs: number;
   endMs: number;
 }
 
 /** The time between the agent's last request and the next turn, and what the cache held then. */
-export interface IdleGap {
-  ms: number;
+export interface IdleGap extends TimeSpan {
   contextTokens: number;
   model: string | undefined;
 }
 
-export type GapBucketKey = "under5m" | "under1h" | "over1h";
-
-export interface GapBucket {
-  key: GapBucketKey;
-  count: number;
-  totalMs: number;
-}
-
-export interface SessionActivity {
-  startMs: number;
-  endMs: number;
-  activeMs: number;
-  idleMs: number;
-  segments: ActivitySegment[];
-  /** Finished gaps only: each ended with a turn. The idle stretch running now is not one yet. */
-  gaps: IdleGap[];
-  buckets: GapBucket[];
-  /** The idle stretch running now, from the last request to now; 0 while a turn runs. */
-  ongoingIdleMs: number;
-  /**
-   * The journal starts after the session did: it was seeded from the snapshot's latest requests
-   * when the journal arrived, so earlier requests are missing and the figures cover less.
-   */
-  partial: boolean;
-}
-
-const GAP_BUCKET_BOUNDS: ReadonlyArray<readonly [GapBucketKey, number]> = [
+const GAP_BOUNDS: ReadonlyArray<readonly [SessionIdleGaps["key"], number]> = [
   ["under5m", FIVE_MINUTE_CACHE_WINDOW_MS],
   ["under1h", ONE_HOUR_CACHE_WINDOW_MS],
   ["over1h", Number.POSITIVE_INFINITY],
 ];
 
-function bucketOf(ms: number): GapBucketKey {
-  for (const [key, bound] of GAP_BUCKET_BOUNDS) {
-    if (ms <= bound) return key;
+export function countGaps(gaps: readonly IdleGap[]): SessionIdleGaps[] {
+  const buckets = GAP_BOUNDS.map(([key]) => ({ key, count: 0, totalMs: 0 }));
+  for (const gap of gaps) {
+    const ms = gap.endMs - gap.startMs;
+    const bucket = buckets[GAP_BOUNDS.findIndex(([, bound]) => ms <= bound)]!;
+    bucket.count += 1;
+    bucket.totalMs += ms;
   }
-  return "over1h";
+  return buckets;
 }
 
 /**
  * Splits the session into turns and the idle gaps between them, from its requests. A turn runs
- * from its first request to its last; a warm-up is nobody's work, so it sits inside a gap.
+ * from its first request to its last; a warm-up is nobody's work, so it sits inside a gap. Only
+ * finished gaps are listed: the idle stretch running now is not one until a turn ends it.
  */
-export function summarizeSessionActivity(input: {
+export function splitSessionActivity(input: {
   requests: readonly PromptCacheHistoryEntry[];
-  /** The session's own request total from the snapshot; more than the journal holds means partial. */
-  sessionRequests: number | undefined;
   /** The agent is running a turn now. */
   busy: boolean;
   nowMs: number;
-}): SessionActivity | null {
+}): { turns: TimeSpan[]; gaps: IdleGap[] } {
   const own = input.requests.filter((entry) => entry.kind !== "warm-up");
-  if (own.length === 0) return null;
-  const segments: ActivitySegment[] = [];
+  const turns: TimeSpan[] = [];
   const gaps: IdleGap[] = [];
-  let turnStart = Date.parse(own[0]!.at);
-  let previous = own[0]!;
+  let previous = own[0];
+  if (!previous) return { turns, gaps };
+  let turnStart = Date.parse(previous.at);
   for (const entry of own.slice(1)) {
-    const atMs = Date.parse(entry.at);
     if (entry.kind === "turn") {
-      const previousMs = Date.parse(previous.at);
-      segments.push({ kind: "active", startMs: turnStart, endMs: previousMs });
-      segments.push({ kind: "idle", startMs: previousMs, endMs: atMs });
+      const startMs = Date.parse(previous.at);
+      const endMs = Date.parse(entry.at);
+      turns.push({ startMs: turnStart, endMs: startMs });
       gaps.push({
-        ms: atMs - previousMs,
+        startMs,
+        endMs,
         contextTokens: entry.previousInputTokens ?? promptCacheInputTokens(previous),
         model: entry.model ?? previous.model,
       });
-      turnStart = atMs;
+      turnStart = endMs;
     }
     previous = entry;
   }
   const lastMs = Date.parse(previous.at);
-  const endMs = Math.max(lastMs, input.nowMs);
-  if (input.busy) {
-    segments.push({ kind: "active", startMs: turnStart, endMs });
-  } else {
-    segments.push({ kind: "active", startMs: turnStart, endMs: lastMs });
-    if (endMs > lastMs) segments.push({ kind: "idle", startMs: lastMs, endMs });
-  }
-  const buckets: GapBucket[] = GAP_BUCKET_BOUNDS.map(([key]) => ({ key, count: 0, totalMs: 0 }));
-  for (const gap of gaps) {
-    const bucket = buckets.find((candidate) => candidate.key === bucketOf(gap.ms))!;
-    bucket.count += 1;
-    bucket.totalMs += gap.ms;
-  }
-  let activeMs = 0;
-  let idleMs = 0;
-  for (const segment of segments) {
-    if (segment.kind === "active") activeMs += segment.endMs - segment.startMs;
-    else idleMs += segment.endMs - segment.startMs;
-  }
-  const recorded = sumPromptCacheTotals(input.requests).requests;
-  return {
-    startMs: Date.parse(own[0]!.at),
-    endMs,
-    activeMs,
-    idleMs,
-    segments,
-    gaps,
-    buckets,
-    ongoingIdleMs: input.busy ? 0 : endMs - lastMs,
-    partial: input.sessionRequests !== undefined && input.sessionRequests > recorded,
-  };
-}
-
-export type CacheStrategyKey = "5m" | "5m-warm" | "1h" | "1h-warm";
-
-export interface CacheStrategyCost {
-  key: CacheStrategyKey;
-  /** What coming back after each gap costs: reads while covered, warm-ups, rewrites after. */
-  returnsUsd: number;
-  /** The session's new context written at this window's write price. */
-  writesUsd: number;
-  totalUsd: number;
-  /** Gaps this strategy came back to with a warm cache. */
-  covered: number;
+  turns.push({ startMs: turnStart, endMs: input.busy ? Math.max(lastMs, input.nowMs) : lastMs });
+  return { turns, gaps };
 }
 
 interface StrategyShape {
-  key: CacheStrategyKey;
+  key: SessionCacheStrategy["key"];
   ttl: PromptCacheTtl;
   windowMs: number;
   intervalMs: number;
@@ -217,7 +149,7 @@ export function compareCacheStrategies(input: {
   requests: readonly PromptCacheHistoryEntry[];
   gaps: readonly IdleGap[];
   price: RequestPricer;
-}): CacheStrategyCost[] {
+}): SessionCacheStrategy[] {
   const writes = newContextWrites(input.requests);
   return STRATEGIES.map((strategy) => {
     let returnsUsd = 0;
@@ -235,10 +167,11 @@ export function compareCacheStrategies(input: {
         ttl: strategy.ttl,
         model: gap.model,
       });
+      const gapMs = gap.endMs - gap.startMs;
       const pingsNeeded =
-        gap.ms <= strategy.windowMs
+        gapMs <= strategy.windowMs
           ? 0
-          : Math.ceil((gap.ms - strategy.windowMs) / strategy.intervalMs);
+          : Math.ceil((gapMs - strategy.windowMs) / strategy.intervalMs);
       if (pingsNeeded <= strategy.maxPings) {
         returnsUsd += (pingsNeeded + 1) * read;
         covered += 1;
@@ -257,6 +190,11 @@ export function compareCacheStrategies(input: {
         }),
       0,
     );
-    return { key: strategy.key, returnsUsd, writesUsd, totalUsd: returnsUsd + writesUsd, covered };
+    return {
+      key: strategy.key,
+      totalUsd: returnsUsd + writesUsd,
+      covered,
+      gaps: input.gaps.length,
+    };
   });
 }

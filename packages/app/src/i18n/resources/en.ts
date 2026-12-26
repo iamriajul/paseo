@@ -1,4 +1,5 @@
 import { mcpServer } from "./mcp-server";
+import { sessionInsights } from "./session-insights";
 import { pluginGallery } from "./plugin-gallery";
 
 export const en = {
@@ -4937,6 +4938,7 @@ export const en = {
     retry: "Retry",
   },
   mcpServer: mcpServer.en,
+  sessionInsights: sessionInsights.en,
   workspaceLinks: {
     hostUnavailable: "That host isn't connected. Connect it, then try the link again.",
     workspaceMissing: "That workspace wasn't found. It may have been archived.",

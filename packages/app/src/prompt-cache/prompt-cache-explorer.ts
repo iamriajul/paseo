@@ -4,68 +4,13 @@ import {
   promptCacheInputTokens,
   type CacheWarmStop,
   type GatewayAccountChange,
-  type PromptCacheCompaction,
   type PromptCacheHistoryEntry,
 } from "@getpaseo/protocol/agent-cache-warm";
+import type { RequestPricer } from "@getpaseo/protocol/claude-pricing";
 import { formatTokenCount } from "@/components/context-window-meter.utils";
 import { formatPreciseDuration } from "@/usage/format";
 import { formatUsdEstimate } from "./prompt-cache-cost";
-import type { RequestPricer } from "./prompt-cache-insights";
 import { describeWarmUpStop } from "./warm-up-stop";
-
-/** A run of shown requests, by index: the whole session, or a column zoomed into. */
-export interface InsightsRange {
-  start: number;
-  end: number;
-}
-
-export type RequestFilter = "all" | "misses" | "warm-ups" | "turns";
-
-export const REQUEST_FILTERS: ReadonlyArray<{ value: RequestFilter; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "misses", label: "Misses" },
-  { value: "warm-ups", label: "Warm-ups" },
-  { value: "turns", label: "Turns" },
-];
-
-export function matchesRequestFilter(
-  entry: PromptCacheHistoryEntry,
-  filter: RequestFilter,
-): boolean {
-  switch (filter) {
-    case "all":
-      return true;
-    case "misses":
-      return isAvoidablePromptCacheMiss(entry);
-    case "warm-ups":
-      return entry.kind === "warm-up";
-    case "turns":
-      return entry.kind === "turn";
-  }
-}
-
-/**
- * The requests and compactions of one range. Compactions are kept when they landed after the
- * request before the range and by the range's last request, the same rule the chart marks by.
- */
-export function sliceInsightsRange(input: {
-  shown: readonly PromptCacheHistoryEntry[];
-  compactions: readonly PromptCacheCompaction[];
-  range: InsightsRange;
-}): { requests: PromptCacheHistoryEntry[]; compactions: PromptCacheCompaction[] } {
-  const { shown, range } = input;
-  const requests = shown.slice(range.start, range.end);
-  const afterAt = shown[range.start - 1]?.at ?? null;
-  const isLast = range.end >= shown.length;
-  const lastAt = requests.at(-1)?.at ?? "";
-  return {
-    requests,
-    compactions: input.compactions.filter(
-      (compaction) =>
-        (afterAt === null || compaction.at > afterAt) && (isLast || compaction.at <= lastAt),
-    ),
-  };
-}
 
 const KIND_LABELS: Record<PromptCacheHistoryEntry["kind"], string> = {
   turn: "Turn",
@@ -106,15 +51,6 @@ export function describeAccountSwitch(change: GatewayAccountChange): string {
   const cause = [change.reason, change.statusCode].filter(Boolean).join(", ");
   const accounts = change.from ? `${change.from} → ${change.account}` : change.account;
   return cause ? `switched ${accounts} (${cause})` : `switched ${accounts}`;
-}
-
-/** The account change each missed request was charged to, keyed by the request's `at`. */
-export function indexSwitchMisses(
-  accounts: readonly GatewayAccountChange[],
-): ReadonlyMap<string, GatewayAccountChange> {
-  return new Map(
-    accounts.flatMap((change) => (change.missAt ? [[change.missAt, change] as const] : [])),
-  );
 }
 
 /** One request as the list shows it: what it was, how it met the cache, and what it cost. */

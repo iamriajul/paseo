@@ -6,6 +6,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
+import type { RequestPricer } from "@getpaseo/protocol/claude-pricing";
 import type { PromptCacheHistoryEntry } from "@getpaseo/protocol/agent-cache-warm";
 import { useFetchQuery } from "@/data/query";
 import { useSettings } from "@/hooks/use-settings";
@@ -17,7 +18,6 @@ import {
   resolveMoneyStatsPricer,
   resolveWriteTtl,
 } from "./money-stats";
-import type { RequestPricer } from "./prompt-cache-insights";
 import { resolvePromptCacheView, usePromptCacheAgent } from "./use-prompt-cache";
 
 const EMPTY: readonly PromptCacheHistoryEntry[] = [];

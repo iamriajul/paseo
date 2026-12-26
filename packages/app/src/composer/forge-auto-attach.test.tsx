@@ -156,6 +156,10 @@ function useHarness(client: ForgeSearchClient, input: HarnessInput = {}) {
   return {
     text,
     setText,
+    startNextMessage: () => {
+      setReceivedText(undefined);
+      setText("");
+    },
     receiveText: (received: string) => {
       setReceivedText(received);
       setText(received);
@@ -211,6 +215,14 @@ describe("useComposerForgeAutoAttach", () => {
     act(() => result.current.setText(`${received} https://github.com/acme/paseo/issues/202`));
     await flushDebounce();
     expect(result.current.attachments).toEqual([{ kind: "forge_issue", item: issue202 }]);
+
+    act(() => {
+      result.current.startNextMessage();
+      result.current.setAttachments([]);
+    });
+    act(() => result.current.setText("Look again: https://github.com/acme/paseo/pull/101"));
+    await flushDebounce();
+    expect(result.current.attachments).toEqual([{ kind: "forge_change_request", item: pr101 }]);
     vi.useRealTimers();
   });
 

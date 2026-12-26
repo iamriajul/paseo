@@ -131,12 +131,11 @@ describe("UiStateStore", () => {
     await store.upsert({ ...composer, record: draft("a"), ageMs: 0 });
     await store.clear(composer);
     now += 31 * 24 * 60 * 60 * 1000;
-    const restarted = new UiStateStore(home, () => now);
     const other = { namespace: "composer" as const, key: "agent:agt_2" };
-    await restarted.upsert({ ...other, record: draft("b") });
-    await restarted.clear(other);
-    expect(await restarted.getEntry(composer)).toBeNull();
-    expect(await restarted.getEntry(other)).not.toBeNull();
+    await store.upsert({ ...other, record: draft("b") });
+    await store.clear(other);
+    expect(await store.getEntry(composer)).toBeNull();
+    expect(await store.getEntry(other)).not.toBeNull();
   });
 
   it("lists entries filtered by keyPrefix", async () => {

@@ -37,7 +37,8 @@ const StoredUiStateFileSchema = z.object({
  * A device can stay offline for days with an unsent draft the user has since sent elsewhere. The
  * mark a clear leaves is what stops that device from bringing the draft back.
  */
-const CLEARED_MARK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const CLEARED_MARK_TTL_MS = 30 * DAY_MS;
 
 /** When the user made an edit, in terms no device clock can distort. */
 interface EditOrder {
@@ -47,7 +48,7 @@ interface EditOrder {
 
 export class UiStateStore {
   private queue: Promise<void> = Promise.resolve();
-  private readonly prunedNamespaces = new Set<UiStateNamespace>();
+  private readonly prunedAt = new Map<UiStateNamespace, number>();
 
   constructor(
     private readonly paseoHome: string,
@@ -197,11 +198,12 @@ export class UiStateStore {
   }
 
   private async pruneClearedMarks(namespace: UiStateNamespace): Promise<void> {
-    if (this.prunedNamespaces.has(namespace)) {
+    const now = this.now();
+    if (now - (this.prunedAt.get(namespace) ?? 0) < DAY_MS) {
       return;
     }
-    this.prunedNamespaces.add(namespace);
-    const expiredBefore = this.now() - CLEARED_MARK_TTL_MS;
+    this.prunedAt.set(namespace, now);
+    const expiredBefore = now - CLEARED_MARK_TTL_MS;
     for (const { filePath, record } of await this.readFiles(namespace)) {
       if (isClearedMark(record) && Date.parse(record.updatedAt) < expiredBefore) {
         await rm(filePath, { force: true });

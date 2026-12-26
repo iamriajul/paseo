@@ -483,6 +483,7 @@ export const useDraftStore = create<DraftStore>()(
           if (!existing) {
             return state;
           }
+          const { [draftKey]: _received, ...receivedTextByDraftKey } = state.receivedTextByDraftKey;
           const cleared = applyClearDraftRecord({
             record: existing,
             lifecycle,
@@ -494,11 +495,12 @@ export const useDraftStore = create<DraftStore>()(
                 ...state.drafts,
                 [draftKey]: cleared,
               },
+              receivedTextByDraftKey,
             };
           }
           const nextDrafts = { ...state.drafts };
           delete nextDrafts[draftKey];
-          return { drafts: nextDrafts };
+          return { drafts: nextDrafts, receivedTextByDraftKey };
         });
 
         scheduleAttachmentGc();

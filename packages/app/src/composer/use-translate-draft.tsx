@@ -47,11 +47,23 @@ export function useTranslateDraft(input: {
       return;
     }
     replaceText(translated);
-    showActionToast(toast, {
+    const dismissUndo = showActionToast(toast, {
       message: t("composer.translate.done", { language }),
       actionLabel: t("composer.translate.undo"),
       testID: "composer-translated",
-      onAction: () => replaceText(original),
+      onAction: () => {
+        if (textSource.getSnapshot() === translated) replaceText(original);
+      },
+    });
+    // Once the user edits or sends the translation, Undo would throw that away.
+    let isShown = false;
+    const stopWatching = textSource.subscribe(() => {
+      const isTranslation = textSource.getSnapshot() === translated;
+      if (isTranslation) isShown = true;
+      else if (isShown) {
+        stopWatching();
+        dismissUndo();
+      }
     });
   }, [client, replaceText, t, textSource, toast, translateTo]);
 

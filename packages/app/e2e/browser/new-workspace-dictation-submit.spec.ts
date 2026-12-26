@@ -398,6 +398,14 @@ test("translates what was said or typed and leaves sending to the user", async (
     await startDictationByMic(page);
     await translateButton.click();
     await expect(composerLocator(page)).toHaveValue("Translated prompt");
+
+    await fillComposerDraft(page, "hola");
+    await openAttachmentMenu(page);
+    await page.getByText("Translate to English", { exact: true }).click();
+    await expect(page.getByTestId("composer-translated-action")).toBeVisible();
+    await fillComposerDraft(page, "Translated prompt, and more");
+    await expect(page.getByTestId("composer-translated-action")).toHaveCount(0);
+    await expect(composerLocator(page)).toHaveValue("Translated prompt, and more");
   } finally {
     await e2eWorkerClient.patchDaemonConfig({
       metadataGeneration: { customEndpoint: { ...customEndpoint, enabled: false } },

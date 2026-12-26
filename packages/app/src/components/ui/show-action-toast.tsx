@@ -42,11 +42,12 @@ function ActionToast({
 }
 
 /** Shows a message with one button that takes the change back. Pressing it closes the toast. */
-export function showActionToast(toast: ToastApi, input: ActionToastInput): void {
+export function showActionToast(toast: ToastApi, input: ActionToastInput): DismissToast {
   const shown = createShownToast();
   shown.dismiss = toast.show(<ActionToast {...input} shown={shown} />, {
     layout: "action",
     durationMs: ACTION_WINDOW_MS,
     testID: input.testID,
   });
+  return shown.dismiss;
 }

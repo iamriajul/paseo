@@ -116,6 +116,18 @@ describe("the composer draft that follows the user", () => {
     expect(useDraftStore.getState().textReplacementRequestByDraftKey[DRAFT_KEY]).toBe(1);
   });
 
+  it("remembers received text only until that draft is sent", () => {
+    const store = useDraftStore.getState();
+    createComposerDraftPort(DRAFT_KEY).apply({
+      draft: { text: "from the laptop", attachments: [] },
+      editedAt: 1,
+      includesAttachments: true,
+    });
+    expect(useDraftStore.getState().receivedTextByDraftKey[DRAFT_KEY]).toBe("from the laptop");
+    store.clearDraftInput({ draftKey: DRAFT_KEY, lifecycle: "sent" });
+    expect(useDraftStore.getState().receivedTextByDraftKey).toEqual({});
+  });
+
   it("reads a keystroke that has not been published to the store yet", () => {
     const port = createComposerDraftPort(DRAFT_KEY);
     useDraftStore.getState().stageDraftText({ draftKey: DRAFT_KEY, text: "just typed" });

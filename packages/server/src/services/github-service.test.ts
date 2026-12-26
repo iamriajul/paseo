@@ -577,6 +577,26 @@ describe("ForgeService", () => {
       ]);
     });
 
+    it("stays on the fork when the user made it gh's default repository", async () => {
+      const cwd = mkdtempSync(join(tmpdir(), "reference-repository-"));
+      const createService = () =>
+        createGitHubService({
+          runner: createRunner([forkView]).runner,
+          resolveRepoHost: async () => null,
+          resolveOriginRepository: async () => "fork-owner/repo",
+        });
+      try {
+        execFileSync("git", ["init", "-q"], { cwd });
+        await expect(createService().getReferenceRepository?.({ cwd })).resolves.toBe(
+          "main-owner/repo",
+        );
+        execFileSync("git", ["config", "remote.origin.gh-resolved", "base"], { cwd });
+        await expect(createService().getReferenceRepository?.({ cwd })).resolves.toBeNull();
+      } finally {
+        rmSync(cwd, { recursive: true, force: true });
+      }
+    });
+
     it("rejects when gh cannot answer, so a failed lookup is not mistaken for a repository without a parent", async () => {
       const service = createGitHubService({
         runner: async () => {

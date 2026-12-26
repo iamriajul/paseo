@@ -2,12 +2,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const STRUCTURED_COUNT_PREFIX = /^(?:[A-Za-z0-9_]+_count=\d+\r?\n)+\r?\n/;
+
 function parseJsonText(value: unknown): unknown {
   if (typeof value !== "string") return undefined;
   try {
     return JSON.parse(value) as unknown;
   } catch {
-    return undefined;
+    const stripped = value.replace(STRUCTURED_COUNT_PREFIX, "");
+    if (stripped === value) return undefined;
+    try {
+      return JSON.parse(stripped) as unknown;
+    } catch {
+      return undefined;
+    }
   }
 }
 

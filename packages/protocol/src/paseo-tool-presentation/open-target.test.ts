@@ -79,23 +79,33 @@ describe("getToolCallOpenTarget", () => {
     ).toEqual({ kind: "agent", id: "agt_3", serverId: "srv_pfx" });
   });
 
-  it("resolves OpenCode unprefixed paseo_* tool rows and top-level JSON string results", () => {
+  it("resolves OpenCode unprefixed paseo_* tool rows and count-prefixed JSON string results", () => {
     const input = { title: "OC Worker", workspaceId: "wks_oc", provider: "opencode" };
-    const jsonOutput = JSON.stringify({
+    const prefixedOutput = `availableModes_count=2\n\n${JSON.stringify({
       agentId: "agt_opencode_1",
       status: "running",
       cwd: "/repo/oc",
-    });
+      availableModes: ["default", "plan"],
+    })}`;
+    const bareOutput = JSON.stringify({ agentId: "agt_opencode_bare", status: "running" });
 
     expect(
       getToolCallOpenTarget({
         toolName: "paseo_create_agent",
         status: "completed",
-        detail: unknown(input, jsonOutput),
+        detail: unknown(input, prefixedOutput),
       }),
     ).toEqual({ kind: "agent", id: "agt_opencode_1" });
 
-    const sections = buildPaseoToolDetailSections("paseo_create_agent", input, jsonOutput);
+    expect(
+      getToolCallOpenTarget({
+        toolName: "paseo_create_agent",
+        status: "completed",
+        detail: unknown(input, bareOutput),
+      }),
+    ).toEqual({ kind: "agent", id: "agt_opencode_bare" });
+
+    const sections = buildPaseoToolDetailSections("paseo_create_agent", input, prefixedOutput);
     expect(sections?.at(-1)).toEqual({
       kind: "fields",
       title: "Result",

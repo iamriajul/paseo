@@ -289,6 +289,7 @@ export const PaneFind = forwardRef<PaneFindHandle, PaneFindProps>(function PaneF
                 label={filter.label}
                 compact={isCompact}
                 selected={filter.active}
+                aria-pressed={filter.active}
                 testID="pane-find-filter-button"
               >
                 <ListFilterIcon size={glyphSize} />

@@ -741,7 +741,7 @@ test("filters search results by sender kind, blocks unchecking the last option, 
     await expect(status(page)).toHaveText("1 of 2", { timeout: 15_000 });
     const filterButton = page.getByTestId("pane-find-filter-button");
     await expect(filterButton).toBeVisible();
-    await expect(filterButton).toHaveAttribute("aria-selected", "false");
+    await expect(filterButton).toHaveAttribute("aria-pressed", "false");
 
     await filterButton.click();
     const myMessages = page.getByTestId("pane-find-filter-myMessages");
@@ -753,7 +753,7 @@ test("filters search results by sender kind, blocks unchecking the last option, 
 
     await myMessages.click();
     await expect(myMessages).toHaveAttribute("aria-checked", "false");
-    await expect(filterButton).toHaveAttribute("aria-selected", "true");
+    await expect(filterButton).toHaveAttribute("aria-pressed", "true");
     await expect(status(page)).toHaveText("1 of 1", { timeout: 15_000 });
     await expectHighlight(page, "shared-needle");
 
@@ -764,10 +764,16 @@ test("filters search results by sender kind, blocks unchecking the last option, 
     await expect(assistantReplies).toHaveAttribute("aria-checked", "true");
     await page.screenshot({ path: testInfo.outputPath("chat-find-filters-menu.png") });
 
+    // Phone viewport keeps the find bar and filter menu usable without overflow.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(filterButton).toBeVisible();
+    await expect(assistantReplies).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("chat-find-filters-phone.png") });
+
     await page.keyboard.press("Escape");
     await closeFind(page);
     await openChatFind(page);
-    await expect(filterButton).toHaveAttribute("aria-selected", "false");
+    await expect(filterButton).toHaveAttribute("aria-pressed", "false");
     await expect(status(page)).toHaveText("1 of 2", { timeout: 15_000 });
   } finally {
     await agent.cleanup();

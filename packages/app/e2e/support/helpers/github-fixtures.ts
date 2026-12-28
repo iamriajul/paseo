@@ -2,7 +2,15 @@ import { execFileSync, execSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+/**
+ * These tests create real repositories on the signed-in account, so they run only when asked for:
+ * being signed in to `gh` is not consent.
+ */
+const GITHUB_REPO_TESTS_ENABLED = process.env.PASEO_GITHUB_REPO_E2E === "1";
+
+/** False unless `PASEO_GITHUB_REPO_E2E=1` asks for the tests that create GitHub repositories. */
 export function hasGithubAuth(): boolean {
+  if (!GITHUB_REPO_TESTS_ENABLED) return false;
   try {
     execSync("gh auth status", { stdio: "ignore" });
     return true;
@@ -176,6 +184,9 @@ export async function createTempGithubRepo(options: {
   prs?: PrSpec[];
   issues?: IssueSpec[];
 }): Promise<GhRepoFixture> {
+  if (!GITHUB_REPO_TESTS_ENABLED) {
+    throw new Error("Set PASEO_GITHUB_REPO_E2E=1 to let tests create GitHub repositories");
+  }
   const { category, prs = [], issues = [] } = options;
   const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const repoName = `${TEMP_GITHUB_REPO_PREFIX}${category}-${uniqueSuffix}`;

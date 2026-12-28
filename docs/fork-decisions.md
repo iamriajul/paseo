@@ -1524,6 +1524,34 @@ npm --prefix packages/app run test -- src/prompt-cache/prompt-cache-cost.test.ts
 npx vitest run packages/server/src/server/agent/providers/claude/settings-argv.test.ts --config packages/server/vitest.config.ts --bail=1
 ```
 
+## warm-up-stop-always-journaled
+
+**every expired cache has a journaled reason**
+
+A stop used to be journaled only while the cache was still warm. A 5m warm-up starts a minute before the expiry and a fork may run for two, so during a gateway outage on 28 December 2026 a fork failed after the expiry and its reason was dropped. A busy agent, a closed one, warm-up that was already off and a daemon that was down left no reason either.
+
+- A warm-up or an account check that outlives the cache still journals its reason for the stretch it started in (`recordStop` takes that stretch).
+- `AgentCacheWarmManager.watchExpiry` arms a timer at each stretch's expiry. If nothing was journaled by then, `explainExpiry` says why: `off`, `busy`, `closed`, `compacted`, `miss-limit`, `capped` or `late`. It waits for a warm-up that is still running, from its account check on, which then gives its own reason. It survives `cancel`, because a closed agent's cache expires too.
+- No timer runs while the daemon is down, so the first request that misses afterwards journals `restart` (or `off`), dated at the expiry. A stretch that began before the daemon started may already have a reason from the one before; `unlessStoppedSince` keeps that one on every path, because insights show the latest stop in a gap.
+
+An older app shows a reason it does not know with its generic wording.
+
+```bash
+npx vitest run packages/server/src/server/agent/agent-cache-warm.test.ts -t "why the warm-up left the cache to expire" --config packages/server/vitest.config.ts --bail=1
+npx vitest run packages/server/src/server/agent/prompt-cache-journal.test.ts -t "earlier daemon" --config packages/server/vitest.config.ts --bail=1
+```
+
+## github-repo-tests-opt-in
+
+**tests create GitHub repositories only when asked to**
+
+Several end-to-end tests create private `paseotmp-…` repositories on whichever account `gh` is signed in to, and upstream runs them whenever it is signed in. Agents run single specs on a developer's machine, so the repositories appeared on the user's account, and a run that was killed left them behind. They now need `PASEO_GITHUB_REPO_E2E=1`. Both repository helpers throw without it, so a new test cannot skip the check.
+
+```bash
+npx vitest run packages/server/src/server/test-utils/temp-github-repo.test.ts --config packages/server/vitest.config.ts --bail=1
+grep -q "if (!GITHUB_REPO_TESTS_ENABLED) return false;" packages/app/e2e/support/helpers/github-fixtures.ts
+```
+
 ## cache-miss-limit
 
 **an agent that keeps missing its prompt cache is stopped until the user clears it**

@@ -4,6 +4,7 @@ import { gotoAppShell } from "../support/helpers/app";
 import {
   cloneGithubRepoDefaultBranchOnly,
   createTempGithubRepo,
+  hasGithubAuth,
 } from "../support/helpers/github-fixtures";
 import {
   archiveWorkspaceFromDaemon,
@@ -19,6 +20,7 @@ import {
 
 test.describe("Auto-archive after pull request merge", () => {
   test.describe.configure({ retries: 0, timeout: 180_000 });
+  test.skip(!hasGithubAuth(), "Requires PASEO_GITHUB_REPO_E2E=1 and gh auth login");
 
   test("manual restore latches and keeps a merged pull request workspace active", async ({
     page,

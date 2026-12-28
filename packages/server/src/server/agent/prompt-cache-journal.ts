@@ -115,10 +115,17 @@ export class PromptCacheJournal {
     agentId: string;
     line: JournalLine;
     before: AgentPromptCacheState | undefined;
+    /** Reads what the journal holds so far; the line is dropped when this returns true. */
+    skipWhen?: (journal: PromptCacheJournalHistory) => boolean;
   }): Promise<void> {
     return this.enqueue(input.agentId, async () => {
       const file = this.filePath(input.agentId);
       await mkdir(this.directory, { recursive: true });
+      const { skipWhen } = input;
+      if (skipWhen) {
+        const text = await readFile(file, "utf8").catch(() => "");
+        if (skipWhen(parsePromptCacheJournal(text))) return;
+      }
       const exists = await stat(file).then(
         () => true,
         () => false,
@@ -174,11 +181,15 @@ export class PromptCacheJournal {
     agentId: string;
     stop: CacheWarmStop;
     before: AgentPromptCacheState | undefined;
+    /** Keep a stop journaled from this time on instead of adding this one. */
+    unlessStoppedSince?: string;
   }): Promise<void> {
+    const since = input.unlessStoppedSince;
     return this.append({
       agentId: input.agentId,
       line: { type: "warm-up-stop", ...input.stop },
       before: input.before,
+      ...(since ? { skipWhen: ({ warmUpStops }) => warmUpStops.some((s) => s.at >= since) } : {}),
     });
   }
 

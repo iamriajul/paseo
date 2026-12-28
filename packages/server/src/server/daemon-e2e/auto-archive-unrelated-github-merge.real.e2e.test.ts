@@ -8,6 +8,7 @@ import { createWorktree } from "../../utils/worktree.js";
 import {
   createDaemonTestContext,
   createTempGithubRepoName,
+  githubRepoTestsEnabled,
   type DaemonTestContext,
 } from "../test-utils/index.js";
 
@@ -20,6 +21,7 @@ function run(cwd: string, command: string, args: string[]): string {
 }
 
 function hasGitHubTestAccess(): boolean {
+  if (!githubRepoTestsEnabled()) return false;
   try {
     const auth = run(process.cwd(), "gh", ["auth", "status", "-h", "github.com"]);
     return auth.length >= 0;

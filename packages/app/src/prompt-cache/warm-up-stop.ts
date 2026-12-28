@@ -16,6 +16,20 @@ const ACCOUNT_REASONS = new Set([
   "unconfirmed",
 ]);
 
+/** The warm-up's own limits, whose wording needs no account. */
+const OWN_REASONS: Record<string, string | undefined> = {
+  capped: "the idle cap was reached",
+  failed: "the last warm-up didn't reach Anthropic",
+  "parent-answers": "a question waits on the parent agent",
+  off: "warm-up was off",
+  busy: "the agent was busy, and a ping needs it idle",
+  closed: "the agent was closed",
+  compacted: "it pauses after a compaction",
+  "miss-limit": "the cache miss limit had stopped the agent",
+  restart: "the host restarted or was off",
+  late: "the host didn't start it in time",
+};
+
 /**
  * Why the warm-up could not go out, as a clause: "s***b used up its 5h quota (back 14:05)".
  * `until` is judged at `now`: the pill passes the clock, insights pass the stop's own time.
@@ -41,16 +55,8 @@ export function describeWarmUpReason(facts: WarmUpReasonFacts, now: number): str
       return "the gateway can't say which account serves this session";
     case "unconfirmed":
       return "couldn't confirm the account could serve (gateway didn't answer)";
-    case "capped":
-      return "the idle cap was reached";
-    case "failed":
-      return "the last warm-up didn't reach Anthropic";
-    case "parent-answers":
-      return "a question waits on the parent agent";
-    case "off":
-      return "warm-up was switched off";
     default:
-      return "the serving account couldn't take it";
+      return OWN_REASONS[facts.reason] ?? "the serving account couldn't take it";
   }
 }
 

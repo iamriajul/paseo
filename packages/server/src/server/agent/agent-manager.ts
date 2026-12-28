@@ -9863,7 +9863,7 @@ export class AgentManager {
     // Each request restarts the cache's TTL, so the next warm-up is timed from it, mid-turn too.
     // A request without a prompt cache (GPT through the gateway) touches no cache.
     if (!sample.isWarmPing && !hasNoPromptCache(sample)) {
-      this.cacheWarmManager?.onRequestRecorded(agent.id);
+      this.cacheWarmManager?.onRequestRecorded(agent.id, before);
     }
     this.applyMissLimit(agent);
   }
@@ -9889,11 +9889,17 @@ export class AgentManager {
   /**
    * Journals an idle stretch whose warm-up stopped with the cache still warm, so insights can say
    * why the cache expired. A dormant agent has no live record; its journal still takes the line.
+   * With `unlessStoppedSince`, a stop already journaled from that time on is kept instead.
    */
-  recordCacheWarmStop(agentId: string, stop: CacheWarmStop): void {
+  recordCacheWarmStop(
+    agentId: string,
+    stop: CacheWarmStop,
+    options?: { unlessStoppedSince: string },
+  ): void {
     void this.promptCacheJournal?.appendWarmUpStop({
       agentId,
       stop,
+      ...options,
       before: this.agents.get(agentId)?.promptCache,
     });
   }

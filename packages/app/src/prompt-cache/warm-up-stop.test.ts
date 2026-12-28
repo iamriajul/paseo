@@ -118,7 +118,10 @@ describe("describeWarmUpStop", () => {
       "Warm-up stopped: the idle cap was reached, cache left to expire",
     );
     expect(describeWarmUpStop({ at: "2026-11-07T13:00:00Z", reason: "off" })).toBe(
-      "Warm-up stopped: warm-up was switched off, cache left to expire",
+      "Warm-up stopped: warm-up was off, cache left to expire",
+    );
+    expect(describeWarmUpStop({ at: "2026-12-28T09:20:25Z", reason: "restart" })).toBe(
+      "Warm-up stopped: the host restarted or was off, cache left to expire",
     );
   });
 });

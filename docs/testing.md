@@ -174,6 +174,8 @@ Browser Playwright specs live in `packages/app/e2e/browser/`. Desktop Playwright
 
 Live provider smoke tests belong in `*.real.e2e.test.ts`, not `*.test.ts`, even when guarded by environment variables. Default unit suites must use deterministic provider adapters/fakes so missing credits, auth outages, and upstream model drift do not block normal CI.
 
+Tests that create GitHub repositories (`paseotmp-…`, private, on the account `gh` is signed in to) are skipped unless you set `PASEO_GITHUB_REPO_E2E=1`. Ask the account's owner first. A test that needs such a repository gets its name from `createTempGithubRepoName` or its fixture from `createTempGithubRepo`; both throw without the variable.
+
 Real-provider tests get their inference from OpenRouter, except Pi and OMP on a machine with a local Codex login (below). `daemon-e2e/real-provider-test-config.ts` owns the wiring: Claude Code uses OpenRouter's Anthropic-compatible endpoint (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`), Codex uses OpenRouter's OpenAI-compatible endpoint, and OpenCode, Pi, and OMP use their native OpenRouter providers. Claude, Codex, and OpenCode tests are enabled by `OPENROUTER_API_KEY` alone; `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, and `OPENAI_API_KEY` from the shell are cleared or ignored. CI passes only `OPENROUTER_API_KEY`, a credit-limited inference-only key, and `scripts/ci-workflow.test.mjs` fails if `ci.yml` references any other provider secret. CI does not run `*.real.*` tests today.
 
 Two groups cannot use OpenRouter and stay local-only:

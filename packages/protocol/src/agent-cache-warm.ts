@@ -559,7 +559,14 @@ export interface GatewayAccountChange {
  * - "capped": the idle cap was reached without a compaction.
  * - "failed": the last warm-up did not reach Anthropic.
  * - "parent-answers": a child's question waits on its parent agent.
- * - "off": warm-up was switched off while the cache was warm.
+ * - "off": warm-up was off, or the Cache window is Automatic, which cannot be warmed.
+ * The rest are noted when the cache runs out and nothing above explained it:
+ * - "busy": the agent was mid-turn or waiting, and a v1 ping needs it idle.
+ * - "closed": the agent's process was closed.
+ * - "compacted": warm-up was paused after a compaction.
+ * - "miss-limit": the cache miss limit had stopped the agent.
+ * - "restart": the daemon restarted or was down while the cache ran out.
+ * - "late": the warm-up was due but did not start in time, as on a suspended or overloaded host.
  * A later daemon may add values; show those generically.
  */
 export type CacheWarmStopReason =
@@ -573,7 +580,13 @@ export type CacheWarmStopReason =
   | "capped"
   | "failed"
   | "parent-answers"
-  | "off";
+  | "off"
+  | "busy"
+  | "closed"
+  | "compacted"
+  | "miss-limit"
+  | "restart"
+  | "late";
 
 /** One idle stretch whose warm-up stopped and left the cache to expire, and why. */
 export interface CacheWarmStop {

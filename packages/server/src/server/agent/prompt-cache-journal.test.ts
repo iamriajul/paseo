@@ -38,6 +38,25 @@ describe("PromptCacheJournal", () => {
     );
   });
 
+  it("keeps a stop an earlier daemon journaled for the same stretch", async () => {
+    const add = (at: string, reason: string, unlessStoppedSince?: string) =>
+      journal.appendWarmUpStop({
+        agentId: "a",
+        stop: { at, reason },
+        before: undefined,
+        ...(unlessStoppedSince ? { unlessStoppedSince } : {}),
+      });
+    void add("2026-11-01T10:05:00.000Z", "restart", "2026-11-01T10:00:00.000Z");
+    void add("2026-11-01T10:05:30.000Z", "restart", "2026-11-01T10:00:00.000Z");
+    void add("2026-11-01T11:05:00.000Z", "restart", "2026-11-01T11:00:00.000Z");
+
+    const history = await journal.read("a");
+    expect(history?.warmUpStops.map((stop) => stop.at)).toEqual([
+      "2026-11-01T10:05:00.000Z",
+      "2026-11-01T11:05:00.000Z",
+    ]);
+  });
+
   it("keeps CLIProxyAPI account changes apart from requests and compactions", async () => {
     void journal.appendRequest({
       agentId: "a",

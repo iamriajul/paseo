@@ -31,6 +31,12 @@ function promptCacheAt(atMs: number, readTokens = 1000): AgentPromptCacheState {
   return { lastRequest: sample, turnFirstRequest: sample };
 }
 
+function hangThen<T>(ms: number, value: T): Promise<T> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms, value);
+  });
+}
+
 interface HarnessOptions {
   onIdleCapCompaction?: (agentId: string) => Promise<void>;
   ttl?: "5m" | "1h" | "default";
@@ -554,6 +560,87 @@ describe("AgentCacheWarmManager", () => {
       const expired = createHarness({ ttl: "5m", requestAtMs: START - 6 * MINUTE });
       expired.manager.onFeatureToggled("agent-1", false);
       expect(expired.recordCacheWarmStop).not.toHaveBeenCalled();
+    });
+
+    it("journals a warm-up that hangs past the expiry before it fails", async () => {
+      const { manager, warmPromptCache, recordCacheWarmStop } = createHarness({
+        ttl: "5m",
+        forkWarm: true,
+      });
+      // Sent at 4 minutes, and still unanswered when the cache runs out at 5.
+      warmPromptCache.mockReturnValueOnce(hangThen(6 * MINUTE, "unsent" as never));
+      manager.schedule("agent-1");
+
+      await vi.advanceTimersByTimeAsync(5 * MINUTE + 1000);
+      expect(recordCacheWarmStop).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(stopReasons(recordCacheWarmStop)).toEqual(["failed"]);
+    });
+
+    it("journals an account check that hangs past the expiry", async () => {
+      const { manager, recordCacheWarmStop } = createHarness({
+        ttl: "5m",
+        readAccountBlock: () => hangThen(2 * MINUTE, { reason: "unconfirmed", account: "" }),
+      });
+      manager.schedule("agent-1");
+
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(recordCacheWarmStop).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["off", { cacheWarm: false }],
+      ["busy", { lifecycle: "running" as const }],
+    ])("journals %s once when the cache runs out with no warm-up", async (reason, options) => {
+      const { manager, recordCacheWarmStop } = createHarness({ ttl: "5m", ...options });
+      manager.schedule("agent-1");
+      manager.schedule("agent-1");
+
+      await vi.advanceTimersByTimeAsync(5 * MINUTE - 1);
+      expect(recordCacheWarmStop).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(stopReasons(recordCacheWarmStop)).toEqual([reason]);
+    });
+
+    it("journals an agent that was closed while its cache was warm", async () => {
+      const { manager, agent, recordCacheWarmStop } = createHarness({ ttl: "5m" });
+      manager.schedule("agent-1");
+      agent.lifecycle = "closed";
+      manager.cancel("agent-1");
+
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(stopReasons(recordCacheWarmStop)).toEqual(["closed"]);
+    });
+
+    it("journals nothing while requests keep the cache warm", async () => {
+      const { manager, agent, recordCacheWarmStop } = createHarness({
+        ttl: "5m",
+        cacheWarm: false,
+      });
+      for (let request = 0; request < 4; request++) {
+        const before = agent.promptCache;
+        agent.promptCache = promptCacheAt(Date.now());
+        manager.onRequestRecorded("agent-1", before);
+        await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      }
+      expect(recordCacheWarmStop).not.toHaveBeenCalled();
+    });
+
+    it("journals a restart when the cache ran out before this daemon started", () => {
+      const { manager, agent, recordCacheWarmStop } = createHarness({
+        ttl: "5m",
+        requestAtMs: START - 20 * MINUTE,
+      });
+      const before = agent.promptCache;
+      agent.promptCache = promptCacheAt(START);
+      manager.onRequestRecorded("agent-1", before);
+
+      // An earlier daemon may have said why already; the journal then keeps that reason.
+      expect(recordCacheWarmStop).toHaveBeenCalledWith(
+        "agent-1",
+        { at: new Date(START - 15 * MINUTE).toISOString(), reason: "restart" },
+        { unlessStoppedSince: new Date(START - 20 * MINUTE).toISOString() },
+      );
     });
   });
 

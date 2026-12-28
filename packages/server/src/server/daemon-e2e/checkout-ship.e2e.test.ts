@@ -7,6 +7,7 @@ import { execSync } from "child_process";
 import {
   createDaemonTestContext,
   createTempGithubRepoName,
+  githubRepoTestsEnabled,
   type DaemonTestContext,
 } from "../test-utils/index.js";
 import {
@@ -52,6 +53,7 @@ function tmpCwd(prefix: string): string {
 }
 
 function hasGitHubCliAuth(): boolean {
+  if (!githubRepoTestsEnabled()) return false;
   try {
     execSync("gh auth status -h github.com", { stdio: "pipe" });
     return true;

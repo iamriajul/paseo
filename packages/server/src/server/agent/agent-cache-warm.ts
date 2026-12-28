@@ -243,13 +243,17 @@ function cacheExpiresAtMs(view: CacheWarmView): number | null {
 }
 
 /** Why no warm-up kept a cache that just expired, when nothing journaled a reason on the way. */
-function explainExpiry(view: CacheWarmView | null): CacheWarmStopReason {
+function explainExpiry(
+  view: CacheWarmView | null,
+  warmUpTurnRunning: boolean,
+): CacheWarmStopReason {
   if (!view || view.activity === "closed") return "closed";
   if (view.missBlocked) return "miss-limit";
   const windows = resolveCacheWarmWindows(view);
   if (!windows) return "off";
   if (view.pausedAfterCompaction) return "compacted";
   if (reachedCap(view, windows)) return "capped";
+  if (warmUpTurnRunning) return "failed";
   if (!view.forkWarm && view.activity === "busy") return "busy";
   return "late";
 }
@@ -520,6 +524,8 @@ export class AgentCacheWarmManager {
   private readonly stopRecordedFor = new Map<string, number>();
   /** Fires when an agent's cache runs out, to journal an expiry nothing else explained. */
   private readonly expiryTimers = new Map<string, { timeout: NodeJS.Timeout } & CacheStretch>();
+  /** The stretch each running warm-up started in, from its account check to its outcome. */
+  private readonly warmUpsRunning = new Map<string, { stretch: CacheStretch | null }>();
   /** Expiries before this happened, at least in part, while no daemon was watching. */
   private readonly startedAtMs: number;
 
@@ -631,10 +637,26 @@ export class AgentCacheWarmManager {
     this.stopRecordedFor.set(agentId, stretch.anchorMs);
     this.cancelExpiryTimer(agentId);
     this.logger.info({ agentId, ...stop }, "Cache warm-up stopped; the cache is left to expire");
-    this.agentManager.recordCacheWarmStop(agentId, {
-      at: new Date(this.now()).toISOString(),
-      ...stop,
+    this.journalStop(agentId, { at: new Date(this.now()).toISOString(), ...stop }, stretch);
+  }
+
+  /** An earlier daemon may have journaled a stretch it began in; the first reason stands. */
+  private journalStop(agentId: string, stop: CacheWarmStop, stretch: CacheStretch): void {
+    if (stretch.anchorMs >= this.startedAtMs) {
+      this.agentManager.recordCacheWarmStop(agentId, stop);
+      return;
+    }
+    this.agentManager.recordCacheWarmStop(agentId, stop, {
+      unlessStoppedSince: new Date(stretch.anchorMs).toISOString(),
     });
+  }
+
+  /** Journals why the cache ran out, unless a running warm-up can still give its own reason. */
+  private explainExpiredStretch(agentId: string, stretch: CacheStretch | null): void {
+    if (!stretch || stretch.expiresAtMs > this.now() || this.warmUpsRunning.has(agentId)) return;
+    const warmUpTurnRunning = this.agentManager.getAgent(agentId)?.activeTurnIsWarmPing ?? false;
+    const reason = explainExpiry(this.viewAgent(agentId), warmUpTurnRunning);
+    this.recordStop(agentId, { reason }, stretch);
   }
 
   /**
@@ -652,9 +674,7 @@ export class AgentCacheWarmManager {
     if (this.stopRecordedFor.get(agentId) === stretch.anchorMs) return;
     const timeout = setTimeout(() => {
       this.expiryTimers.delete(agentId);
-      // A warm-up still on its way journals its own failure.
-      if (this.pingsInFlight.has(agentId)) return;
-      this.recordStop(agentId, { reason: explainExpiry(this.viewAgent(agentId)) }, stretch);
+      this.explainExpiredStretch(agentId, stretch);
     }, stretch.expiresAtMs - this.now());
     timeout.unref?.();
     this.expiryTimers.set(agentId, { timeout, ...stretch });
@@ -667,8 +687,7 @@ export class AgentCacheWarmManager {
 
   /**
    * A cache that expired while the daemon was down had no timer. The request that then misses it
-   * is the first chance to say so. An earlier daemon may have journaled the reason already, so the
-   * journal keeps this one only when the stretch has none.
+   * is the first chance to say so.
    */
   private explainMissedExpiry(agentId: string, before: AgentPromptCacheState | undefined): void {
     const anchorMs = resolvePromptCacheAnchorMs({ promptCache: before });
@@ -679,11 +698,8 @@ export class AgentCacheWarmManager {
     if (expiresAtMs === null || expiresAtMs > this.now()) return;
     this.stopRecordedFor.set(agentId, anchorMs);
     const reason: CacheWarmStopReason = resolveCacheWarmWindows(view) ? "restart" : "off";
-    this.agentManager.recordCacheWarmStop(
-      agentId,
-      { at: new Date(expiresAtMs).toISOString(), reason },
-      { unlessStoppedSince: new Date(anchorMs).toISOString() },
-    );
+    const at = new Date(expiresAtMs).toISOString();
+    this.journalStop(agentId, { at, reason }, { anchorMs, expiresAtMs });
   }
 
   getPending(agentId: string): { scheduledFor: Date } | null {
@@ -782,10 +798,24 @@ export class AgentCacheWarmManager {
       return false;
     }
     this.activeTimers.delete(agentId);
+    const running = { stretch: this.warmStretch(agentId) };
+    this.warmUpsRunning.set(agentId, running);
+    try {
+      return await this.runDueWarmUp(agentId, expectedEpoch, running.stretch);
+    } finally {
+      // A later warm-up may have taken over while this one waited; the expiry is then its to explain.
+      if (this.warmUpsRunning.get(agentId) === running) this.warmUpsRunning.delete(agentId);
+      this.explainExpiredStretch(agentId, running.stretch);
+    }
+  }
 
+  private async runDueWarmUp(
+    agentId: string,
+    expectedEpoch: number,
+    stretch: CacheStretch | null,
+  ): Promise<boolean> {
     let decision = this.decide(agentId);
     if (sendsRequest(decision)) {
-      const stretch = this.warmStretch(agentId);
       const block = await this.checkAccount(agentId);
       // The read is a network call; anything that rescheduled meanwhile owns the agent now.
       if (this.agentEpochs.get(agentId) !== expectedEpoch) return false;

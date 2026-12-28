@@ -1531,8 +1531,8 @@ npx vitest run packages/server/src/server/agent/providers/claude/settings-argv.t
 A stop used to be journaled only while the cache was still warm. A 5m warm-up starts a minute before the expiry and a fork may run for two, so during a gateway outage on 28 December 2026 a fork failed after the expiry and its reason was dropped. A busy agent, a closed one, warm-up that was already off and a daemon that was down left no reason either.
 
 - A warm-up or an account check that outlives the cache still journals its reason for the stretch it started in (`recordStop` takes that stretch).
-- `AgentCacheWarmManager.watchExpiry` arms a timer at each stretch's expiry. If nothing was journaled by then, `explainExpiry` says why: `off`, `busy`, `closed`, `compacted`, `miss-limit`, `capped` or `late`. It survives `cancel`, because a closed agent's cache expires too.
-- No timer runs while the daemon is down, so the first request that misses afterwards journals `restart` (or `off`), dated at the expiry. The daemon before may already have given a reason; `unlessStoppedSince` keeps that one.
+- `AgentCacheWarmManager.watchExpiry` arms a timer at each stretch's expiry. If nothing was journaled by then, `explainExpiry` says why: `off`, `busy`, `closed`, `compacted`, `miss-limit`, `capped` or `late`. It waits for a warm-up that is still running, from its account check on, which then gives its own reason. It survives `cancel`, because a closed agent's cache expires too.
+- No timer runs while the daemon is down, so the first request that misses afterwards journals `restart` (or `off`), dated at the expiry. A stretch that began before the daemon started may already have a reason from the one before; `unlessStoppedSince` keeps that one on every path, because insights show the latest stop in a gap.
 
 An older app shows a reason it does not know with its generic wording.
 

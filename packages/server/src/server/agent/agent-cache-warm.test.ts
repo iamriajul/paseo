@@ -585,7 +585,47 @@ describe("AgentCacheWarmManager", () => {
       manager.schedule("agent-1");
 
       await vi.advanceTimersByTimeAsync(10 * MINUTE);
-      expect(recordCacheWarmStop).toHaveBeenCalledTimes(1);
+      expect(stopReasons(recordCacheWarmStop)).toEqual(["unconfirmed"]);
+    });
+
+    it("journals a check that clears only after the expiry", async () => {
+      const { manager, sendPrompt, recordCacheWarmStop } = createHarness({
+        ttl: "5m",
+        readAccountBlock: () => hangThen(2 * MINUTE, null),
+      });
+      manager.schedule("agent-1");
+
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(sendPrompt).not.toHaveBeenCalled();
+      expect(stopReasons(recordCacheWarmStop)).toEqual(["late"]);
+    });
+
+    it("journals a fork that missed the cache and came back after the expiry", async () => {
+      const { manager, warmPromptCache, recordCacheWarmStop } = createHarness({
+        ttl: "5m",
+        forkWarm: true,
+      });
+      warmPromptCache.mockReturnValueOnce(hangThen(6 * MINUTE, "missed" as never));
+      manager.schedule("agent-1");
+
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(stopReasons(recordCacheWarmStop)).toEqual(["late"]);
+    });
+
+    it("lets an earlier daemon's reason stand for a cache still warm after a restart", async () => {
+      const { manager, recordCacheWarmStop } = createHarness({
+        ttl: "5m",
+        cacheWarm: false,
+        requestAtMs: START - MINUTE,
+      });
+      manager.schedule("agent-1");
+
+      await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      expect(recordCacheWarmStop).toHaveBeenCalledWith(
+        "agent-1",
+        { at: new Date(START + 4 * MINUTE).toISOString(), reason: "off" },
+        { unlessStoppedSince: new Date(START - MINUTE).toISOString() },
+      );
     });
 
     it.each([

@@ -2259,8 +2259,14 @@ test("finalize publishes a release with no desktop targets and does not publish 
 });
 
 test("the fork's GPUI release builds and signs exactly as official's Nightly GPUI job", () => {
-  const steps = (file) => loadWorkflowYaml(`.github/workflows/${file}`).jobs["gpui-macos"].steps;
-  const nightly = steps("nightly.yml").filter(
+  const job = (file) => loadWorkflowYaml(`.github/workflows/${file}`).jobs["gpui-macos"];
+  assert.deepEqual(job("gpui-release.yml").env, job("nightly.yml").env);
+  // The release job adds only the MACOS_RUNNER variable.
+  assert.equal(
+    job("gpui-release.yml")["runs-on"],
+    `\${{ vars.MACOS_RUNNER || '${job("nightly.yml")["runs-on"]}' }}`,
+  );
+  const nightly = job("nightly.yml").steps.filter(
     (step) =>
       step.name !== "Verify checked-out Nightly commit" &&
       step.name !== "Upload macOS GPUI artifact" &&
@@ -2268,7 +2274,7 @@ test("the fork's GPUI release builds and signs exactly as official's Nightly GPU
   );
   assert.ok(nightly.length >= 10);
 
-  const release = steps("gpui-release.yml");
+  const release = job("gpui-release.yml").steps;
   const first = release.findIndex((step) => step.uses?.startsWith("actions/setup-node@"));
   const shared = release
     .slice(first)

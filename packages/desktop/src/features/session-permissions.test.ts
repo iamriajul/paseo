@@ -338,7 +338,11 @@ describe("main app session permissions", () => {
   it("lets the app write a file picked in a save dialog, which Electron checks without a window", () => {
     const fake = createFakeSession();
     installAppSessionPermissions(fake.session, { trustedOrigin: "paseo://app" });
-    const writable = { isMainFrame: false, fileAccessType: "writable", filePath: "/tmp/clip.mp4" };
+    const writable = {
+      isMainFrame: false,
+      fileAccessType: "writable" as const,
+      filePath: "/tmp/clip.mp4",
+    };
 
     expect(
       fake.check(null, "fileSystem", "paseo://app/", { ...writable, isDirectory: false }),
@@ -346,6 +350,13 @@ describe("main app session permissions", () => {
     expect(fake.check(null, "fileSystem", "paseo://app/", { ...writable, isDirectory: true })).toBe(
       false,
     );
+    expect(
+      fake.check(null, "fileSystem", "paseo://app/", {
+        ...writable,
+        fileAccessType: "readable",
+        isDirectory: false,
+      }),
+    ).toBe(false);
     for (const origin of ["https://example.com/", "null", ""]) {
       expect(fake.check(null, "fileSystem", origin, { ...writable, isDirectory: false })).toBe(
         false,

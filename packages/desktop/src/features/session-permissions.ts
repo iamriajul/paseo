@@ -78,11 +78,12 @@ function isTrustedAppMainFrame(input: {
  */
 function isTrustedFileWrite(
   requestingOrigin: string,
-  details: { isDirectory?: boolean },
+  details: { isDirectory?: boolean; fileAccessType?: "writable" | "readable" },
   trustedOrigin: string | null,
 ): boolean {
   return (
     trustedOrigin !== null &&
+    details.fileAccessType === "writable" &&
     details.isDirectory === false &&
     extractOrigin(requestingOrigin) === trustedOrigin
   );

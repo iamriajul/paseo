@@ -267,7 +267,11 @@ jobs:
         if: env.SHOULD_PUBLISH == 'true' && env.IS_SMOKE_TAG != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/upload-release-assets.mjs "$RELEASE_TAG" "$RUNNER_TEMP/gpui-experimental-macos-arm64" "${{ github.repository }}"
+        run: |
+          set -euo pipefail
+          # See docs/fork-decisions.md#release-single-creator.
+          node scripts/github-release.mjs --repo "${{ github.repository }}" --tag "$RELEASE_TAG" --ensure
+          node scripts/upload-release-assets.mjs "$RELEASE_TAG" "$RUNNER_TEMP/gpui-experimental-macos-arm64" "${{ github.repository }}"
 
       - name: Upload the DMG to the workflow run
         if: env.SHOULD_PUBLISH != 'true'

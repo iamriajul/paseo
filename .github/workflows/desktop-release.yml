@@ -48,7 +48,7 @@ on:
       rollout_hours:
         description: "Rollout duration in hours: a 5% canary hold, then a ramp to 100%. Use 0 to admit everyone at once."
         required: false
-        default: "18"
+        default: "0"
         type: string
       nightly_version:
         description: "Set by the Nightly workflow. Builds this Nightly version into workflow artifacts and never publishes."
@@ -66,7 +66,7 @@ env:
   # A Nightly build only produces workflow artifacts. The Nightly workflow owns its release.
   SHOULD_PUBLISH: ${{ github.event_name != 'workflow_dispatch' || (github.event.inputs.publish != 'false' && !github.event.inputs.nightly_version) }}
   NIGHTLY_VERSION: ${{ github.event.inputs.nightly_version }}
-  ROLLOUT_HOURS: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.rollout_hours || '18' }}
+  ROLLOUT_HOURS: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.rollout_hours || '0' }}
   DESKTOP_PACKAGE_PATH: "packages/desktop"
   PASEO_UPDATE_GITHUB_OWNER: ${{ github.repository_owner }}
   PASEO_UPDATE_GITHUB_REPO: ${{ github.event.repository.name }}

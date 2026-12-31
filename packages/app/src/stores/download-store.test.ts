@@ -217,19 +217,23 @@ describe("download store streamed session downloads", () => {
     expect(destination.events.at(-1)).toMatchObject({ type: "abort" });
   });
 
-  it("keeps the HTTP route on directTcp even when the daemon can stream", async () => {
+  it("streams over a direct connection too, where a proxy may refuse the page's HTTP request", async () => {
     const destination = memoryDownloadDestination();
     const { done, token } = start({
       activeConnectionId: localTcpConnection.id,
-      open: async () => {
-        throw new Error("must not stream");
-      },
+      open: async () =>
+        fakeDownloadStream([FILE_BYTES], {
+          fileName: FILE_NAME,
+          mimeType: MIME_TYPE,
+          size: FILE_BYTES.byteLength,
+        }).stream,
       destination,
     });
     await done;
 
-    expect(token.requested).toEqual([FILE_PATH]);
-    expect(destination.events).toEqual([]);
+    expect(activeDownload()).toMatchObject({ status: "complete", fileName: FILE_NAME });
+    expect(Uint8Array.from(destination.bytes())).toEqual(FILE_BYTES);
+    expect(token.requested).toEqual([]);
   });
 });
 

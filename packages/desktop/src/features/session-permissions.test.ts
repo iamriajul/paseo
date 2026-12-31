@@ -36,7 +36,7 @@ function createFakeSession() {
   };
 
   function check(
-    webContents: { getType: () => string } | null,
+    webContents: { getType: () => string } | null | null,
     permission: string,
     requestingOrigin: string,
     details: {
@@ -45,6 +45,9 @@ function createFakeSession() {
       securityOrigin?: string;
       embeddingOrigin?: string;
       mediaType?: "video" | "audio" | "unknown";
+      isDirectory?: boolean;
+      fileAccessType?: "writable" | "readable";
+      filePath?: string;
     } = { isMainFrame: true },
   ): boolean {
     if (!checkHandler) {
@@ -329,6 +332,24 @@ describe("main app session permissions", () => {
           securityOrigin: "paseo://app/",
         }),
       ).toBe(true);
+    }
+  });
+
+  it("lets the app write a file picked in a save dialog, which Electron checks without a window", () => {
+    const fake = createFakeSession();
+    installAppSessionPermissions(fake.session, { trustedOrigin: "paseo://app" });
+    const writable = { isMainFrame: false, fileAccessType: "writable", filePath: "/tmp/clip.mp4" };
+
+    expect(
+      fake.check(null, "fileSystem", "paseo://app/", { ...writable, isDirectory: false }),
+    ).toBe(true);
+    expect(fake.check(null, "fileSystem", "paseo://app/", { ...writable, isDirectory: true })).toBe(
+      false,
+    );
+    for (const origin of ["https://example.com/", "null", ""]) {
+      expect(fake.check(null, "fileSystem", origin, { ...writable, isDirectory: false })).toBe(
+        false,
+      );
     }
   });
 

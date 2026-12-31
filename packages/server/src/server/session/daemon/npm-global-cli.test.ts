@@ -98,17 +98,20 @@ describe("DefaultNpmGlobalPaseoCli", () => {
     ]);
   });
 
-  test("runs the global install command for the latest cli", async () => {
+  test("installs the package the release lookup names", async () => {
     const calls: CommandCall[] = [];
-    const cli = new DefaultNpmGlobalPaseoCli(async (command, args, options) => {
-      calls.push({
-        command,
-        args,
-        timeout: options?.timeout,
-        maxBuffer: options?.maxBuffer,
-      });
-      return { exitCode: 0, stdout: "changed 42 packages", stderr: "" };
-    });
+    const cli = new DefaultNpmGlobalPaseoCli(
+      async (command, args, options) => {
+        calls.push({
+          command,
+          args,
+          timeout: options?.timeout,
+          maxBuffer: options?.maxBuffer,
+        });
+        return { exitCode: 0, stdout: "changed 42 packages", stderr: "" };
+      },
+      async (distTag) => `https://example.test/${distTag}.tgz`,
+    );
 
     await expect(cli.install("latest")).resolves.toEqual({
       exitCode: 0,
@@ -118,7 +121,7 @@ describe("DefaultNpmGlobalPaseoCli", () => {
     expect(calls).toEqual([
       {
         command: "npm",
-        args: ["install", "-g", "@getpaseo/cli@latest"],
+        args: ["install", "-g", "https://example.test/latest.tgz"],
         timeout: 300_000,
         maxBuffer: 10 * 1024 * 1024,
       },

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { RELEASE_REPOSITORY } from "@getpaseo/protocol/release-repository";
 import { parseChangelog, type ChangelogRelease } from "./parse-changelog";
 
-const CHANGELOG_URL = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
+const CHANGELOG_URL = `https://raw.githubusercontent.com/${RELEASE_REPOSITORY.owner}/${RELEASE_REPOSITORY.repo}/main/CHANGELOG.md`;
 
 export type ChangelogState =
   | { status: "loading" }

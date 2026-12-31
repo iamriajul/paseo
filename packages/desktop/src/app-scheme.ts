@@ -22,6 +22,26 @@ export const APP_PRIVILEGED_SCHEME: CustomScheme = {
   },
 };
 
+/** The media player's document; packages/app/src/file-panels/media/stream-server.web.ts loads it. */
+const MEDIA_PLAYER_FRAME_PATH = "/media-stream/frame.html";
+
+/**
+ * Whether a subframe may load `url`. The app's own pages must not open inside a frame (a rendered
+ * HTML file could embed them), and neither may local files. The media player's document is the
+ * exception: it runs no script, and playback needs a frame inside its service worker's scope.
+ */
+export function isAllowedSubframeUrl(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === "file:") return false;
+  if (parsed.protocol !== `${APP_SCHEME}:`) return true;
+  return parsed.hostname === "app" && parsed.pathname === MEDIA_PLAYER_FRAME_PATH;
+}
+
 export interface AppProtocolHandlerOptions {
   appDistDir: string;
   fetchFile: (fileUrl: string) => Promise<Response> | Response;

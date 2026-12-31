@@ -73,12 +73,16 @@ npx vitest run --config packages/server/vitest.config.ts packages/server/src/ser
 
 Upstream's file panel catalog has no media panel, so every `.mp4`, `.webm`, `.mov` or `.mp3` showed "Binary preview unavailable". The fork adds `builtin:media` (`file-panels/media/`), a fallback panel like `pdf-file-preview`, for the formats in `media/formats.ts`. It does not read the file whole: `fs.download.open` takes an optional `offset` and `length` for a file (`messages.ts`, `workspace-files-session.ts`), advertised as `server_info.features.downloadRange`, and the panel reads only the ranges the player asks for. Web and Electron play through a service worker scoped to `/media-stream/` (`packages/app/public/media-stream/`), which turns the player's Range requests into those reads. Electron's `paseo://` scheme needs `allowServiceWorkers` in `packages/desktop/src/app-scheme.ts` for that; without it registration fails with "The URL protocol of the current origin ('paseo://app') is not supported". iOS and Android stream the file into the app cache and play it with `expo-video`, a new native dependency. How it fits together, and why, is in [File preview](file-preview.md#audio-and-video).
 
+Official blocks every `paseo:` subframe in Electron (`will-frame-navigate` in `main.ts`, since December 2026), so a page an agent wrote cannot embed the app. The player's document is such a subframe, and with it blocked the host was never asked for a byte. `isAllowedSubframeUrl` lets that one page through.
+
 ```bash
 npm test --workspace=@getpaseo/app -- src/file-panels/fork-builtin-panels.test.ts src/file-panels/media/range.test.ts src/file-panels/media/range-reader.test.ts --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/files/workspace-files-session.test.ts -t "byte range" --bail=1
 grep -q '"builtin:media": MediaPanel' packages/app/src/file-panels/builtin.tsx
 grep -q "downloadRange: true" packages/server/src/server/websocket-server.ts
 grep -q "allowServiceWorkers: true" packages/desktop/src/app-scheme.ts
+npx vitest run packages/desktop/src/app-scheme.test.ts --bail=1
+grep -q "isAllowedSubframeUrl(event.url)" packages/desktop/src/main.ts
 grep -q '"expo-video"' packages/app/package.json
 test -f packages/app/public/media-stream/sw.js
 ```
@@ -1754,7 +1758,7 @@ grep -q 'Traffic since the hold' packages/app/e2e/support/helpers/daemon-websock
 
 ## release-targets
 
-**release tags build only the targets `RELEASE_TARGETS` enables: macOS Apple silicon, the Android APK and the npm packages by default**
+**release tags build only the targets `RELEASE_TARGETS` enables: macOS Apple silicon, the experimental GPUI app for it, the Android APK and the npm packages by default**
 
 Only `getpaseo/paseo` publishes the official packages to the npm registry. Fork tags use `npm-global-install-release.yml` to stamp the fork version and attach installable tarballs to GitHub Releases.
 
@@ -1767,6 +1771,47 @@ node --test scripts/release-triggers.test.mjs
 node --test --test-name-pattern "RELEASE_TARGETS|release target|finalize|preserving release architectures|MACOS_RUNNER" scripts/ci-workflow.test.mjs
 npx vitest run scripts/merge-mac-manifest.test.mjs scripts/validate-desktop-manifests.test.mjs --bail=1
 grep -q 'npx vitest run scripts/merge-mac-manifest.test.mjs' .github/workflows/ci.yml
+```
+
+## gpui-release
+
+**a stable release carries the experimental GPUI app for Apple silicon**
+
+Official builds the GPUI app only inside its Nightly prereleases, and this fork publishes no Nightlies. `gpui-release.yml` builds `Paseo-GPUI-NATIVE-EXPERIMENTAL-macOS-arm64-<version>.dmg` from a `vX.Y.Z` tag, as the `gpui-macos-arm64` [release target](fork-release.md#release-targets), and attaches it to the release. It is a workflow of its own because the build takes 30 to 55 minutes and depends on young native packages: when it fails, the release is complete without it. The build, signing and notarization steps are copies of `nightly.yml`'s `gpui-macos` job, since that file is official's and has no reusable job; the proof compares the two step by step, so an official change to one shows up on the next sync.
+
+GPUI has no web view and none of our native players, and the fork uses them where official does not: the phone source editor, Office, PDF, media and task video previews. Each has a `.gpui.tsx` variant that says it is not available, and Source shows files read-only as official's does (`source/editor/availability.gpui.ts`). `npm run gpui:bundle` refuses a bundle with a web view in it, but only by hand; the test below catches a new one in CI.
+
+```bash
+node --test --test-name-pattern "GPUI release|release target" scripts/ci-workflow.test.mjs
+npm test --workspace=@getpaseo/app -- src/constants/gpui-web-views.test.ts --bail=1
+grep -q "hasSourceEditor && size" packages/app/src/file-panels/source/panel.tsx
+node --test scripts/release-triggers.test.mjs
+```
+
+## updates-from-fork-releases
+
+**the desktop app, a host's Update button, download links and the changelog use the fork's releases**
+
+Official names `getpaseo/paseo` in each of these. The desktop build passes the fork's repository to electron-builder, but since official's Nightly work (v0.22.0) `configureAppUpdateFeed` calls `setFeedURL` with its own constant, which overrides that, so the Mac app offered official releases and never the fork's. A host's Update button ran `npm install -g @getpaseo/cli@latest`, and the npm registry's package is official Paseo, so pressing it would have replaced the fork's daemon. `packages/protocol/src/release-repository.ts` now names the repository once. The host asks GitHub for the newest release (`fork-release-cli.ts`) and installs that release's CLI tarball, whose `@getpaseo/*` dependencies point at the same release; a host on a Nightly gets an error, because the fork has none.
+
+Desktop releases are no longer paced: official spreads a release over 18 hours so a bad build reaches few users first, and with one user that is only a delay. The `rollout_hours` input still paces a manual run.
+
+```bash
+npx vitest run packages/desktop/src/features/app-update-feed.test.ts --bail=1
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/session/daemon/fork-release-cli.test.ts packages/server/src/server/session/daemon/npm-global-cli.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/desktop/updates/desktop-updates.test.ts --bail=1
+node --test --test-name-pattern "reaches every install at once" scripts/ci-workflow.test.mjs
+grep -q "RELEASE_REPOSITORY.owner" packages/app/src/changelog/internal/changelog-source.ts
+```
+
+## desktop-file-saving
+
+**the desktop app may write the file you pick in a save dialog**
+
+Since official's deny-by-default permissions (December 2026), the app's session allows a short list, and only for a check that names the app's main frame. Downloads stream into the file from `showSaveFilePicker` ([files-folder-download](#files-folder-download)), and `createWritable` then asks Electron for `fileSystem` with no `webContents` and `isMainFrame: false`, so the answer was always no: the save dialog closed, left an empty file, and the download failed. `isTrustedFileWrite` in `session-permissions.ts` allows it for one file, never a folder, from the app's own origin. Official downloads through a link, so it never asks.
+
+```bash
+npx vitest run packages/desktop/src/features/session-permissions.test.ts --bail=1
 ```
 
 ## release-single-creator
@@ -2137,7 +2182,7 @@ grep -q "serverBrowserChromeHeadlessOnly:" packages/server/src/server/websocket-
 
 Files can download any folder row (Download as ZIP in its context menu, tree and grid) and the open folder (the header's Download button: the root in the tree, the current folder in the grid). The daemon streams a zip named after the folder, with entries under one top folder of that name. The zip holds what Files lists (dot-named entries follow the hidden-files toggle), resolves file symlinks only inside the workspace, skips folder symlinks, special files, unreadable entries and entries that vanish mid-walk, retries when the host runs out of descriptors (EMFILE/ENFILE) instead of dropping the entry, and opens one file at a time (`file-download/folder-zip.ts`, yazl for Zip64). Any other failure ends the zip with a message that names the entry and the reason, and `/api/files/download` returns that message instead of a generic one.
 
-Over a direct TCP connection the client gets a token from `fs.folder.get_download_token.request` and the browser or native downloader fetches `/api/files/download` (the token store now carries a `kind`). Over relay, SSH, socket or pipe, files and folders both use `fs.download.open/read/close`: the client pulls a slice at a time (2 MB, three reads in flight) and asks for the next only after writing the last, so neither the app nor the daemon holds more than the slices in flight (`file-download/session-downloads.ts`, `DaemonClient.openDownloadStream`). This replaces the session path's whole-file read and its 64 MB cap, which stays only for daemons without `server_info.features.downloadStream` and for task attachments. `SessionDelivery.authorizeFileReply` admits `fs.download.read.request` next to `file_explorer_request`: without it a modern client receives none of a slice's frames and fails with "Download incomplete".
+Over a direct TCP connection the iOS and Android apps get a token from `fs.folder.get_download_token.request` and the native downloader fetches `/api/files/download` (the token store now carries a `kind`). Over relay, SSH, socket or pipe, and on web and Electron over every connection, files and folders use `fs.download.open/read/close`: the client pulls a slice at a time (2 MB, three reads in flight) and asks for the next only after writing the last, so neither the app nor the daemon holds more than the slices in flight (`file-download/session-downloads.ts`, `DaemonClient.openDownloadStream`). This replaces the session path's whole-file read and its 64 MB cap, which stays only for daemons without `server_info.features.downloadStream` and for task attachments. `SessionDelivery.authorizeFileReply` admits `fs.download.read.request` next to `file_explorer_request`: without it a modern client receives none of a slice's frames and fails with "Download incomplete".
 
 Where the app writes each slice (`packages/app/src/downloads/download-destination*.ts`): iOS and Android append to a cache file through one `expo-file-system` handle, then share it as before. Web uses File System Access (`showSaveFilePicker`) where it exists, which covers Chrome and Edge on desktop and Electron, so Electron never reaches the service worker below (its `paseo://` scheme could not host one until [media-file-preview](#media-file-preview) allowed it). Other browsers in a secure context (Chrome on Android, Firefox, Safari) get a service worker scoped to `/download-stream/` that answers a hidden iframe with a streamed attachment, so the browser's own download manager writes the file. A plain-HTTP LAN origin without File System Access still builds a Blob, capped at 64 MB. The toast shows progress (bytes and speed when the total is unknown) and a cancel button; cancelling or failing deletes the partial file and closes the daemon's stream.
 

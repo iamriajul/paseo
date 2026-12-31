@@ -125,8 +125,10 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
     }));
 
     const downloadTarget = resolveDaemonDownloadTarget(daemonProfile, activeConnectionId);
-    if (!downloadTarget && openStream) {
+    if (openStream && (isWeb || !downloadTarget)) {
       // Relay, SSH, socket and pipe hosts have no HTTP endpoint (#543): stream over the session.
+      // Fork: a page streams from a direct host too. A proxy in front of the host carries the
+      // WebSocket, but CORS or its login page can refuse the page's HTTP request.
       await streamSessionDownload({ id, fileName, open: openStream, prepareDestination });
       return;
     }

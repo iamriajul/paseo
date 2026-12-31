@@ -154,7 +154,12 @@ import {
   type PaseoInternalLinkTarget,
 } from "@getpaseo/protocol/internal-link";
 import { InternalNavigationInbox, parseInternalLinkFromArgv } from "./agent-navigation.js";
-import { APP_PRIVILEGED_SCHEME, APP_SCHEME, createAppProtocolHandler } from "./app-scheme.js";
+import {
+  APP_PRIVILEGED_SCHEME,
+  APP_SCHEME,
+  createAppProtocolHandler,
+  isAllowedSubframeUrl,
+} from "./app-scheme.js";
 
 const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
 const PASEO_DEBUG = process.env.PASEO_DEBUG === "1";
@@ -1217,15 +1222,7 @@ async function createWindow(
     );
   });
   mainWindow.webContents.on("will-frame-navigate", (event) => {
-    if (event.isMainFrame) {
-      return;
-    }
-    try {
-      const frameProtocol = new URL(event.url).protocol.toLowerCase();
-      if (frameProtocol === `${APP_SCHEME}:` || frameProtocol === "file:") {
-        event.preventDefault();
-      }
-    } catch {
+    if (!event.isMainFrame && !isAllowedSubframeUrl(event.url)) {
       event.preventDefault();
     }
   });

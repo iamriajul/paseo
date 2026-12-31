@@ -71,6 +71,23 @@ function isTrustedAppMainFrame(input: {
   return extractOrigin(input.originCandidate) === input.trustedOrigin;
 }
 
+/**
+ * Fork: saving a download writes to the file picked in the save dialog. Electron runs this check
+ * with no webContents and `isMainFrame: false`, so only the origin identifies the app. The app's
+ * subframes are sandboxed: they run no script or have an opaque origin.
+ */
+function isTrustedFileWrite(
+  requestingOrigin: string,
+  details: { isDirectory?: boolean },
+  trustedOrigin: string | null,
+): boolean {
+  return (
+    trustedOrigin !== null &&
+    details.isDirectory === false &&
+    extractOrigin(requestingOrigin) === trustedOrigin
+  );
+}
+
 function isAudioOnlyMediaRequest(mediaTypes: unknown): boolean {
   return (
     Array.isArray(mediaTypes) &&
@@ -136,6 +153,9 @@ export function installAppSessionPermissions(
   configuredSessionPolicies.set(targetSession, "app");
 
   targetSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    if (permission === "fileSystem") {
+      return isTrustedFileWrite(requestingOrigin, details, options.trustedOrigin);
+    }
     if (
       !isTrustedAppMainFrame({
         webContents,

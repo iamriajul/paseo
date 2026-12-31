@@ -156,19 +156,22 @@ describe("DaemonSelfUpdater", () => {
     mkdirSync(packagePath, { recursive: true });
     const installs: string[] = [];
     for (const version of ["0.21.4-nightly.20261214.1", "0.21.3"]) {
-      const npm = new DefaultNpmGlobalPaseoCli(async (_command, args) => {
-        if (args.includes("install")) {
-          installs.push(args[2]);
-        }
-        return {
-          exitCode: 0,
-          stderr: "",
-          stdout: JSON.stringify({
-            path: root,
-            dependencies: { "@getpaseo/cli": { version, path: packagePath } },
-          }),
-        };
-      });
+      const npm = new DefaultNpmGlobalPaseoCli(
+        async (_command, args) => {
+          if (args.includes("install")) {
+            installs.push(args[2]);
+          }
+          return {
+            exitCode: 0,
+            stderr: "",
+            stdout: JSON.stringify({
+              path: root,
+              dependencies: { "@getpaseo/cli": { version, path: packagePath } },
+            }),
+          };
+        },
+        async (distTag) => `@getpaseo/cli@${distTag}`,
+      );
       const { result } = await runUpdate({
         runtime: {
           npm,

@@ -90,6 +90,8 @@ packages/protocol/src/generated/validation/message-defaults.ts
 packages/protocol/codegen/generated/
 
 /artifacts
+# The GPUI build output (scripts/gpui.mjs); a bundle is about 100 MB.
+/.artifacts
 packages/desktop/.cache/
 packages/desktop/src-tauri/resources/managed-runtime/
 app.json

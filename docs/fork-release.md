@@ -22,7 +22,7 @@ After the tag is on `main`, the tag-triggered workflows build the [release targe
 
 ## Release targets
 
-The `RELEASE_TARGETS` repository variable lists what a `vX.Y.Z` tag builds, comma-separated. When it is unset, a tag builds `desktop-macos-arm64,android-apk,npm`. Keep `npm` in any value you set: a daemon or CLI installed with npm (for example on a remote dev box) updates from those release tarballs, and v0.15.904 and v0.15.905 shipped without them because the default then left `npm` out.
+The `RELEASE_TARGETS` repository variable lists what a `vX.Y.Z` tag builds, comma-separated. When it is unset, a tag builds `desktop-macos-arm64,gpui-macos-arm64,android-apk,npm`. Keep `npm` in any value you set: a daemon or CLI installed with npm (for example on a remote dev box) updates from those release tarballs, and v0.15.904 and v0.15.905 shipped without them because the default then left `npm` out.
 
 | Target                   | Builds                                                         | Workflow                         |
 | ------------------------ | -------------------------------------------------------------- | -------------------------------- |
@@ -30,6 +30,7 @@ The `RELEASE_TARGETS` repository variable lists what a `vX.Y.Z` tag builds, comm
 | `desktop-macos-x64`      | macOS Intel `.dmg`/`.zip`, about 25 minutes on a scarce runner | `desktop-release.yml`            |
 | `desktop-windows`        | Windows x64 and arm64 installers                               | `desktop-release.yml`            |
 | `desktop-linux`          | Linux AppImage, `.deb`, `.rpm`, tarball                        | `desktop-release.yml`            |
+| `gpui-macos-arm64`       | Experimental GPUI `.dmg` for Apple silicon, 30 to 55 minutes   | `gpui-release.yml`               |
 | `android-apk`            | `paseo-vX.Y.Z-android.apk`                                     | `android-apk-release.yml`        |
 | `android-browser-native` | The Browser proxy's Kotlin tests and debug build (no artifact) | `android-browser-native.yml`     |
 | `docker`                 | `ghcr.io/<fork-owner>/paseo:<version>`                         | `docker.yml`                     |
@@ -46,7 +47,7 @@ gh variable delete RELEASE_TARGETS --repo iamriajul/paseo   # back to the defaul
 
 Explicit requests build what they name, whatever the variable says:
 
-- Dispatching `docker.yml`, `npm-global-install-release.yml`, `android-apk-release.yml`, or `android-browser-native.yml` builds that target.
+- Dispatching `gpui-release.yml`, `docker.yml`, `npm-global-install-release.yml`, `android-apk-release.yml`, or `android-browser-native.yml` builds that target.
 - Dispatching `desktop-release.yml` with `platform` set to `macos`, `linux`, or `windows` builds that platform, both arches for `macos`. Its `targets` input overrides the variable for one run, for example `desktop-macos-x64` to add an Intel build to an existing release.
 - `desktop-v*`, `desktop-<os>-v*`, and `android-v*` tags build their platform.
 
@@ -85,7 +86,7 @@ gh variable delete ANDROID_RUNNER --repo iamriajul/paseo                        
 - npm global-install tarballs are published to the fork's GitHub Releases.
 - The build stamps package versions inside CI from the release version you choose, so fork-only releases do not require committing package-version churn.
 
-The desktop app's updater metadata is generated from the repository running the workflow. A build produced in `your-user/paseo` checks `your-user/paseo` for updates, not `getpaseo/paseo`.
+The desktop app's updater metadata is generated from the repository running the workflow. The app reads the repository in `packages/protocol/src/release-repository.ts` for updates, and so does a host's Update button; change it there when you publish from another fork. Installs from before this was fixed (v0.22.908 and older) look at official Paseo: install the next DMG by hand once. See [updates-from-fork-releases](fork-decisions.md#updates-from-fork-releases).
 
 By default, fork desktop builds keep the official desktop app ID (`sh.paseo.desktop`) so personal releases stay close to upstream. Override with `PASEO_DESKTOP_APP_ID` only when a fork intentionally needs a distinct app id.
 

@@ -888,7 +888,9 @@ test("desktop release creates release-manifests before entering it and uses the 
   assert.match(workflow, /mkdir -p release-manifests\s*\n\s+cd release-manifests/);
 });
 
-test("desktop release stamps an 18-hour rollout on a tag push and by default on a manual run", () => {
+// Fork: official paces a release over 18 hours to find a bad build before most users have it.
+// This fork has one user, so a paced release only arrives late.
+test("desktop release reaches every install at once on a tag push and by default on a manual run", () => {
   const workflow = readFileSync(new URL(".github/workflows/desktop-release.yml", repoRoot), "utf8");
   const manualRunDefault = /\n {6}rollout_hours:\n(?: {8}.*\n)*? {8}default: "(\d+)"/.exec(
     workflow,
@@ -896,8 +898,8 @@ test("desktop release stamps an 18-hour rollout on a tag push and by default on 
   const tagPushDefault =
     /\n {2}ROLLOUT_HOURS: \$\{\{.*inputs\.rollout_hours \|\| '(\d+)' \}\}/.exec(workflow);
 
-  assert.equal(manualRunDefault?.[1], "18");
-  assert.equal(tagPushDefault?.[1], "18");
+  assert.equal(manualRunDefault?.[1], "0");
+  assert.equal(tagPushDefault?.[1], "0");
 });
 
 test("macOS release xcrun wrapper retries transient stapling and notarization failures without rebuilding", async (t) => {
@@ -1792,7 +1794,12 @@ function releaseTargetOutputs(enabled) {
 }
 
 test("release tags build only macOS arm64, the Android APK and the npm packages unless RELEASE_TARGETS says otherwise", () => {
-  assert.deepEqual(DEFAULT_RELEASE_TARGETS, ["desktop-macos-arm64", "android-apk", "npm"]);
+  assert.deepEqual(DEFAULT_RELEASE_TARGETS, [
+    "desktop-macos-arm64",
+    "gpui-macos-arm64",
+    "android-apk",
+    "npm",
+  ]);
   for (const variable of [undefined, "", "  "]) {
     assert.deepEqual(resolveReleaseTargets({ variable }), DEFAULT_RELEASE_TARGETS);
   }
@@ -1875,6 +1882,7 @@ test("every tag-triggered build job waits on its release target before a runner 
       "android-browser-native",
       "needs.release-targets.outputs.android-browser-native == 'true'",
     ],
+    ["gpui-release.yml", "gpui-macos", "needs.release-targets.outputs.gpui-macos-arm64 == 'true'"],
     [
       "npm-global-install-release.yml",
       "package-npm-global-install",
@@ -1894,6 +1902,7 @@ test("every tag-triggered build job waits on its release target before a runner 
     "desktop-release.yml",
     "android-apk-release.yml",
     "android-browser-native.yml",
+    "gpui-release.yml",
     "npm-global-install-release.yml",
     "docker.yml",
   ]) {
@@ -2247,4 +2256,23 @@ test("finalize publishes a release with no desktop targets and does not publish 
   assert.equal(missing.status, 1, missing.output);
   assert.match(missing.output, /Missing updater manifests: latest-linux\.yml/);
   assert.ok(!published(missing.calls));
+});
+
+test("the fork's GPUI release builds and signs exactly as official's Nightly GPUI job", () => {
+  const steps = (file) => loadWorkflowYaml(`.github/workflows/${file}`).jobs["gpui-macos"].steps;
+  const nightly = steps("nightly.yml").filter(
+    (step) =>
+      step.name !== "Verify checked-out Nightly commit" &&
+      step.name !== "Upload macOS GPUI artifact" &&
+      !step.uses?.startsWith("actions/checkout@"),
+  );
+  assert.ok(nightly.length >= 10);
+
+  const release = steps("gpui-release.yml");
+  const first = release.findIndex((step) => step.uses?.startsWith("actions/setup-node@"));
+  const shared = release
+    .slice(first)
+    .filter((step) => step.name !== "Stamp package versions from tag")
+    .slice(0, nightly.length);
+  assert.deepEqual(shared, nightly);
 });

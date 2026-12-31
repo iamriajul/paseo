@@ -236,7 +236,23 @@ describe("download store streamed session downloads", () => {
     expect(destination.events).toEqual([]);
   });
 
-  it("reads over the session when a proxy refuses the page's HTTP request", async () => {
+  it.each<[string, () => Promise<Response>]>([
+    ["refuses the page's request", async () => Promise.reject(new TypeError("Failed to fetch"))],
+    [
+      "answers with a page of its own",
+      async () =>
+        new Response("<h1>401</h1>", { status: 401, headers: { "Content-Type": "text/html" } }),
+    ],
+    [
+      "drops the connection inside the file",
+      async () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.error(new TypeError("network error")),
+          }),
+        ),
+    ],
+  ])("reads over the session when a proxy %s", async (_case, fetchFile) => {
     const destination = memoryDownloadDestination();
     let opened = 0;
     const { done } = start({
@@ -250,9 +266,7 @@ describe("download store streamed session downloads", () => {
         }).stream;
       },
       destination,
-      fetchFile: async () => {
-        throw new TypeError("Failed to fetch");
-      },
+      fetchFile,
     });
     await done;
 
@@ -260,6 +274,23 @@ describe("download store streamed session downloads", () => {
     expect(activeDownload()).toMatchObject({ status: "complete", fileName: FILE_NAME });
     // No save prompt: the tap that would allow one is over.
     expect(destination.events).toEqual([]);
+  });
+
+  it("shows the host's own refusal instead of reading over the session", async () => {
+    const { done } = start({
+      activeConnectionId: localTcpConnection.id,
+      open: async () => {
+        throw new Error("must not stream");
+      },
+      destination: memoryDownloadDestination(),
+      fetchFile: async () => Response.json({ error: "File not found" }, { status: 404 }),
+    });
+    await done;
+
+    expect(activeDownload()).toMatchObject({
+      status: "error",
+      message: i18n.t("downloads.httpFailed", { status: 404 }),
+    });
   });
 });
 

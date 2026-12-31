@@ -462,17 +462,20 @@ async function fetchDownload(
     response = await fetchFile(url, { credentials: "include", redirect: "error" });
   } catch {
     // Fork: a proxy in front of the host can carry the WebSocket and still refuse a page's HTTP
-    // request, by CORS or a redirect to its login page. Read the file over the session then.
+    // request, by CORS, a redirect to its login page or an answer of its own. Read the file over
+    // the session then. The host's own refusal (a missing file) is final.
     if (openStream) return readStreamAsBlob(openStream);
     throw new Error(i18n.t("downloads.failed"));
   }
   if (!response.ok) {
+    if (openStream && !isHostAnswer(response)) return readStreamAsBlob(openStream);
     throw new Error(i18n.t("downloads.httpFailed", { status: response.status }));
   }
   try {
     // The body streams after the headers, so the connection can still drop here.
     return await response.blob();
   } catch {
+    if (openStream) return readStreamAsBlob(openStream);
     throw new Error(i18n.t("downloads.failed"));
   }
 }
@@ -511,6 +514,11 @@ export async function shareSavedFile(
         : i18n.t("downloads.shareFile"),
     });
   }
+}
+
+/** `/api/files/download` answers every refusal in JSON; a proxy's error is a page. */
+function isHostAnswer(response: Response): boolean {
+  return response.headers.get("content-type")?.includes("application/json") ?? false;
 }
 
 /** In memory like the HTTP body it replaces: a save prompt would need the tap, which is over. */

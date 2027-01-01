@@ -1,0 +1,167 @@
+name: WhatsApp call helper
+
+# The program the daemon starts to place WhatsApp calls (packages/whatsapp-call). It has its own
+# version and its own releases, `whatsapp-call-v<version>`. Those are prereleases and never the
+# latest release, because the app and the daemon read releases/latest to find Paseo updates.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/whatsapp-call-helper.yml"
+      - "packages/whatsapp-call/**"
+      - "!packages/whatsapp-call/**/*.md"
+  push:
+    branches: [feat/whatsapp-call-helper]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whatsapp-call-helper-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: packages/whatsapp-call
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml names the version.
+      - name: Install Rust
+        run: rustup toolchain install --no-self-update
+
+      # TEMPORARY: removed once Cargo.lock is committed.
+      - name: Create the lockfile
+        if: ${{ hashFiles('packages/whatsapp-call/Cargo.lock') == '' }}
+        run: |
+          curl -fsSL -o Cargo.lock https://raw.githubusercontent.com/oxidezap/whatsapp-rust/d7a209fb5ec1d67ac2b1a708547f4679f9846924/Cargo.lock
+          cargo metadata --format-version 1 > /dev/null
+      - name: Save the lockfile
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lockfile
+          path: packages/whatsapp-call/Cargo.lock
+
+      # A publishing run compiles everything itself and never reads what a pull request left behind.
+      - name: Cache Cargo
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/whatsapp-call/target
+          key: whatsapp-call-check-${{ hashFiles('packages/whatsapp-call/Cargo.lock', 'packages/whatsapp-call/rust-toolchain.toml') }}
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Check dependencies
+        env:
+          VERSION: 0.22.3
+          SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          name="cargo-deny-$VERSION-x86_64-unknown-linux-musl"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  $name.tar.gz" | sha256sum --check
+          tar -xzf "$name.tar.gz"
+          cd "$GITHUB_WORKSPACE/packages/whatsapp-call"
+          "$RUNNER_TEMP/$name/cargo-deny" --locked check
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache Cargo
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/whatsapp-call/target
+          key: whatsapp-call-build-${{ matrix.arch }}-${{ hashFiles('packages/whatsapp-call/Cargo.lock', 'packages/whatsapp-call/rust-toolchain.toml') }}
+
+      - name: Build
+        run: scripts/build-release.sh
+
+      - name: Collect licences
+        if: ${{ matrix.arch == 'x64' }}
+        run: |
+          node scripts/licenses.mjs > dist/THIRD-PARTY-LICENSES.txt
+          grep -q "whatsapp-rust " dist/THIRD-PARTY-LICENSES.txt
+          grep -q "opusic-sys " dist/THIRD-PARTY-LICENSES.txt
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: whatsapp-call-${{ matrix.arch }}
+          path: packages/whatsapp-call/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [check, build]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Download the builds
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: whatsapp-call-*
+          path: packages/whatsapp-call/dist
+          merge-multiple: true
+
+      - name: Attest
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: packages/whatsapp-call/dist/paseo-whatsapp-call-*
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/publish-release.sh

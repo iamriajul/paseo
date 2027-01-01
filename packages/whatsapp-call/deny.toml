@@ -1,0 +1,50 @@
+# What may end up in the program. CI runs `cargo deny check` against this file.
+
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+exclude-dev = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+  # webpki-roots: the Mozilla certificate list, which is data.
+  "CDLA-Permissive-2.0",
+]
+
+[[licenses.exceptions]]
+name = "borrow-or-share"
+allow = ["MIT-0"]
+
+[bans]
+# Two versions of a crate cost size, not safety, and the library decides most of them.
+multiple-versions = "allow"
+wildcards = "deny"
+# Installing one of these would end the library's promise to check certificates, or hand the keys
+# to another program.
+deny = ["openssl", "native-tls"]
+
+[bans.build]
+# No crate may ship a ready-made executable that the build could run.
+executables = "deny"
+include-dependencies = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+required-git-spec = "rev"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = ["https://github.com/oxidezap/whatsapp-rust"]

@@ -303,6 +303,7 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
       expect(report).toContain(words);
       expect(report).toContain("Ask your questions in your reply");
       expect(await latestCall()).toMatchObject({ outcome, answeredAt: null });
+      expect((await context.client.getPhoneCallsStatus()).callsToday).toBe(1);
       expect(paseoSaid()).toEqual([]);
     },
     60_000,

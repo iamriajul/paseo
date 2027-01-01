@@ -32,6 +32,8 @@ const StoredCallSchema = z.object({
   ),
   requestedAt: z.string(),
   dialedAt: z.string().nullable(),
+  /** Whether the phone rang, which is what the daily limit counts. */
+  rang: z.boolean(),
   answeredAt: z.string().nullable(),
   endedAt: z.string().nullable(),
   state: z.enum(["waiting", "dialing", "ringing", "talking", "ended"]),

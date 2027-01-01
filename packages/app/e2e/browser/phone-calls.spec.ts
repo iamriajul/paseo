@@ -63,10 +63,9 @@ test("links a spare number with a QR code, and sets who may call, when and whom"
   await expect(testCall).toContainText("Could not call: The voice could not be reached");
   await page.screenshot({ path: testInfo.outputPath("calls-set-up.png"), fullPage: true });
 
-  await page.reload();
-  await expect(page.getByTestId("phone-calls-owner")).toContainText("+15550112", {
-    timeout: 30_000,
-  });
+  // A plain reload would bring back the fixture's own host instead of this one.
+  await openCallsSettings(page, daemon);
+  await expect(page.getByTestId("phone-calls-owner")).toContainText("+15550112");
   await expect(page.getByTestId("phone-calls-enabled").getByRole("switch")).toHaveAttribute(
     "aria-checked",
     "true",

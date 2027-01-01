@@ -71,6 +71,7 @@ function createCall(agentId: string | null, brief: PhoneCallBrief): StoredCall {
     questions: brief.questions,
     requestedAt: new Date().toISOString(),
     dialedAt: null,
+    rang: false,
     answeredAt: null,
     endedAt: null,
     state: "waiting",
@@ -279,19 +280,13 @@ export class PhoneCalls {
     });
   }
 
-  /**
-   * Agents' calls since midnight for the user. One that could not be made did not bother them, so
-   * it does not count.
-   */
+  /** Agents' calls that rang since midnight for the user. One that never rang did not bother them. */
   private countCallsToday(): number {
     const timeZone = resolveTimeZone(this.store.settings);
     const today = readClock(new Date(), timeZone).day;
     return this.store.calls.filter(
-      ({ agentId, answeredAt, dialedAt, outcome }) =>
-        agentId &&
-        dialedAt &&
-        (answeredAt || outcome !== "failed") &&
-        readClock(new Date(dialedAt), timeZone).day === today,
+      ({ agentId, dialedAt, rang }) =>
+        agentId && rang && dialedAt && readClock(new Date(dialedAt), timeZone).day === today,
     ).length;
   }
 
@@ -359,7 +354,7 @@ export class PhoneCalls {
       models: this.options.models ?? LIVE_MODELS,
       timings: this.timings,
       logger: this.logger.child({ callId: id }),
-      onRinging: () => this.update(call, { state: "ringing" }),
+      onRinging: () => this.update(call, { state: "ringing", rang: true }),
       onAnswered: () =>
         this.update(call, { state: "talking", answeredAt: new Date().toISOString() }),
       onSaid: (turn) => this.update(call, { transcript: [...call.transcript, turn] }),

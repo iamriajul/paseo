@@ -103,6 +103,7 @@ export class PhoneConversation {
   private pickedUpAt: number | null = null;
   private farewell: { end: ConversationEnd; since: number; spoke: boolean } | null = null;
   private isOver = false;
+  private closing: Promise<void> | null = null;
 
   private userIsSpeaking = false;
   private userTurns = 0;
@@ -176,7 +177,13 @@ export class PhoneConversation {
     return this.farewell?.end ?? null;
   }
 
-  async close(): Promise<void> {
+  /** Resolves once the model is gone, also for a second caller. */
+  close(): Promise<void> {
+    this.closing ??= this.shutDown();
+    return this.closing;
+  }
+
+  private async shutDown(): Promise<void> {
     this.isOver = true;
     this.lifetime.abort();
     if (this.ticker) clearInterval(this.ticker);

@@ -150,6 +150,12 @@ export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall
     );
   }
 
+  async function closeVoice(): Promise<void> {
+    await conversation
+      .close()
+      .catch((error: unknown) => logger.warn({ err: error }, "Closing the voice failed"));
+  }
+
   async function run(): Promise<PhoneCallResult> {
     try {
       await conversation.open();
@@ -158,9 +164,7 @@ export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall
         if (!hangUp.signal.aborted) await once(hangUp.signal, "abort");
       }
     } finally {
-      await conversation
-        .close()
-        .catch((error: unknown) => logger.warn({ err: error }, "Closing the voice failed"));
+      await closeVoice();
     }
     if (end?.kind === "voice_used_up" && !end.resetsAt) {
       end = { ...end, resetsAt: await options.findVoiceReset() };
@@ -174,7 +178,7 @@ export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall
       line?.hangUp({ afterQueued: false });
       hangUp.abort();
       // Also gives up on a voice that is still being opened.
-      void conversation.close();
+      void closeVoice();
     },
   };
 }

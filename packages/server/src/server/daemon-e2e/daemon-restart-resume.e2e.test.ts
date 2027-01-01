@@ -369,7 +369,8 @@ test.each([undefined, false, true])(
           .split("\n")
           .map((line) => JSON.parse(line))
           .filter((entry) => entry.prompt === settings.resumePrompt);
-      await expect.poll(resumePrompts).toHaveLength(enabled ? 1 : 0);
+      // The intent is consumed before the provider has opened, which can take seconds.
+      await expect.poll(resumePrompts, { timeout: 10_000 }).toHaveLength(enabled ? 1 : 0);
       expect((await client.fetchAgent(idle.id))?.agent.status).toBe("closed");
       const restored = await storage.get(working.id);
       expect(restored?.persistence?.sessionId).toBe(original?.persistence?.sessionId);

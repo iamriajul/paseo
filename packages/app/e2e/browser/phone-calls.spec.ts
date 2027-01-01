@@ -88,5 +88,4 @@ test("on a phone, the spare number is linked with a code to type", async ({ page
   await page.screenshot({ path: testInfo.outputPath("calls-phone-code.png") });
   await scanOnSparePhone(daemon);
   await expect(page.getByTestId("phone-calls-linked")).toBeVisible();
-  expect("first CI round keeps the screenshots").toBe("removed in the next push");
 });

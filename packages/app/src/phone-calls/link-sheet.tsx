@@ -132,6 +132,7 @@ function QrLink({
     queryFn: () => QRCode.toString(qr ?? "", { type: "svg", errorCorrectionLevel: "L", margin: 1 }),
     enabled: Boolean(qr),
     dataShape: "value",
+    immutableWhen: () => true,
   });
   return (
     <>

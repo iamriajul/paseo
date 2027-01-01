@@ -28,6 +28,7 @@ interface SeedClient {
 export function startPhoneCallsHost(): Promise<IsolatedHostDaemon> {
   return startIsolatedHostDaemon(`calls-${randomUUID()}`, {
     environment: {
+      ...process.env,
       PASEO_WHATSAPP_CALL_HELPER: FAKE_HELPER,
       PASEO_CLIPROXYAPI_BASE_URL: "http://127.0.0.1:9",
       PASEO_CLIPROXYAPI_API_KEY: "test-key",

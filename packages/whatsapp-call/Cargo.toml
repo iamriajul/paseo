@@ -16,20 +16,31 @@ unsafe_code = "forbid"
 [dependencies]
 # An exact commit, not a release: see README.md, "The pinned library".
 whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "d7a209fb5ec1d67ac2b1a708547f4679f9846924", default-features = false, features = [
-    "sqlite-storage-bundled",
-    "tokio-transport",
-    "tokio-native",
-    "ureq-client",
-    "ring",
-    "voip",
+  "sqlite-storage-bundled",
+  "tokio-transport",
+  "tokio-native",
+  "ureq-client",
+  "ring",
+  "voip",
 ] }
-whatsapp-rust-ureq-http-client = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "d7a209fb5ec1d67ac2b1a708547f4679f9846924", default-features = false, features = ["ring"] }
+whatsapp-rust-ureq-http-client = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "d7a209fb5ec1d67ac2b1a708547f4679f9846924", default-features = false, features = [
+  "ring",
+] }
 base64 = "0.23"
 log = { version = "0.4", features = ["std"] }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1", features = [
+  "io-std",
+  "io-util",
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
 ureq = { version = "3", default-features = false }
 
 [dev-dependencies]

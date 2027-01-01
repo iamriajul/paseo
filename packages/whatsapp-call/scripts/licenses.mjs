@@ -7,17 +7,16 @@ import { dirname, join } from "node:path";
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|copyright)/i;
 // Crates that carry the C library they compile, with its own licence, in a subdirectory.
-const BUNDLED = { "opusic-sys": ["opus"], "libsqlite3-sys": ["sqlite3"], ring: ["third_party/fiat"] };
+const BUNDLED = {
+  "opusic-sys": ["opus"],
+  "libsqlite3-sys": ["sqlite3"],
+  ring: ["third_party/fiat"],
+};
 
 const metadata = JSON.parse(
   execFileSync(
     "cargo",
-    [
-      "metadata",
-      "--format-version=1",
-      "--locked",
-      "--filter-platform=x86_64-unknown-linux-gnu",
-    ],
+    ["metadata", "--format-version=1", "--locked", "--filter-platform=x86_64-unknown-linux-gnu"],
     { encoding: "utf8", maxBuffer: 1 << 28 },
   ),
 );
@@ -51,7 +50,11 @@ function licensesOf(entry) {
   );
   let own = licenseFiles(directory);
   // A crate from a git repository keeps its licence at the top of the checkout.
-  while (own.length === 0 && entry.source?.startsWith("git+") && directory.includes("/checkouts/")) {
+  while (
+    own.length === 0 &&
+    entry.source?.startsWith("git+") &&
+    directory.includes("/checkouts/")
+  ) {
     directory = dirname(directory);
     own = licenseFiles(directory);
   }

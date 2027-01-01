@@ -42,18 +42,6 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install --no-self-update
 
-      # TEMPORARY: removed once Cargo.lock is committed.
-      - name: Create the lockfile
-        if: ${{ hashFiles('packages/whatsapp-call/Cargo.lock') == '' }}
-        run: |
-          curl -fsSL -o Cargo.lock https://raw.githubusercontent.com/oxidezap/whatsapp-rust/d7a209fb5ec1d67ac2b1a708547f4679f9846924/Cargo.lock
-          cargo metadata --format-version 1 > /dev/null
-      - name: Save the lockfile
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: lockfile
-          path: packages/whatsapp-call/Cargo.lock
-
       # A publishing run compiles everything itself and never reads what a pull request left behind.
       - name: Cache Cargo
         if: ${{ github.event_name != 'workflow_dispatch' }}

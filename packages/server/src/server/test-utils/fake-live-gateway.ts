@@ -5,7 +5,7 @@ import * as werift from "werift";
 import { WebSocketServer, type WebSocket } from "ws";
 
 export type GatewayEvent = { type: string } & Record<string, unknown>;
-type LiveAnswer = "answer" | "used-up" | "broken";
+type LiveAnswer = "answer" | "used-up" | "cooling-down" | "broken";
 
 export function tone(ms: number, rate: number): Buffer {
   const pcm = Buffer.alloc(((rate * ms) / 1000) * 2);
@@ -31,10 +31,14 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
 /** Speaks the Gateway's side of both live models: WebRTC and its side channel, and the Realtime socket. */
 export class FakeLiveGateway {
   liveAnswers: LiveAnswer[] = [];
-  realtime = true;
+  realtime: boolean | "cooling-down" = true;
   readonly liveSessions: Array<Record<string, unknown>> = [];
   readonly received: GatewayEvent[] = [];
   readonly authorizations = new Set<string | undefined>();
+  /** When `/v1/quota` says the only account is back. Without it that route does not exist. */
+  cooldownUntil: string | null = null;
+  /** Answers the judge from the transcript it is shown. Without it the Gateway has no text model. */
+  judge: ((transcript: string) => Record<string, unknown>) | null = null;
   heardPeak = 0;
   channel: WebSocket | null = null;
   channelPath = "";
@@ -46,11 +50,26 @@ export class FakeLiveGateway {
   constructor() {
     this.http = createServer((request, response) => {
       this.authorizations.add(request.headers.authorization);
-      void this.answerCall(request, response);
+      // A daemon that uses this as its Gateway also asks for models.
+      if (this.cooldownUntil && request.url?.startsWith("/v1/quota?")) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify([this.coolingAccount(this.cooldownUntil)]));
+      } else if (this.judge && request.url === "/v1/models") {
+        response.end(JSON.stringify({ data: [{ id: "claude-haiku-5-5" }] }));
+      } else if (this.judge && request.url === "/v1/chat/completions") {
+        void this.answerJudge(request, response, this.judge);
+      } else if (request.url === "/v1/live") void this.answerCall(request, response);
+      else response.writeHead(404).end();
     });
     this.http.on("upgrade", (request, socket, head) => {
       this.authorizations.add(request.headers.authorization);
       const isRealtime = request.url?.startsWith("/v1/realtime") ?? false;
+      if (isRealtime && this.realtime === "cooling-down") {
+        socket.end(
+          "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1800\r\nContent-Length: 0\r\n\r\n",
+        );
+        return;
+      }
       if (isRealtime && !this.realtime) {
         socket.end("HTTP/1.1 503 Service Unavailable\r\n\r\n");
         return;
@@ -91,6 +110,31 @@ export class FakeLiveGateway {
     await new Promise((resolve) => this.http.close(resolve));
   }
 
+  private async answerJudge(
+    request: IncomingMessage,
+    response: ServerResponse,
+    judge: NonNullable<FakeLiveGateway["judge"]>,
+  ): Promise<void> {
+    const body = JSON.parse((await readBody(request)).toString()) as {
+      messages: { content: string }[];
+    };
+    const prompt = body.messages.at(-1)?.content ?? "";
+    const transcript = prompt.slice(prompt.indexOf("The transcript:\n") + 16);
+    const content = JSON.stringify(judge(transcript));
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ choices: [{ message: { content } }] }));
+  }
+
+  private coolingAccount(until: string) {
+    return {
+      provider: "codex",
+      type: "oauth",
+      in_cooldown: true,
+      cooldown_until: until,
+      windows: [],
+    };
+  }
+
   private async answerCall(request: IncomingMessage, response: ServerResponse): Promise<void> {
     try {
       const { status, body } = await this.createCall(request);
@@ -111,6 +155,7 @@ export class FakeLiveGateway {
     this.liveSessions.push(JSON.parse(await read("session")) as Record<string, unknown>);
     const answer = this.liveAnswers.shift() ?? "answer";
     if (answer === "broken") return { status: 500, body: '{"error":{"message":"no relay"}}' };
+    if (answer === "cooling-down") return { status: 429, body: "" };
     if (answer === "used-up") {
       return {
         status: 429,

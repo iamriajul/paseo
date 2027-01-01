@@ -1,6 +1,9 @@
+import type { ClientRequest, IncomingMessage } from "node:http";
 import { WebSocket, type RawData } from "ws";
+import { toVoiceLimitError } from "./voice-limit.js";
 
 const OPEN_TIMEOUT_MS = 15_000;
+const MAX_REFUSAL_BYTES = 64 * 1024;
 
 export type LiveSocketEvent = { type: string } & Record<string, unknown>;
 
@@ -28,6 +31,23 @@ function parseEvent(data: RawData): LiveSocketEvent | null {
   }
 }
 
+/** What a server said instead of opening the socket. Never rejects: a cut-off text is enough. */
+async function readRefusal(request: ClientRequest, response: IncomingMessage): Promise<string> {
+  const timeout = setTimeout(() => response.destroy(), OPEN_TIMEOUT_MS);
+  let body = "";
+  try {
+    for await (const chunk of response) {
+      body += String(chunk);
+      if (body.length > MAX_REFUSAL_BYTES) break;
+    }
+  } catch {
+    // The status alone says enough.
+  }
+  clearTimeout(timeout);
+  request.destroy();
+  return body;
+}
+
 export function openLiveSocket(options: OpenLiveSocketOptions): Promise<LiveSocket> {
   const { signal } = options;
   return new Promise((resolve, reject) => {
@@ -38,12 +58,13 @@ export function openLiveSocket(options: OpenLiveSocketOptions): Promise<LiveSock
     });
     let state: "opening" | "open" | "closed" = "opening";
 
-    function end(reason: string): void {
+    function end(reason: string, refusal?: Error): void {
       const previous = state;
       state = "closed";
       signal.removeEventListener("abort", abort);
-      if (previous === "opening") reject(new Error(`Could not open the voice channel: ${reason}`));
-      else if (previous === "open") options.onDropped(reason);
+      if (previous === "opening") {
+        reject(refusal ?? new Error(`Could not open the voice channel: ${reason}`));
+      } else if (previous === "open") options.onDropped(reason);
     }
     function abort(): void {
       end("cancelled");
@@ -67,6 +88,14 @@ export function openLiveSocket(options: OpenLiveSocketOptions): Promise<LiveSock
     socket.on("message", (data) => {
       const event = state === "open" ? parseEvent(data) : null;
       if (event) options.onEvent(event);
+    });
+    socket.on("unexpected-response", (request, response) => {
+      void readRefusal(request, response).then((body) => {
+        const status = response.statusCode;
+        const retryAfter = response.headers["retry-after"];
+        const limit = toVoiceLimitError({ status, body, retryAfter });
+        return end(`CLIProxyAPI returned ${status}`, limit ?? undefined);
+      });
     });
     socket.on("error", (error) => end(error.message));
     socket.on("close", (code, reason) => {

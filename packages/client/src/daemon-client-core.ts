@@ -25,6 +25,9 @@ import type {
   McpServerConfigureAuthPatch,
   McpServerCredential,
   McpServerStatus,
+  PhoneCallsConfigPatch,
+  PhoneCallsLinkMethod,
+  PhoneCallsStatus,
   ProjectRemoveBlockedWorkspace,
 } from "@getpaseo/protocol/messages";
 import type { DaemonClientsSnapshot, HelloClientInfo } from "@getpaseo/protocol/daemon-clients";
@@ -8388,6 +8391,91 @@ export class DaemonClientCore {
       responseType: "mcp_server.approval_codes.create.response",
     });
     return { code, expiresAt };
+  }
+
+  // ============================================================================
+  // Phone calls
+  // ============================================================================
+
+  private requirePhoneCalls(): void {
+    if (!this.isConnected) throw this.unavailableError();
+    // COMPAT(phoneCalls): added in v0.22.910, remove gate after 2027-07-01.
+    if (this.getLastServerInfoMessage()?.features?.phoneCalls !== true) {
+      throw Object.assign(new Error("Update the daemon to let agents call you"), {
+        code: "unsupported_capability",
+      });
+    }
+  }
+
+  async getPhoneCallsStatus(): Promise<PhoneCallsStatus> {
+    this.requirePhoneCalls();
+    const result = await this.sendCorrelatedSessionRequest({
+      message: { type: "phone_calls.get_status.request" },
+      responseType: "phone_calls.get_status.response",
+    });
+    return result.status;
+  }
+
+  observePhoneCallsStatus(): OwnedSubscription<{ status: PhoneCallsStatus }> {
+    this.requirePhoneCalls();
+    return this.owned.observe(async (accept) => {
+      const result = await this.sendCorrelatedSessionRequest({
+        message: { type: "phone_calls.get_status.request", observe: true },
+        responseType: "phone_calls.get_status.response",
+      });
+      if (!result.subscriptionId) throw new Error("Host omitted subscription identity");
+      const snapshot = { status: result.status, subscriptionId: result.subscriptionId };
+      accept(snapshot);
+      return snapshot;
+    });
+  }
+
+  /** Changes only the fields given. */
+  async configurePhoneCalls(patch: PhoneCallsConfigPatch): Promise<PhoneCallsStatus> {
+    this.requirePhoneCalls();
+    const result = await this.sendCorrelatedSessionRequest({
+      message: { type: "phone_calls.configure.request", ...patch },
+      responseType: "phone_calls.configure.response",
+    });
+    return result.status;
+  }
+
+  /** Starts linking the spare number. The QR code or the code to type arrives as a status change. */
+  async startPhoneCallsLink(method: PhoneCallsLinkMethod): Promise<PhoneCallsStatus> {
+    this.requirePhoneCalls();
+    const result = await this.sendCorrelatedSessionRequest({
+      message: { type: "phone_calls.link.start.request", ...method },
+      responseType: "phone_calls.link.start.response",
+    });
+    return result.status;
+  }
+
+  async cancelPhoneCallsLink(): Promise<PhoneCallsStatus> {
+    this.requirePhoneCalls();
+    const result = await this.sendCorrelatedSessionRequest({
+      message: { type: "phone_calls.link.cancel.request" },
+      responseType: "phone_calls.link.cancel.response",
+    });
+    return result.status;
+  }
+
+  async unlinkPhoneCalls(): Promise<PhoneCallsStatus> {
+    this.requirePhoneCalls();
+    const result = await this.sendCorrelatedSessionRequest({
+      message: { type: "phone_calls.unlink.request" },
+      responseType: "phone_calls.unlink.response",
+    });
+    return result.status;
+  }
+
+  /** Rings the user now. Returns the call's id at once. */
+  async testPhoneCall(): Promise<string> {
+    this.requirePhoneCalls();
+    const result = await this.sendCorrelatedSessionRequest({
+      message: { type: "phone_calls.test.request" },
+      responseType: "phone_calls.test.response",
+    });
+    return result.callId;
   }
 
   async requestProjectIcon(

@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { phoneCalls } from "./phone-calls";
 import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
@@ -4849,6 +4850,7 @@ export const ko: TranslationResources = {
     retry: "다시 시도",
   },
   mcpServer: mcpServer.ko,
+  phoneCalls: phoneCalls.ko,
   sessionInsights: sessionInsights.ko,
   workspaceLinks: {
     hostUnavailable: "이 호스트가 연결되어 있지 않습니다. 연결한 후 링크를 다시 시도하세요.",

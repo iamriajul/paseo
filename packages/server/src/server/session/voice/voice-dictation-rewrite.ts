@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { ResolvedGatewayConfig } from "../../agent/gateway/config.js";
-import { listGatewayModelIds, pickFastTextModels } from "../../agent/gateway/model-ids.js";
+import { fetchUntil, generateWithFastModel } from "../../agent/gateway/fast-text.js";
 import {
   generateMetadataOpenAIStructured,
   isMetadataCustomEndpointReady,
@@ -88,24 +88,18 @@ export async function rewriteDictation(
     return failed("empty_text", "Text must not be empty");
   }
   const deadline = AbortSignal.timeout(DICTATION_REWRITE_TIMEOUT_MS);
-  const send = input.fetchImpl ?? fetch;
   const request = {
     prompt: input.buildPrompt(input.text),
     schema: RewriteOutputSchema,
     schemaName: "DictationRewrite",
     timeoutMs: DICTATION_REWRITE_TIMEOUT_MS,
-    // Retries and further models share one deadline.
-    fetchImpl: ((url, init) =>
-      send(url, {
-        ...init,
-        signal: init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
-      })) as typeof fetch,
   };
 
   try {
     if (isMetadataCustomEndpointReady(input.endpoint)) {
       const { text } = await generateMetadataOpenAIStructured({
         ...request,
+        fetchImpl: fetchUntil(deadline, input.fetchImpl),
         baseUrl: input.endpoint?.baseUrl ?? "",
         ...(input.endpoint?.apiKey ? { apiKey: input.endpoint.apiKey } : {}),
         model: input.endpoint?.model ?? "",
@@ -119,44 +113,18 @@ export async function rewriteDictation(
         "Set up CLIProxyAPI or a custom metadata endpoint first",
       );
     }
-    return {
-      text: await rewriteWithGateway(input.gateway, input.text, request, deadline),
-      error: null,
-    };
+    const { text } = await generateWithFastModel({
+      ...request,
+      gateway: input.gateway,
+      // A model that thinks first spends part of this before it writes.
+      maxTokens: Math.max(4096, input.text.length * 2),
+      deadline,
+      ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
+    });
+    return { text, error: null };
   } catch (error) {
     return failed("rewrite_failed", error instanceof Error ? error.message : String(error));
   }
-}
-
-async function rewriteWithGateway(
-  gateway: ResolvedGatewayConfig,
-  text: string,
-  request: Omit<
-    Parameters<typeof generateMetadataOpenAIStructured<{ text: string }>>[0],
-    "baseUrl" | "model"
-  >,
-  deadline: AbortSignal,
-): Promise<string> {
-  const models = pickFastTextModels(await listGatewayModelIds({ ...gateway, signal: deadline }));
-  let lastError: unknown = new Error("CLIProxyAPI lists no text model");
-  for (const model of models) {
-    try {
-      const result = await generateMetadataOpenAIStructured({
-        ...request,
-        baseUrl: `${gateway.baseUrl}/v1`,
-        apiKey: gateway.apiKey,
-        model,
-        // A model that thinks first spends part of this before it writes.
-        maxTokens: Math.max(4096, text.length * 2),
-        temperature: null,
-      });
-      return result.text;
-    } catch (error) {
-      lastError = error;
-      if (deadline.aborted) break;
-    }
-  }
-  throw lastError;
 }
 
 function failed(

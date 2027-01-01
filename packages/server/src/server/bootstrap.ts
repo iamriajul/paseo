@@ -181,6 +181,7 @@ import { attachGatewaySessionRouteWatcher } from "./agent/gateway/session-route-
 import { readWarmUpAccountBlock } from "./agent/gateway/warm-up-account.js";
 import { createAgentMcpServer, createPaseoMcpServer } from "./agent/mcp-server.js";
 import { mcpServerSchema, PaseoMcpServer } from "./mcp-server/index.js";
+import { PhoneCalls, type PhoneCallsConfig } from "./phone-calls/index.js";
 import { OWNER_PERMISSIONS } from "./authorization/index.js";
 import { TaskStore } from "./tasks/task-store.js";
 import { UiStateStore } from "./ui-state/store.js";
@@ -474,6 +475,7 @@ export interface PaseoDaemonConfig {
   usageEnabled?: boolean;
   browserToolsEnabled?: boolean;
   serverBrowser?: { enabled?: boolean; executablePath?: string };
+  phoneCalls?: PhoneCallsConfig;
   git?: {
     maxProcessesPerSecond: number;
     maxProcessConcurrency: number;
@@ -2333,6 +2335,25 @@ async function assemblePaseoDaemon({
   const taskStore = new TaskStore(config.paseoHome);
   const uiStateStore = new UiStateStore(config.paseoHome);
 
+  const phoneCalls = new PhoneCalls({
+    paseoHome: config.paseoHome,
+    config: config.phoneCalls,
+    getGateway: () => providerSnapshotManager.getGatewayConfig() ?? null,
+    getAgentTitle: async (agentId) =>
+      agentManager.getAgent(agentId)?.config.title ??
+      (await agentStorage.get(agentId))?.title ??
+      null,
+    deliver: async ({ agentId, messageId, title, text }) => {
+      if (!wsServer) throw new Error("Daemon is not accepting agent messages");
+      await wsServer.agentMessages.enqueue({
+        recipientId: agentId,
+        messageId,
+        source: { kind: "phone-call", title },
+        text,
+      });
+    },
+    logger,
+  });
   const createAgentToolHostDependencies = (
     runtime: PaseoToolRuntimeContext,
   ): PaseoToolHostDependencies => ({
@@ -2423,6 +2444,7 @@ async function assemblePaseoDaemon({
     createPaseoWorktree: createAgentCommandDependencies.createPaseoWorktree,
     toolsConfig: getCurrentToolsConfig(),
     taskStore,
+    phoneCalls: phoneCalls.supported ? phoneCalls : null,
     browserToolsEnabled: browserToolsPolicy.isEnabled(),
     browserToolsBroker,
     paseoToolPolicy:
@@ -2847,6 +2869,7 @@ async function assemblePaseoDaemon({
               mcpServer,
               workspaceArchiveFactory,
               projectIconStore,
+              phoneCalls,
             );
             wsServer.wakeUpHolds = wakeUpHolds;
             pluginRuntime.bindPaseoSessionHost(wsServer);
@@ -2876,6 +2899,9 @@ async function assemblePaseoDaemon({
             // Restore PR watches before subscriptions evaluate whether targets have settled.
             await changeRequestWatches.start();
             await agentSubscriptions.start();
+            await phoneCalls.start().catch((error) => {
+              logger.error({ err: error }, "Phone calls failed to start");
+            });
             await mcpServer.start().catch((error) => {
               logger.error({ err: error }, "MCP Server failed to start");
             });
@@ -2945,6 +2971,7 @@ async function assemblePaseoDaemon({
       unsubscribePluginProviders();
       unsubscribeServiceTunnelStatus();
       await mcpServer.stop().catch(() => undefined);
+      await phoneCalls.stop().catch(() => undefined);
       await tunnelManager.closeAll().catch(() => undefined);
       unsubscribeObservedUsage();
       unsubscribeRunningAgentInvalidation();
@@ -2990,6 +3017,9 @@ async function assemblePaseoDaemon({
       await mcpServer
         .stop()
         .catch((error) => logger.warn({ err: error }, "Failed to stop MCP Server"));
+      await phoneCalls
+        .stop()
+        .catch((error) => logger.warn({ err: error }, "Failed to stop phone calls"));
       await hubRelationships.stop();
       workspaceReconciliation.dispose();
       scriptHealthMonitor.stop();

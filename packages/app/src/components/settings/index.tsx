@@ -247,6 +247,8 @@ export function SettingsSelect<Value extends string>({
   ...row
 }: SettingsSelectProps<Value> & AppRowExtras) {
   const selectedLabel = options.find((option) => option.value === value)?.label ?? value;
+  // A menu taller than the window puts its last options out of reach.
+  const isLong = options.length > 12;
   return (
     <SettingsRow {...row}>
       <DropdownMenu>
@@ -257,7 +259,13 @@ export function SettingsSelect<Value extends string>({
         >
           {selectedLabel}
         </DropdownTrigger>
-        <DropdownMenuContent side="bottom" align="end" width={220}>
+        <DropdownMenuContent
+          side="bottom"
+          align="end"
+          width={220}
+          scrollable={isLong}
+          maxHeight={isLong ? 360 : undefined}
+        >
           {options.map((option) => (
             <SettingsOption
               key={option.value}

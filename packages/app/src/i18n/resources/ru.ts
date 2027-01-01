@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { phoneCalls } from "./phone-calls";
 import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
@@ -4895,6 +4896,7 @@ export const ru: TranslationResources = {
     retry: "Повторить",
   },
   mcpServer: mcpServer.ru,
+  phoneCalls: phoneCalls.ru,
   sessionInsights: sessionInsights.ru,
   workspaceLinks: {
     hostUnavailable: "Этот хост не подключён. Подключите его и снова откройте ссылку.",

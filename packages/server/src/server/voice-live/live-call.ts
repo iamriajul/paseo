@@ -42,10 +42,20 @@ export interface LiveCall {
   close(): Promise<void>;
 }
 
+/** How a model that takes tools is told to hand something over. GPT Live has this built in. */
+export interface HandOverTool {
+  description: string;
+  requestDescription: string;
+  /** What the model reads once it handed something over. */
+  accepted: string;
+}
+
 export interface OpenLiveCallOptions {
   gateway: ResolvedGatewayConfig;
   instructions: string;
   history: SpokenTurn[];
+  /** What the hand-over is for, when it is not a request to the coding agent. */
+  handOver?: HandOverTool;
   events: LiveCallEvents;
   signal: AbortSignal;
   logger: pino.Logger;

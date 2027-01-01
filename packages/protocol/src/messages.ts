@@ -71,6 +71,22 @@ import {
 } from "./mcp-server.js";
 export * from "./mcp-server.js";
 import {
+  PhoneCallsConfigureRequestSchema,
+  PhoneCallsConfigureResponseSchema,
+  PhoneCallsGetStatusRequestSchema,
+  PhoneCallsGetStatusResponseSchema,
+  PhoneCallsLinkCancelRequestSchema,
+  PhoneCallsLinkCancelResponseSchema,
+  PhoneCallsLinkStartRequestSchema,
+  PhoneCallsLinkStartResponseSchema,
+  PhoneCallsStatusChangedSchema,
+  PhoneCallsTestRequestSchema,
+  PhoneCallsTestResponseSchema,
+  PhoneCallsUnlinkRequestSchema,
+  PhoneCallsUnlinkResponseSchema,
+} from "./phone-calls.js";
+export * from "./phone-calls.js";
+import {
   PluginRegistryIdSchema,
   PluginRegistryIdentitySchema,
   PluginListingDetailSchema,
@@ -4860,6 +4876,12 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   McpServerCredentialsRevokeRequestSchema,
   McpServerApprovalsDecideRequestSchema,
   McpServerApprovalCodesCreateRequestSchema,
+  PhoneCallsGetStatusRequestSchema,
+  PhoneCallsConfigureRequestSchema,
+  PhoneCallsLinkStartRequestSchema,
+  PhoneCallsLinkCancelRequestSchema,
+  PhoneCallsUnlinkRequestSchema,
+  PhoneCallsTestRequestSchema,
   NetworkTunnelCreateTicketRequestSchema,
 
   BrowserHostRegisterRequestSchema,
@@ -5475,6 +5497,8 @@ export const ServerInfoStatusPayloadSchema = z
         mcpServer: z.boolean().optional(),
         // COMPAT(mcpServerOAuth): added in v0.21.4, remove gate after 2027-06-14.
         mcpServerOAuth: z.boolean().optional(),
+        // COMPAT(phoneCalls): added in v0.22.910, remove gate after 2027-07-01.
+        phoneCalls: z.boolean().optional(),
         // COMPAT(workspaceScriptTunnels): added in v0.19.0, remove gate after 2027-06-01.
         // Daemons with tunnelProviders but not this flag neither report a script's tunnel
         // nor close it when the service stops.
@@ -10161,6 +10185,13 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   McpServerCredentialsRevokeResponseSchema,
   McpServerApprovalsDecideResponseSchema,
   McpServerApprovalCodesCreateResponseSchema,
+  PhoneCallsGetStatusResponseSchema,
+  PhoneCallsStatusChangedSchema,
+  PhoneCallsConfigureResponseSchema,
+  PhoneCallsLinkStartResponseSchema,
+  PhoneCallsLinkCancelResponseSchema,
+  PhoneCallsUnlinkResponseSchema,
+  PhoneCallsTestResponseSchema,
   NetworkTunnelCreateTicketResponseSchema,
 
   BrowserHostRegisterResponseSchema,

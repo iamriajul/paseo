@@ -11,7 +11,7 @@ const REPLY_GAP_MS = 700;
  */
 export const LIVE_AUDIO_FORMAT = "pcm-stream";
 
-function isAudible(pcm: Buffer): boolean {
+export function isAudible(pcm: Buffer): boolean {
   for (let offset = 0; offset + 1 < pcm.length; offset += 2) {
     if (Math.abs(pcm.readInt16LE(offset)) > AUDIBLE_PEAK) return true;
   }

@@ -164,6 +164,7 @@ import {
   resolveBacklogLinkForAgentCreate,
 } from "./backlog-tools.js";
 import { registerAudioTools } from "./audio-tools.js";
+import { registerCallTools, type CallToolsOptions } from "./call-tools.js";
 import { registerImageTools } from "./image-tools.js";
 import { registerVideoTools } from "./video-tools.js";
 import type { TaskStore } from "../../tasks/task-store.js";
@@ -246,6 +247,8 @@ export interface PaseoToolHostDependencies {
   lifecycle?: ArchiveDependencies["lifecycle"];
   createPaseoWorktree?: CreatePaseoWorktreeWorkflowFn;
   taskStore?: TaskStore | null;
+  /** Absent where phone calls cannot work, such as macOS and Windows. */
+  phoneCalls?: CallToolsOptions["phoneCalls"];
   // Mints a fresh directory workspace for a cwd and returns its id.
   ensureWorkspaceForCreate?: (
     cwd: string,
@@ -1749,6 +1752,7 @@ function createToolCatalog(
       resolveCallerCwd: () => resolveCallerAgent()?.cwd,
       logger: childLogger,
     });
+    registerCallTools({ registerTool, phoneCalls: options.phoneCalls, callerAgentId });
   }
 
   registerVideoTools({

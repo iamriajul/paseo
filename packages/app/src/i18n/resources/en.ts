@@ -1,4 +1,5 @@
 import { mcpServer } from "./mcp-server";
+import { phoneCalls } from "./phone-calls";
 import { sessionInsights } from "./session-insights";
 import { pluginGallery } from "./plugin-gallery";
 
@@ -4938,6 +4939,7 @@ export const en = {
     retry: "Retry",
   },
   mcpServer: mcpServer.en,
+  phoneCalls: phoneCalls.en,
   sessionInsights: sessionInsights.en,
   workspaceLinks: {
     hostUnavailable: "That host isn't connected. Connect it, then try the link again.",

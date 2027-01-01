@@ -2599,3 +2599,13 @@ npm test --workspace=@getpaseo/app -- src/agent-stream/chat-find/model.test.ts -
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/workspace-directory.test.ts packages/server/src/server/agent/tools/tool-registry.test.ts --bail=1
 ```
+
+## kimi-test-login-expiry
+
+**The Kimi usage tests' login expires 15 minutes after the test starts**
+
+Official's fixture carries a fixed `expires_at` of 1 January 2027 14:13 UTC. After that time `usage.ts` refuses the login before it calls Kimi, so four tests fail on every branch. Drop this section when official fixes its fixture.
+
+```bash
+npm test --workspace=@getpaseo/builtin-plugins -- kimi-usage-source/server/usage.test.ts --bail=1
+```

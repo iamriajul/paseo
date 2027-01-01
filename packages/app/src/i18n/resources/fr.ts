@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { phoneCalls } from "./phone-calls";
 import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
@@ -4921,6 +4922,7 @@ export const fr: TranslationResources = {
     retry: "Réessayer",
   },
   mcpServer: mcpServer.fr,
+  phoneCalls: phoneCalls.fr,
   sessionInsights: sessionInsights.fr,
   workspaceLinks: {
     hostUnavailable: "Cet hôte n'est pas connecté. Connectez-le, puis réessayez le lien.",

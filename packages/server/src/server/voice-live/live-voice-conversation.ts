@@ -40,7 +40,7 @@ const LOST_TURN_END_MS = 120_000;
 const MAX_HELD_SPEECH_BYTES = 20 * LIVE_SAMPLE_RATE * 2;
 
 /** Tried in order. GPT Live talks and listens at the same time, so it goes first. */
-const LIVE_MODELS: OpenLiveCall[] = [openGptLiveCall, openGptRealtimeCall];
+export const LIVE_MODELS: OpenLiveCall[] = [openGptLiveCall, openGptRealtimeCall];
 
 export interface LiveVoiceAgent {
   id: string;

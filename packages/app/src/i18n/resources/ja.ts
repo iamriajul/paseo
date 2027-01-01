@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { phoneCalls } from "./phone-calls";
 import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
@@ -4806,6 +4807,7 @@ export const ja: TranslationResources = {
     retry: "再試行",
   },
   mcpServer: mcpServer.ja,
+  phoneCalls: phoneCalls.ja,
   sessionInsights: sessionInsights.ja,
   workspaceLinks: {
     hostUnavailable: "このホストは接続されていません。接続してからもう一度リンクを開いてください。",

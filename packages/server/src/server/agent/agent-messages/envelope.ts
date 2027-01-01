@@ -14,6 +14,10 @@ const changeRequestSourceSchema = z.object({
   kind: z.literal("change-request-update"),
   url: z.url({ protocol: /^https?$/ }),
 });
+const phoneCallSourceSchema = z.object({
+  kind: z.literal("phone-call"),
+  title: z.string().min(1),
+});
 const agentMessageSourceSchema = z.object({
   kind: z.literal("agent-message"),
   agentId: agentIdSchema,
@@ -30,11 +34,13 @@ const agentNotificationSourceSchema = z.object({
 /** Senders a delivery names. A schedule fire is marked by the schedule module alone. */
 export const agentPromptSourceSchema = z.discriminatedUnion("kind", [
   changeRequestSourceSchema,
+  phoneCallSourceSchema,
   agentMessageSourceSchema,
   agentNotificationSourceSchema,
 ]);
 const markedSourceSchema = z.discriminatedUnion("kind", [
   changeRequestSourceSchema,
+  phoneCallSourceSchema,
   agentMessageSourceSchema,
   agentNotificationSourceSchema,
   z.object({ kind: z.literal("schedule") }),
@@ -116,6 +122,7 @@ function markerAttributes(message: AgentMessage): Array<[string, string]> {
   }
   if (source?.kind === "agent-notification") attributes.push(["event", source.event]);
   if (source?.kind === "change-request-update") attributes.push(["source-url", source.url]);
+  if (source?.kind === "phone-call") attributes.push(["call-title", source.title]);
   attributes.push(["length", String(message.text.length)]);
   return attributes;
 }
@@ -152,7 +159,7 @@ function toMessage(attributes: Map<string, string>, text: string): AgentMessage 
     agentId: attributes.get("source-agent-id"),
     serverId: attributes.get("source-server-id"),
     event: attributes.get("event"),
-    title: attributes.get("source-agent-title"),
+    title: attributes.get("source-agent-title") ?? attributes.get("call-title"),
     url: attributes.get("source-url"),
   });
   return source.success ? { id, source: source.data, text } : null;
@@ -320,13 +327,14 @@ export function projectAgentMessages(item: AgentTimelineItem): AgentTimelineItem
 
 const AGENT_MESSAGE_CALL = "paseo-agent-message:";
 const CHANGE_REQUEST_CALL = "paseo-change-request:";
+const PHONE_CALL = "paseo-phone-call:";
 
 /** The delivery ids a timeline item stands for, as the projection below names them. */
 export function projectedMessageIds(item: AgentTimelineItem): string[] {
   if (item.type === "user_message")
     return [item.clientMessageId, item.messageId].filter((id) => id !== undefined);
   if (item.type !== "tool_call") return [];
-  return [AGENT_MESSAGE_CALL, CHANGE_REQUEST_CALL]
+  return [AGENT_MESSAGE_CALL, CHANGE_REQUEST_CALL, PHONE_CALL]
     .filter((prefix) => item.callId.startsWith(prefix))
     .map((prefix) => item.callId.slice(prefix.length));
 }
@@ -361,6 +369,20 @@ function projectAgentMessage(
         status: "completed",
         error: null,
         detail: { type: "plain_text", label: source.url, text: message.text },
+      };
+    case "phone-call":
+      return {
+        type: "tool_call",
+        callId: `${PHONE_CALL}${message.id}`,
+        name: "phone_call_result",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "plain_text",
+          label: source.title,
+          text: message.text,
+          icon: "mic_vocal",
+        },
       };
     case "agent-notification":
       return {

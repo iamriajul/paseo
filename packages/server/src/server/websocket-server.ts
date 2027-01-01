@@ -25,6 +25,7 @@ import { runQueuedProviderSwitch } from "./agent/provider-switch-turn.js";
 import { loadAgentHistory } from "./agent/agent-loading.js";
 import { createToolHosts } from "./agent/host-operations/index.js";
 import type { PaseoMcpServer } from "./mcp-server/index.js";
+import type { PhoneCalls } from "./phone-calls/index.js";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
 import { ConnectedHosts } from "./connected-hosts/index.js";
 import {
@@ -1028,6 +1029,7 @@ export class VoiceAssistantWebSocketServer {
     private readonly mcpServer?: PaseoMcpServer,
     private readonly createWorkspaceArchive?: WorkspaceArchiveFactory,
     projectIconStore?: ProjectIconStore,
+    private readonly phoneCalls?: PhoneCalls,
   ) {
     this.logger = logger.child({ module: "websocket-server" });
     this.workspaceFileObserver = wsConfig.workspaceFileObserver;
@@ -2234,6 +2236,7 @@ export class VoiceAssistantWebSocketServer {
       connectedHosts: this.connectedHosts,
       tunnelManager: this.tunnelManager ?? undefined,
       mcpServer: this.mcpServer,
+      phoneCalls: this.phoneCalls,
       getSourceLocalEndpoint: (source) => this.socketLocalEndpoints.get(source),
       getConnectedHostBufferedAmount: () => {
         let total = 0;
@@ -2893,6 +2896,8 @@ export class VoiceAssistantWebSocketServer {
         ...(this.mcpServer ? { mcpServer: true } : {}),
         // COMPAT(mcpServerOAuth): added in v0.21.4, remove gate after 2027-06-14.
         ...(this.mcpServer ? { mcpServerOAuth: true } : {}),
+        // COMPAT(phoneCalls): added in v0.22.910, remove gate after 2027-07-01.
+        phoneCalls: this.phoneCalls !== undefined,
         // COMPAT(usageReportUpdates): added in v0.18.2, remove gate after 2027-05-27.
         usageReportUpdates: true,
         // COMPAT(skillManagement): added in v0.4.0, remove gate after 2027-08-16.

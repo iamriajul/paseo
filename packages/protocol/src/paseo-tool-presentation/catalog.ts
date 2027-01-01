@@ -618,6 +618,16 @@ export const PASEO_TOOL_CATALOG = {
     detail: { inputOrder: ["path", "language"] },
     openTarget: { kind: "file", idFrom: { source: "input", field: "path" } },
   },
+  call_user: {
+    label: "Call the user",
+    completedLabel: "Called the user",
+    context: field("title"),
+    detail: { inputOrder: ["title", "background", "questions"] },
+  },
+  phone_call_result: {
+    label: "Phone call",
+    completedLabel: "Phone call",
+  },
 
   // Backlog tasks
   list_backlog_tasks: {

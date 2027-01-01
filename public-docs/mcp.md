@@ -272,6 +272,14 @@ Omit absent optional settings. If no profile fits, use provider discovery to cho
 
 Available to agents when CLIProxyAPI is set up on the host. Without a `model`, it uses the newest GPT image model the Gateway lists. The result includes the path of the full-size file.
 
+### Phone calls
+
+| Tool        | Function                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| `call_user` | Ring you on WhatsApp. A voice talks you through the agent's questions, and the agent gets the answers. |
+
+Available to agents on Linux hosts with CLIProxyAPI. It works only for the agents you allow under **Settings → Host → Calls**, where you also link a spare WhatsApp number and set quiet hours and a daily limit. Calls use an unofficial WhatsApp app, and WhatsApp may suspend accounts that use one, so do not link your own number. They count against your ChatGPT voice limit.
+
 ### Video
 
 | Tool         | Function                                                                                                         |

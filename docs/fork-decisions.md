@@ -2599,3 +2599,21 @@ npm test --workspace=@getpaseo/app -- src/agent-stream/chat-find/model.test.ts -
 ```bash
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/workspace-directory.test.ts packages/server/src/server/agent/tools/tool-registry.test.ts --bail=1
 ```
+
+## phone-calls
+
+**an agent can ring the user on WhatsApp, and the live voice talks its questions through**
+
+An agent's question waits in a chat until the user opens it. `call_user` rings them instead, within rules they set: off by default, no agent allowed at first, quiet hours, a daily limit. [phone-calls.md](phone-calls.md) has the design. Official files it touches:
+
+- `agent-messages/envelope.ts` has a source `phone-call`, shown in the chat as the finished tool call `phone_call_result`. Queue entries from it travel as the user's, because apps reject a queue that names a sender they do not know.
+- `session.ts`, `websocket-server.ts`, `bootstrap.ts` and `operation-permissions.ts` wire the `phone_calls.*` requests, which need `daemon.manage`, behind `features.phoneCalls`.
+- `tool-metadata.ts` and `paseo-tools.ts` register `call_user`. It is offered while calls are off too, and refuses with the reason.
+- `config-environment.ts` lets `PASEO_WHATSAPP_CALL_HELPER` through to the config loader.
+- The host settings have a section `calls`.
+
+```bash
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/phone-calls --bail=1
+npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/daemon-e2e/phone-calls.e2e.test.ts --bail=1
+npm test --workspace=@getpaseo/app -- src/phone-calls --bail=1
+```

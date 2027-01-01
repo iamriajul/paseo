@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   LIVE_SAMPLE_RATE,
+  type HandOverTool,
   type LiveCall,
   type OpenLiveCallOptions,
   type SpokenTurn,
@@ -33,7 +34,14 @@ const ErrorEventSchema = z.object({
   error: z.object({ code: z.string().nullish(), message: z.string().nullish() }),
 });
 
-function toSession(instructions: string) {
+const ASK_AGENT: HandOverTool = {
+  description:
+    "Hand a request to the coding agent. It returns at once; the agent's result arrives later as a message that starts with [AGENT].",
+  requestDescription: "What the user wants, complete and in their own words.",
+  accepted: "Started. The result will follow.",
+};
+
+function toSession(instructions: string, handOver: HandOverTool) {
   const format = { type: "audio/pcm", rate: LIVE_SAMPLE_RATE };
   return {
     type: "realtime",
@@ -57,15 +65,11 @@ function toSession(instructions: string) {
       {
         type: "function",
         name: ASK_AGENT_TOOL,
-        description:
-          "Hand a request to the coding agent. It returns at once; the agent's result arrives later as a message that starts with [AGENT].",
+        description: handOver.description,
         parameters: {
           type: "object",
           properties: {
-            request: {
-              type: "string",
-              description: "What the user wants, complete and in their own words.",
-            },
+            request: { type: "string", description: handOver.requestDescription },
           },
           required: ["request"],
           additionalProperties: false,
@@ -123,7 +127,7 @@ class SpokenItem {
 
 /** GPT Realtime over one WebSocket. Takes over when GPT Live is used up or cannot connect. */
 export async function openGptRealtimeCall(options: OpenLiveCallOptions): Promise<LiveCall> {
-  const { events, gateway, logger, signal } = options;
+  const { events, gateway, handOver = ASK_AGENT, logger, signal } = options;
   let socket: LiveSocket | null = null;
   let clock: MicrophoneClock | null = null;
   // A call that fails while it opens is reported by the opening, not as a drop.
@@ -164,7 +168,7 @@ export async function openGptRealtimeCall(options: OpenLiveCallOptions): Promise
       item: {
         type: "function_call_output",
         call_id: call.data.call_id,
-        output: request ? "Started. The result will follow." : "The request was empty.",
+        output: request ? handOver.accepted : "The request was empty.",
       },
     });
     if (request) events.handedOver({ id: call.data.call_id, text: request });
@@ -234,7 +238,7 @@ export async function openGptRealtimeCall(options: OpenLiveCallOptions): Promise
       onEvent,
       onDropped: dropped,
     });
-    send({ type: "session.update", session: toSession(options.instructions) });
+    send({ type: "session.update", session: toSession(options.instructions, handOver) });
     await started;
     state = "running";
   } catch (error) {

@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { phoneCalls } from "./phone-calls";
 import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
@@ -4832,6 +4833,7 @@ export const ar: TranslationResources = {
     retry: "إعادة المحاولة",
   },
   mcpServer: mcpServer.ar,
+  phoneCalls: phoneCalls.ar,
   sessionInsights: sessionInsights.ar,
   workspaceLinks: {
     hostUnavailable: "هذا المضيف غير متصل. اتصل به ثم جرّب الرابط مرة أخرى.",

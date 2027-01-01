@@ -564,6 +564,7 @@ export const HOST_SECTION_SLUGS = [
   "plugins",
   "devices",
   "mcp-server",
+  "calls",
   "daemon",
 ] as const;
 

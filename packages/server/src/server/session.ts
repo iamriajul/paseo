@@ -19,6 +19,8 @@ import {
 import type { ConnectedHosts } from "./connected-hosts/index.js";
 import type { PaseoMcpServer } from "./mcp-server/index.js";
 import { McpServerSession } from "./mcp-server/session.js";
+import type { PhoneCalls } from "./phone-calls/index.js";
+import { PhoneCallsSession } from "./phone-calls/session.js";
 import {
   createWorkspaceBaseBranchService,
   type WorkspaceBaseBranchService,
@@ -694,6 +696,7 @@ export interface SessionOptions {
   connectedHosts?: ConnectedHosts;
   tunnelManager?: TunnelManager;
   mcpServer?: PaseoMcpServer;
+  phoneCalls?: PhoneCalls;
   sourceId?: string;
   routed?: boolean;
   browserToolsBroker?: BrowserToolsBroker | null;
@@ -1032,6 +1035,7 @@ export class Session {
   private readonly connectedHostSession: ConnectedHostSession | null;
   private readonly tunnelSession: TunnelSession | null;
   private readonly mcpServerSession: McpServerSession | null;
+  private readonly phoneCallsSession: PhoneCallsSession | null;
   private routed = false;
   isRouted(): boolean {
     return this.routed;
@@ -1295,6 +1299,7 @@ export class Session {
     this.connectedHostSession = createHostSession(options, this);
     this.tunnelSession = createTunnelSession(options, this);
     this.mcpServerSession = createMcpServerSession(options, this);
+    this.phoneCallsSession = createPhoneCallsSession(options, this);
     this.onMessage = onMessage;
     this.onMessageToSource = onMessageToSource
       ? (source, message) => this.observeSourceSend(() => onMessageToSource(source, message))
@@ -3804,7 +3809,8 @@ export class Session {
     return (
       this.connectedHostSession?.dispatch(msg) ??
       this.tunnelSession?.dispatch(msg) ??
-      this.mcpServerSession?.dispatch(msg)
+      this.mcpServerSession?.dispatch(msg) ??
+      this.phoneCallsSession?.dispatch(msg)
     );
   }
 
@@ -13713,6 +13719,16 @@ function createMcpServerSession(
     session.delivery,
     (message) => session.publish(message),
     () => session.getPermissions(),
+  );
+}
+
+function createPhoneCallsSession(
+  options: SessionOptions,
+  session: Session,
+): PhoneCallsSession | null {
+  if (!options.phoneCalls) return null;
+  return new PhoneCallsSession(options.phoneCalls, session.delivery, (message) =>
+    session.publish(message),
   );
 }
 

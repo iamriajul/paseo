@@ -46,7 +46,9 @@ export class FakeLiveGateway {
   constructor() {
     this.http = createServer((request, response) => {
       this.authorizations.add(request.headers.authorization);
-      void this.answerCall(request, response);
+      // A daemon that uses this as its Gateway also asks for models.
+      if (request.url === "/v1/live") void this.answerCall(request, response);
+      else response.writeHead(404).end();
     });
     this.http.on("upgrade", (request, socket, head) => {
       this.authorizations.add(request.headers.authorization);

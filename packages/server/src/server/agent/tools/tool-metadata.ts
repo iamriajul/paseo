@@ -105,6 +105,9 @@ export const BUILTIN_TOOL_METADATA = {
   // Audio transcription through CLIProxyAPI + ffmpeg, offered only when Gateway is configured
   transcribe_audio: { group: "orchestration", scope: "agent", permission: "workspace.read" },
 
+  // Phone calls to the user, within the rules they set
+  call_user: { group: "orchestration", scope: "agent", permission: "workspace.write" },
+
   // Schedules & agent-scoped heartbeats
   create_schedule: { group: "schedules", scope: "both", permission: "automation.manage" },
   create_heartbeat: { group: "schedules", scope: "agent", permission: "automation.manage" },

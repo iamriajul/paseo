@@ -1,5 +1,6 @@
 import { en, type TranslationResources } from "./en";
 import { mcpServer } from "./mcp-server";
+import { phoneCalls } from "./phone-calls";
 import { sessionInsights } from "./session-insights";
 import { pluginSettings } from "./plugin-settings";
 
@@ -4709,6 +4710,7 @@ export const zhCN: TranslationResources = {
     retry: "重试",
   },
   mcpServer: mcpServer["zh-CN"],
+  phoneCalls: phoneCalls["zh-CN"],
   sessionInsights: sessionInsights["zh-CN"],
   workspaceLinks: {
     hostUnavailable: "该主机未连接。请先连接，然后再试一次此链接。",

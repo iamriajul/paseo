@@ -30,6 +30,10 @@ function toQueuedMessageSender(source: PersistedQueuedMessage["source"]): Queued
         ...(source.title ? { title: source.title } : {}),
         event: source.event,
       };
+    // Apps reject a whole queue that holds a sender they do not know, so this one has none. What
+    // the user said on the phone is theirs.
+    case "phone-call":
+      return { kind: "user" };
     case "change-request-update":
       return {
         kind: "change_request_update",

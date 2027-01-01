@@ -80,6 +80,7 @@ $PASEO_HOME/
 ├── plugins/
 │   ├── sources.json                      # Managed kind and Git acquisition remote
 │   └── {pluginId}/{uuid}/                # Git checkout or npm package/lockfile/dependency tree
+├── phone-calls/                         # Call settings, recent calls, WhatsApp session; see phone-calls.md
 ├── push-tokens.json                     # Expo push notification tokens
 └── ui-state/                            # Cross-device ephemeral UI state (composer/review drafts)
     ├── composer/

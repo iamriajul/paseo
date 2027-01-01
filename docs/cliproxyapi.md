@@ -65,6 +65,8 @@ Catalog responses are cached under `$PASEO_HOME/cache/cliproxyapi/`, one file pe
 
 Set `PASEO_DISABLE_GATEWAY_CACHE=1` to skip the cache entirely. Both vitest configs set it, so suites never write a gateway cache into a real `$PASEO_HOME`.
 
+Phone calls use the same models with another prompt. [phone-calls.md](phone-calls.md) has the rest.
+
 ## Out of scope
 
 - `[1m]` variant synthesis, Fast mode for non-manifest models, and `supportedModels()` control-plane reads.

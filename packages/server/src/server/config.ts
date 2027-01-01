@@ -666,6 +666,9 @@ function resolveStaticLoadConfigSettings(
     usageEnabled: resolveUsageEnabled(persisted),
     browserToolsEnabled: tools.groups.browser,
     serverBrowser: persisted.daemon?.serverBrowser,
+    ...(env.PASEO_WHATSAPP_CALL_HELPER
+      ? { phoneCalls: { helperPath: env.PASEO_WHATSAPP_CALL_HELPER } }
+      : {}),
     autoArchiveAfterMerge: persisted.daemon?.autoArchiveAfterMerge ?? false,
     ...resolveCacheAndResumePolicies(persisted),
     appendSystemPrompt: resolveAppendSystemPrompt(persisted),

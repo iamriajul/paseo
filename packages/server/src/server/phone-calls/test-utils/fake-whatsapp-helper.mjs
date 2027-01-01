@@ -62,6 +62,8 @@ function onCommand(command) {
     case "unlink":
       rmSync(session, { force: true });
       return sendLink("unlinked");
+    case "clear_audio":
+      return send({ type: "error", code: "bad_audio", message: "Nothing was queued." });
     case "shutdown":
       process.exit(0);
   }
@@ -87,6 +89,7 @@ setInterval(() => {
   if (took("hang-up")) endCall("hangup_remote");
   if (took("log-out")) {
     rmSync(session, { force: true });
+    send({ type: "error", code: "account_suspended", message: "WhatsApp suspended this number." });
     sendLink("logged_out");
   }
   if (took("crash")) process.exit(3);

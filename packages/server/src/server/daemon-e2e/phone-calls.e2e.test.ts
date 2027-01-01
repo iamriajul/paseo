@@ -283,6 +283,11 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
       async () => expect(await helperCommands("clear_audio")).toHaveLength(1),
       TIMEOUT,
     );
+    // The program's complaint about that is Paseo's business, not the user's.
+    expect((await context.client.getPhoneCallsStatus()).link).toEqual({
+      state: "connected",
+      account: "+15550100",
+    });
   }, 60_000);
 
   test.each([
@@ -438,7 +443,10 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
     const { client } = context;
     await onPhone("log-out");
     await vi.waitFor(async () => {
-      expect((await client.getPhoneCallsStatus()).link.state).toBe("logged_out");
+      expect((await client.getPhoneCallsStatus()).link).toEqual({
+        state: "logged_out",
+        error: "WhatsApp suspended this number.",
+      });
     }, TIMEOUT);
 
     await client.startPhoneCallsLink({ method: "code", phone: "+15550100" });

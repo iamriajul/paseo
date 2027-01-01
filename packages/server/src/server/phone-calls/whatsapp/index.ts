@@ -19,6 +19,7 @@ const FIRST_RESTART_MS = 1000;
 const MAX_RESTART_MS = 60_000;
 const CONNECT_TIMEOUT_MS = 30_000;
 const UNLINK_TIMEOUT_MS = 5000;
+const PROBLEM_MAX_AGE_MS = 10_000;
 /** How long the program may take to hang up. Queued sound is played first. */
 const HANG_UP_TIMEOUT_MS = 30_000;
 /** The program ends a call nobody answers by itself. This is for when it does not. */
@@ -67,6 +68,7 @@ export class WhatsAppChannel implements PhoneChannel {
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private call: OpenCall | null = null;
   private onUnlinked: (() => void) | null = null;
+  private problem: { message: string; at: number } | null = null;
 
   constructor(private readonly options: WhatsAppChannelOptions) {
     this.logger = options.logger.child({ component: "whatsapp-call" });
@@ -120,7 +122,7 @@ export class WhatsAppChannel implements PhoneChannel {
     }
     this.pairing = null;
     // Such as that WhatsApp could not be told, so the phone still lists the device.
-    this.forgetAccount({ state: "unlinked", error: this.link.error });
+    this.forgetAccount({ state: "unlinked", error: this.recentProblem() });
     await this.stopHelper();
     await rm(this.stateDirectory, { recursive: true, force: true });
   }
@@ -247,6 +249,12 @@ export class WhatsAppChannel implements PhoneChannel {
     this.restartDelayMs = Math.min(this.restartDelayMs * 2, MAX_RESTART_MS);
   }
 
+  /** Why a link that ends now ended. Older trouble on a link that stayed up is not the reason. */
+  private recentProblem(): string | undefined {
+    const { problem } = this;
+    return problem && Date.now() - problem.at < PROBLEM_MAX_AGE_MS ? problem.message : undefined;
+  }
+
   private forgetAccount(link: PhoneLink): void {
     const wasLinked = this.linked;
     this.linked = false;
@@ -273,9 +281,9 @@ export class WhatsAppChannel implements PhoneChannel {
       case "error":
         this.logger.warn({ code: event.code }, "The call program reported an error");
         // Messages are sentences for the user, except about what Paseo itself sent wrong.
-        if (!event.callId && !["bad_command", "bad_audio"].includes(event.code)) {
-          this.setLink({ ...this.link, error: event.message });
-        }
+        if (event.callId || ["bad_command", "bad_audio"].includes(event.code)) return;
+        this.problem = { message: event.message, at: Date.now() };
+        if (this.link.state !== "connected") this.setLink({ ...this.link, error: event.message });
     }
   }
 
@@ -286,6 +294,7 @@ export class WhatsAppChannel implements PhoneChannel {
       case "connected":
         this.linked = true;
         this.pairing = null;
+        this.problem = null;
         this.restartDelayMs = FIRST_RESTART_MS;
         this.setLink({ state: "connected", account: event.account ?? undefined });
         if (event.account) this.options.onLinked(event.account);
@@ -305,7 +314,7 @@ export class WhatsAppChannel implements PhoneChannel {
         return;
       case "logged_out":
         this.pairing = null;
-        this.forgetAccount({ state: "logged_out", error: this.link.error });
+        this.forgetAccount({ state: "logged_out", error: this.recentProblem() });
         void this.stopHelper();
         return;
       case "unlinked":
@@ -318,7 +327,7 @@ export class WhatsAppChannel implements PhoneChannel {
     this.pairing = null;
     this.forgetAccount({
       state: this.linked ? "logged_out" : "unlinked",
-      error: this.link.error,
+      error: this.link.error ?? this.recentProblem(),
     });
     void this.stopHelper();
   }

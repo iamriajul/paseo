@@ -2338,7 +2338,7 @@ async function assemblePaseoDaemon({
   const phoneCalls = new PhoneCalls({
     paseoHome: config.paseoHome,
     config: config.phoneCalls,
-    getGateway: () => providerSnapshotManager.getGatewayConfig(),
+    getGateway: () => providerSnapshotManager.getGatewayConfig() ?? null,
     getAgentTitle: async (agentId) =>
       agentManager.getAgent(agentId)?.config.title ??
       (await agentStorage.get(agentId))?.title ??

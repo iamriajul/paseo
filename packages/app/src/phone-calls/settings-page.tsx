@@ -111,9 +111,7 @@ function CallsSection({ model, status }: SectionProps) {
           <SettingsSwitch
             label={t("phoneCalls.enable")}
             hint={t("phoneCalls.enableHint")}
-            value={
-              isPending && variables.enabled !== undefined ? variables.enabled : status.enabled
-            }
+            value={(isPending ? variables?.enabled : undefined) ?? status.enabled}
             onValueChange={isPending ? undefined : setEnabled}
             error={error ? t("phoneCalls.saveFailed", { message: error.message }) : undefined}
             testID="phone-calls-enabled"

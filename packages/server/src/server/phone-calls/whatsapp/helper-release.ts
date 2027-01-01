@@ -6,8 +6,8 @@
 export const HELPER_RELEASE = {
   version: "0.1.0",
   sha256: {
-    "linux-x64": "PENDING-FIRST-RELEASE",
-    "linux-arm64": "PENDING-FIRST-RELEASE",
+    "linux-x64": "fa5468e9961c91afe3db304c620a9c49fbc57ab71bcfbf47a98acc78a705726e",
+    "linux-arm64": "291eafd60d7a3d7f087b5edd32a82110d4ed45b2a86b77e6b9c183c2a631a8dd",
   },
 } as const;
 

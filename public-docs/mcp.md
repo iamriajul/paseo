@@ -278,7 +278,7 @@ Available to agents when CLIProxyAPI is set up on the host. Without a `model`, i
 | ----------- | ------------------------------------------------------------------------------------------------------ |
 | `call_user` | Ring you on WhatsApp. A voice talks you through the agent's questions, and the agent gets the answers. |
 
-Available to agents on Linux hosts with CLIProxyAPI. It works only for the agents you allow under **Settings → Host → Calls**, where you also link a spare WhatsApp number and set quiet hours and a daily limit. Calls use an unofficial WhatsApp app, and WhatsApp may suspend accounts that use one, so do not link your own number. They count against your ChatGPT voice limit.
+Available to agents on Linux hosts with CLIProxyAPI. It works only for the agents you allow under **Settings → Host → Calls**, where you also link a spare WhatsApp number and set quiet hours and a daily limit. Calls use an unofficial WhatsApp app, and WhatsApp may suspend accounts that use one, so do not link your own number. Save the spare number in your contacts, or WhatsApp may silence its calls, and use it on a different phone from the one being called. Calls count against your ChatGPT voice limit.
 
 ### Video
 

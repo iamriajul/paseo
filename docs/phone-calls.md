@@ -48,6 +48,11 @@ WhatsApp is reached through `packages/whatsapp-call`, a Rust program that uses a
 - It locks its session, so the daemon waits for the old process to end before it starts a new one.
 - It runs on Linux x64 and arm64. Elsewhere the settings page says so and agents do not get the tool.
 
+Two things outside the code decide whether a call works, and the page tells the user both:
+
+- **The spare number belongs on another phone than the one being called.** One person reports calls stuck on "Connecting" when both accounts are on the same phone. The cause is not proven. The program ends such a call after 25 seconds without sound and says so.
+- **The spare number belongs in the user's contacts.** WhatsApp's "Silence unknown callers" keeps the phone quiet otherwise.
+
 `channel.ts` is the boundary. Everything above it knows a link, a ring, sound both ways and a hang-up, and nothing about WhatsApp.
 
 To run another build, set `PASEO_WHATSAPP_CALL_HELPER` to its path. The tests set it to `phone-calls/test-utils/fake-whatsapp-helper.mjs`, which speaks the same protocol.

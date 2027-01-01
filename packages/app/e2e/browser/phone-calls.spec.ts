@@ -72,7 +72,6 @@ test("links a spare number with a QR code, and sets who may call, when and whom"
   );
   await expect(page.getByTestId("phone-calls-agents")).toContainText("Release helper");
   await expect(page.getByTestId("phone-calls-quiet-start")).toContainText("23:00");
-  expect("first CI round keeps the screenshots").toBe("removed in the next push");
 });
 
 test("on a phone, the spare number is linked with a code to type", async ({ page }, testInfo) => {

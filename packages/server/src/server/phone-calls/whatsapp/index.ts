@@ -119,7 +119,8 @@ export class WhatsAppChannel implements PhoneChannel {
       this.onUnlinked = null;
     }
     this.pairing = null;
-    this.forgetAccount({ state: "unlinked" });
+    // Such as that WhatsApp could not be told, so the phone still lists the device.
+    this.forgetAccount({ state: "unlinked", error: this.link.error });
     await this.stopHelper();
     await rm(this.stateDirectory, { recursive: true, force: true });
   }
@@ -271,7 +272,8 @@ export class WhatsAppChannel implements PhoneChannel {
         return;
       case "error":
         this.logger.warn({ code: event.code }, "The call program reported an error");
-        if (!event.callId && this.link.state !== "connected") {
+        // Messages are sentences for the user, except about what Paseo itself sent wrong.
+        if (!event.callId && !["bad_command", "bad_audio"].includes(event.code)) {
           this.setLink({ ...this.link, error: event.message });
         }
     }
@@ -303,7 +305,7 @@ export class WhatsAppChannel implements PhoneChannel {
         return;
       case "logged_out":
         this.pairing = null;
-        this.forgetAccount({ state: "logged_out" });
+        this.forgetAccount({ state: "logged_out", error: this.link.error });
         void this.stopHelper();
         return;
       case "unlinked":

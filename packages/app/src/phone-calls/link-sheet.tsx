@@ -88,6 +88,7 @@ export function LinkSheet({
               size="sm"
               variant="success"
               title={t("phoneCalls.link.done", { number: link.account ?? "" })}
+              description={t("phoneCalls.link.saveContact")}
               testID="phone-calls-linked"
             />
             <Button variant="default" onPress={onClose}>

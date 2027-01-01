@@ -45,6 +45,7 @@ WhatsApp is reached through `packages/whatsapp-call`, a Rust program that uses a
 - The daemon downloads it from this repository's releases when a number is first linked. `whatsapp/helper-release.ts` holds the version and the SHA-256 of each file. The file is checked again at every start.
 - It runs while a number is linked, not only during a call. WhatsApp drops linked devices that stay away, and a link that ended is then noticed before it is needed.
 - It starts again after 1, 2, 4 and up to 60 seconds when it stops.
+- It locks its session, so the daemon waits for the old process to end before it starts a new one.
 - It runs on Linux x64 and arm64. Elsewhere the settings page says so and agents do not get the tool.
 
 `channel.ts` is the boundary. Everything above it knows a link, a ring, sound both ways and a hang-up, and nothing about WhatsApp.

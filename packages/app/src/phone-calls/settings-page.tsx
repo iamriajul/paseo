@@ -183,13 +183,16 @@ function LinkRow({ model, status, onLink }: SectionProps & { onLink(): void }) {
   const isLinked = link.state === "connected" || link.account !== undefined;
   const isBusy = link.state === "starting" || link.state === "connecting";
   const hint = useMemo(() => {
-    if (link.state === "connected") return t("phoneCalls.link.connected");
+    if (link.state === "connected") {
+      return `${t("phoneCalls.link.connected")}. ${t("phoneCalls.link.saveContact")}`;
+    }
     if (link.state === "logged_out") return t("phoneCalls.link.loggedOut");
     if (link.state === "failed") return t("phoneCalls.link.failed");
     if (isBusy) return t("phoneCalls.link.connecting");
     return t("phoneCalls.link.hint");
   }, [isBusy, link.state, t]);
-  const error = unlink.error?.message ?? (link.state === "failed" ? link.error : undefined);
+  // What goes wrong while linking shows in the sheet, which covers this row.
+  const error = unlink.error?.message ?? link.error;
   return (
     <SettingsRow
       label={link.account ?? t("phoneCalls.link.label")}

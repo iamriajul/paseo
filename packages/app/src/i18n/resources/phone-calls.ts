@@ -14,7 +14,7 @@ const en = {
     section: "Phone numbers",
     spareTitle: "Link a spare WhatsApp number, not your own",
     spareDescription:
-      "Paseo calls from this number with an unofficial app. WhatsApp may suspend accounts that use one.",
+      "Paseo calls from this number with an unofficial app. WhatsApp may suspend accounts that use one. It works best when that number is on a different phone from the one Paseo calls.",
     owner: "Your number",
     ownerHint: "The only number Paseo ever calls",
     formatHint: "With the country code, such as +1 555 0111",
@@ -43,6 +43,8 @@ const en = {
     qrStart: "Show QR code",
     codeStart: "Get a code",
     spareNumber: "The spare number",
+    saveContact:
+      "Save this number in your contacts. WhatsApp can silence calls from unknown numbers.",
     done: "{{number}} is linked",
     error: "Could not link: {{message}}",
   },
@@ -118,7 +120,7 @@ const ar: PhoneCallsStrings = {
     section: "أرقام الهاتف",
     spareTitle: "اربط رقم WhatsApp احتياطياً، وليس رقمك",
     spareDescription:
-      "يتصل Paseo من هذا الرقم بتطبيق غير رسمي. قد يوقف WhatsApp الحسابات التي تستخدم تطبيقاً كهذا.",
+      "يتصل Paseo من هذا الرقم بتطبيق غير رسمي. قد يوقف WhatsApp الحسابات التي تستخدم تطبيقاً كهذا. ويعمل بأفضل شكل عندما يكون ذلك الرقم على هاتف غير الذي يتصل به Paseo.",
     owner: "رقمك",
     ownerHint: "الرقم الوحيد الذي يتصل به Paseo",
     formatHint: "مع رمز البلد، مثل ‎+1 555 0111",
@@ -147,6 +149,8 @@ const ar: PhoneCallsStrings = {
     qrStart: "عرض رمز QR",
     codeStart: "الحصول على رمز",
     spareNumber: "الرقم الاحتياطي",
+    saveContact:
+      "احفظ هذا الرقم في جهات الاتصال. قد يكتم WhatsApp المكالمات من الأرقام غير المعروفة.",
     done: "تم ربط {{number}}",
     error: "تعذّر الربط: {{message}}",
   },
@@ -220,7 +224,7 @@ const es: PhoneCallsStrings = {
     section: "Números de teléfono",
     spareTitle: "Vincula un número de WhatsApp de repuesto, no el tuyo",
     spareDescription:
-      "Paseo llama desde este número con una app no oficial. WhatsApp puede suspender las cuentas que usan una.",
+      "Paseo llama desde este número con una app no oficial. WhatsApp puede suspender las cuentas que usan una. Funciona mejor si ese número está en un teléfono distinto del que recibe las llamadas.",
     owner: "Tu número",
     ownerHint: "El único número al que llama Paseo",
     formatHint: "Con el código de país, como +1 555 0111",
@@ -249,6 +253,8 @@ const es: PhoneCallsStrings = {
     qrStart: "Mostrar código QR",
     codeStart: "Obtener un código",
     spareNumber: "El número de repuesto",
+    saveContact:
+      "Guarda este número en tus contactos. WhatsApp puede silenciar las llamadas de números desconocidos.",
     done: "{{number}} está vinculado",
     error: "No se pudo vincular: {{message}}",
   },
@@ -322,7 +328,7 @@ const fr: PhoneCallsStrings = {
     section: "Numéros de téléphone",
     spareTitle: "Associez un numéro WhatsApp de secours, pas le vôtre",
     spareDescription:
-      "Paseo appelle depuis ce numéro avec une application non officielle. WhatsApp peut suspendre les comptes qui en utilisent une.",
+      "Paseo appelle depuis ce numéro avec une application non officielle. WhatsApp peut suspendre les comptes qui en utilisent une. Cela fonctionne mieux si ce numéro est sur un autre téléphone que celui que Paseo appelle.",
     owner: "Votre numéro",
     ownerHint: "Le seul numéro que Paseo appelle",
     formatHint: "Avec l'indicatif du pays, par exemple +1 555 0111",
@@ -351,6 +357,8 @@ const fr: PhoneCallsStrings = {
     qrStart: "Afficher le code QR",
     codeStart: "Obtenir un code",
     spareNumber: "Le numéro de secours",
+    saveContact:
+      "Enregistrez ce numéro dans vos contacts. WhatsApp peut mettre en sourdine les appels d'inconnus.",
     done: "{{number}} est associé",
     error: "Association impossible : {{message}}",
   },
@@ -424,7 +432,7 @@ const ja: PhoneCallsStrings = {
     section: "電話番号",
     spareTitle: "自分の番号ではなく、予備の WhatsApp 番号をリンクしてください",
     spareDescription:
-      "Paseo は非公式アプリを使ってこの番号から電話します。WhatsApp は、非公式アプリを使うアカウントを停止することがあります。",
+      "Paseo は非公式アプリを使ってこの番号から電話します。WhatsApp は、非公式アプリを使うアカウントを停止することがあります。 その番号は、電話を受けるものとは別の端末で使うのが確実です。",
     owner: "あなたの番号",
     ownerHint: "Paseo が電話する唯一の番号です",
     formatHint: "国番号を付けて入力します（例: +1 555 0111）",
@@ -453,6 +461,8 @@ const ja: PhoneCallsStrings = {
     qrStart: "QR コードを表示",
     codeStart: "コードを取得",
     spareNumber: "予備の番号",
+    saveContact:
+      "この番号を連絡先に保存してください。WhatsApp は不明な番号からの着信を消音することがあります。",
     done: "{{number}} をリンクしました",
     error: "リンクできませんでした: {{message}}",
   },
@@ -526,7 +536,7 @@ const ko: PhoneCallsStrings = {
     section: "전화번호",
     spareTitle: "본인 번호가 아닌 여분의 WhatsApp 번호를 연결하세요",
     spareDescription:
-      "Paseo는 비공식 앱으로 이 번호에서 전화합니다. WhatsApp은 비공식 앱을 쓰는 계정을 정지할 수 있습니다.",
+      "Paseo는 비공식 앱으로 이 번호에서 전화합니다. WhatsApp은 비공식 앱을 쓰는 계정을 정지할 수 있습니다. 이 번호는 전화를 받는 휴대폰과 다른 기기에 있을 때 가장 잘 작동합니다.",
     owner: "내 번호",
     ownerHint: "Paseo가 전화하는 유일한 번호입니다",
     formatHint: "국가 번호를 포함하세요. 예: +1 555 0111",
@@ -555,6 +565,8 @@ const ko: PhoneCallsStrings = {
     qrStart: "QR 코드 표시",
     codeStart: "코드 받기",
     spareNumber: "여분의 번호",
+    saveContact:
+      "이 번호를 연락처에 저장하세요. WhatsApp이 모르는 번호의 전화를 무음으로 처리할 수 있습니다.",
     done: "{{number}} 번호가 연결되었습니다",
     error: "연결하지 못했습니다: {{message}}",
   },
@@ -628,7 +640,7 @@ const ptBR: PhoneCallsStrings = {
     section: "Números de telefone",
     spareTitle: "Vincule um número reserva do WhatsApp, não o seu",
     spareDescription:
-      "O Paseo liga deste número com um app não oficial. O WhatsApp pode suspender contas que usam um.",
+      "O Paseo liga deste número com um app não oficial. O WhatsApp pode suspender contas que usam um. Funciona melhor quando esse número está em um telefone diferente daquele que recebe as chamadas.",
     owner: "Seu número",
     ownerHint: "O único número para o qual o Paseo liga",
     formatHint: "Com o código do país, como +1 555 0111",
@@ -657,6 +669,8 @@ const ptBR: PhoneCallsStrings = {
     qrStart: "Mostrar código QR",
     codeStart: "Obter um código",
     spareNumber: "O número reserva",
+    saveContact:
+      "Salve este número nos seus contatos. O WhatsApp pode silenciar chamadas de números desconhecidos.",
     done: "{{number}} está vinculado",
     error: "Não foi possível vincular: {{message}}",
   },
@@ -730,7 +744,7 @@ const ru: PhoneCallsStrings = {
     section: "Номера телефонов",
     spareTitle: "Привяжите запасной номер WhatsApp, а не свой основной",
     spareDescription:
-      "Paseo звонит с этого номера через неофициальное приложение. WhatsApp может заблокировать аккаунты, которые такими пользуются.",
+      "Paseo звонит с этого номера через неофициальное приложение. WhatsApp может заблокировать аккаунты, которые такими пользуются. Лучше, если этот номер установлен не на том телефоне, на который звонит Paseo.",
     owner: "Ваш номер",
     ownerHint: "Единственный номер, на который звонит Paseo",
     formatHint: "С кодом страны, например +1 555 0111",
@@ -759,6 +773,8 @@ const ru: PhoneCallsStrings = {
     qrStart: "Показать QR-код",
     codeStart: "Получить код",
     spareNumber: "Запасной номер",
+    saveContact:
+      "Сохраните этот номер в контактах. WhatsApp может заглушать звонки с незнакомых номеров.",
     done: "Номер {{number}} привязан",
     error: "Не удалось привязать: {{message}}",
   },
@@ -831,7 +847,7 @@ const zhCN: PhoneCallsStrings = {
     section: "电话号码",
     spareTitle: "请关联备用的 WhatsApp 号码，不要用你自己的",
     spareDescription:
-      "Paseo 通过非官方应用用此号码拨打电话。WhatsApp 可能会封停使用非官方应用的账号。",
+      "Paseo 通过非官方应用用此号码拨打电话。WhatsApp 可能会封停使用非官方应用的账号。该号码最好不要与接听电话的号码在同一部手机上。",
     owner: "你的号码",
     ownerHint: "Paseo 只会拨打这个号码",
     formatHint: "请包含国家/地区代码，例如 +1 555 0111",
@@ -860,6 +876,7 @@ const zhCN: PhoneCallsStrings = {
     qrStart: "显示二维码",
     codeStart: "获取代码",
     spareNumber: "备用号码",
+    saveContact: "请将此号码存入通讯录。WhatsApp 可能会将未知号码的来电静音。",
     done: "{{number}} 已关联",
     error: "无法关联：{{message}}",
   },

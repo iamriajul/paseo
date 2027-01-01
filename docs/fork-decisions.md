@@ -2600,6 +2600,15 @@ npm test --workspace=@getpaseo/app -- src/agent-stream/chat-find/model.test.ts -
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/workspace-directory.test.ts packages/server/src/server/agent/tools/tool-registry.test.ts --bail=1
 ```
 
+## kimi-test-login-expiry
+
+**The Kimi usage tests' login expires 15 minutes after the test starts**
+
+Official's fixture carries a fixed `expires_at` of 1 January 2027 14:13 UTC. After that time `usage.ts` refuses the login before it calls Kimi, so four tests fail on every branch. Drop this section when official fixes its fixture.
+
+````bash
+npm test --workspace=@getpaseo/builtin-plugins -- kimi-usage-source/server/usage.test.ts --bail=1
+
 ## phone-calls
 
 **an agent can ring the user on WhatsApp, and the live voice talks its questions through**
@@ -2616,4 +2625,5 @@ An agent's question waits in a chat until the user opens it. `call_user` rings t
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/phone-calls --bail=1
 npx vitest run --config packages/server/vitest.config.ts packages/server/src/server/daemon-e2e/phone-calls.e2e.test.ts --bail=1
 npm test --workspace=@getpaseo/app -- src/phone-calls --bail=1
-```
+||||||| 59d7b88717
+````

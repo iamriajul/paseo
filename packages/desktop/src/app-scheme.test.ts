@@ -2,7 +2,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { APP_PRIVILEGED_SCHEME, APP_SCHEME, createAppProtocolHandler } from "./app-scheme.js";
+import {
+  APP_PRIVILEGED_SCHEME,
+  APP_SCHEME,
+  createAppProtocolHandler,
+  isAllowedSubframeUrl,
+} from "./app-scheme.js";
 
 describe("app-scheme", () => {
   it("registers the paseo scheme with standard, secure, fetch, codeCache, and service worker privileges", () => {
@@ -57,5 +62,17 @@ describe("app-scheme", () => {
       pathToFileURL(path.join(appDistDir, "index.html")).toString(),
       pathToFileURL(path.join(appDistDir, "_expo/static/js/web/entry-abc123.js")).toString(),
     ]);
+  });
+
+  it("lets a subframe load the media player and web pages, never the app or local files", () => {
+    expect(isAllowedSubframeUrl("paseo://app/media-stream/frame.html")).toBe(true);
+    expect(isAllowedSubframeUrl("https://example.com/")).toBe(true);
+    expect(isAllowedSubframeUrl("about:srcdoc")).toBe(true);
+
+    expect(isAllowedSubframeUrl("paseo://app/")).toBe(false);
+    expect(isAllowedSubframeUrl("paseo://app/media-stream/../settings")).toBe(false);
+    expect(isAllowedSubframeUrl("paseo://other/media-stream/frame.html")).toBe(false);
+    expect(isAllowedSubframeUrl("file:///etc/passwd")).toBe(false);
+    expect(isAllowedSubframeUrl("not a url")).toBe(false);
   });
 });

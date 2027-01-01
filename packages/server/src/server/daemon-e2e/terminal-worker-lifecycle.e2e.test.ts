@@ -6,6 +6,8 @@ import { createServer } from "node:net";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { RELEASES_URL } from "@getpaseo/protocol/release-repository";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { resolveDaemonVersion } from "../daemon-version.js";
 import { readDaemonInstance, stopDaemonInstance } from "../daemon-instance.js";
@@ -80,7 +82,9 @@ async function readSupervisorListen(harness: Harness): Promise<string | null> {
   return instance && instance.pid === harness.supervisor.pid ? instance.listen : null;
 }
 
-async function startSupervisor(options: { pathPrefix?: string } = {}): Promise<Harness> {
+async function startSupervisor(
+  options: { pathPrefix?: string; preload?: string } = {},
+): Promise<Harness> {
   const home = createTempDirSync("tw-life-", { cleanup: "manual" });
   const workDir = path.join(home, "work");
   mkdirSync(workDir, { recursive: true });
@@ -99,6 +103,11 @@ async function startSupervisor(options: { pathPrefix?: string } = {}): Promise<H
   };
   if (options.pathPrefix) {
     env.PATH = `${options.pathPrefix}${path.delimiter}${env.PATH ?? ""}`;
+  }
+  if (options.preload) {
+    env.NODE_OPTIONS = [env.NODE_OPTIONS, `--import=${pathToFileURL(options.preload)}`]
+      .filter(Boolean)
+      .join(" ");
   }
   let output = "";
   const supervisor = spawn(
@@ -501,7 +510,7 @@ describe("terminals across daemon restarts", { timeout: 240_000 }, () => {
 const has = (...tokens) => tokens.every((token) => args.includes(token));
 if (has("-g", "ls", "@getpaseo/cli", "--json", "--depth=0", "--long")) {
   process.stdout.write(${JSON.stringify(listing)} + "\\n");
-} else if (args[0] === "install" && has("-g", "@getpaseo/cli@latest")) {
+} else if (args[0] === "install" && has("-g", ${JSON.stringify(`${RELEASES_URL}/download/v9.9.9/getpaseo-cli-9.9.9.tgz`)})) {
   // The installed version is already the running one: nothing to do.
 } else {
   process.stderr.write("unexpected npm call: " + args.join(" ") + "\\n");
@@ -513,7 +522,21 @@ if (has("-g", "ls", "@getpaseo/cli", "--json", "--depth=0", "--long")) {
     writeFileSync(npmScript, `#!/bin/sh\nexec "${process.execPath}" "${fakeNpm}" "$@"\n`);
     chmodSync(npmScript, 0o755);
     writeFileSync(path.join(fakeBin, "npm.cmd"), `@"${process.execPath}" "${fakeNpm}" %*\r\n`);
-    const harness = await startSupervisor({ pathPrefix: fakeBin });
+    // The release lookup answers from here, so the test never asks GitHub.
+    const releaseLookup = path.join(fakeBin, "release-lookup.mjs");
+    writeFileSync(
+      releaseLookup,
+      `const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) =>
+  String(url) === ${JSON.stringify(`${RELEASES_URL}/latest`)}
+    ? new Response(null, {
+        status: 302,
+        headers: { location: ${JSON.stringify(`${RELEASES_URL}/tag/v9.9.9`)} },
+      })
+    : realFetch(url, init);
+`,
+    );
+    const harness = await startSupervisor({ pathPrefix: fakeBin, preload: releaseLookup });
     let client = await connect(harness);
     const workspaceId = await createWorkspace(client, harness);
     const terminal = await createMarkedTerminal(client, harness, workspaceId, "MARKER-UPDATE");

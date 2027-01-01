@@ -23,6 +23,7 @@ import { FileTabToolbar } from "../actions";
 import { FilePanelLoading } from "../loading";
 import type { FileConflictAlertState } from "./conflict-alert";
 import { FileEditorModel, getFileConflictCallout } from "./editor/model";
+import { hasSourceEditor } from "./editor/availability";
 import { FileEditorView } from "./editor/view";
 import { selectSourcePresentation } from "./readonly/presentation";
 import { FileSourceView } from "./readonly/view";
@@ -100,7 +101,7 @@ export function TextFilePanel(props: TextFilePanelProps) {
   const size = props.file.size;
   const presentation = selectSourcePresentation({ size });
   if (presentation === "unsupported") return <TooLargeTextFile size={size} />;
-  if (size <= MAX_EDITABLE_BYTES) return <EditableTextFile {...props} />;
+  if (hasSourceEditor && size <= MAX_EDITABLE_BYTES) return <EditableTextFile {...props} />;
   return <ReadonlyTextFile {...props} presentation={presentation} />;
 }
 

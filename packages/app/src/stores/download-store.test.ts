@@ -127,6 +127,7 @@ describe("download store streamed session downloads", () => {
     activeConnectionId: string;
     open: (signal: AbortSignal) => Promise<SessionDownloadStream>;
     destination: ReturnType<typeof memoryDownloadDestination>;
+    fetchFile?: typeof fetch;
   }) {
     const token = createTokenRequest();
     const reader = createFileReader(async () => ({ bytes: FILE_BYTES, size: 0 }));
@@ -141,6 +142,7 @@ describe("download store streamed session downloads", () => {
       openStream: input.open,
       readFile: reader.read,
       prepareDestination: input.destination.prepare,
+      fetchFile: input.fetchFile,
     });
     return { done, token, reader };
   }
@@ -225,11 +227,70 @@ describe("download store streamed session downloads", () => {
         throw new Error("must not stream");
       },
       destination,
+      fetchFile: async () => new Response(FILE_BYTES),
     });
     await done;
 
+    expect(activeDownload()).toMatchObject({ status: "complete" });
     expect(token.requested).toEqual([FILE_PATH]);
     expect(destination.events).toEqual([]);
+  });
+
+  it.each<[string, () => Promise<Response>]>([
+    ["refuses the page's request", async () => Promise.reject(new TypeError("Failed to fetch"))],
+    [
+      "answers with a page of its own",
+      async () =>
+        new Response("<h1>401</h1>", { status: 401, headers: { "Content-Type": "text/html" } }),
+    ],
+    [
+      "drops the connection inside the file",
+      async () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.error(new TypeError("network error")),
+          }),
+        ),
+    ],
+  ])("reads over the session when a proxy %s", async (_case, fetchFile) => {
+    const destination = memoryDownloadDestination();
+    let opened = 0;
+    const { done } = start({
+      activeConnectionId: localTcpConnection.id,
+      open: async () => {
+        opened += 1;
+        return fakeDownloadStream([FILE_BYTES], {
+          fileName: FILE_NAME,
+          mimeType: MIME_TYPE,
+          size: FILE_BYTES.byteLength,
+        }).stream;
+      },
+      destination,
+      fetchFile,
+    });
+    await done;
+
+    expect(opened).toBe(1);
+    expect(activeDownload()).toMatchObject({ status: "complete", fileName: FILE_NAME });
+    // No save prompt: the tap that would allow one is over.
+    expect(destination.events).toEqual([]);
+  });
+
+  it("shows the host's own refusal instead of reading over the session", async () => {
+    const { done } = start({
+      activeConnectionId: localTcpConnection.id,
+      open: async () => {
+        throw new Error("must not stream");
+      },
+      destination: memoryDownloadDestination(),
+      fetchFile: async () => Response.json({ error: "File not found" }, { status: 404 }),
+    });
+    await done;
+
+    expect(activeDownload()).toMatchObject({
+      status: "error",
+      message: i18n.t("downloads.httpFailed", { status: 404 }),
+    });
   });
 });
 

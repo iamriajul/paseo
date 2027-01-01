@@ -2,6 +2,7 @@ import { lstatSync } from "node:fs";
 import { getErrorMessage } from "@getpaseo/protocol/error-utils";
 import { z } from "zod";
 import { execCommand } from "../../../utils/spawn.js";
+import { resolveLatestReleaseCli } from "./fork-release-cli.js";
 
 export const PASEO_CLI_PACKAGE = "@getpaseo/cli";
 
@@ -122,7 +123,12 @@ function parseNpmGlobalPaseoInstall(stdout: string): NpmGlobalPaseoInstall | nul
 }
 
 export class DefaultNpmGlobalPaseoCli implements NpmGlobalPaseoCli {
-  constructor(private readonly runCommand: CommandRunner = runExternalCommand) {}
+  constructor(
+    private readonly runCommand: CommandRunner = runExternalCommand,
+    // Fork: the npm registry's @getpaseo/cli is official Paseo.
+    private readonly resolvePackage: (distTag: NpmDistTag) => Promise<string> = (distTag) =>
+      resolveLatestReleaseCli(distTag),
+  ) {}
 
   async inspect(options: NpmGlobalOptions = {}): Promise<NpmGlobalPaseoInstall> {
     const prefixArgs = options.prefix ? ["--prefix", options.prefix] : [];
@@ -146,11 +152,11 @@ export class DefaultNpmGlobalPaseoCli implements NpmGlobalPaseoCli {
     return install;
   }
 
-  install(distTag: NpmDistTag, options: NpmGlobalOptions = {}): Promise<CommandResult> {
+  async install(distTag: NpmDistTag, options: NpmGlobalOptions = {}): Promise<CommandResult> {
     const prefixArgs = options.prefix ? ["--prefix", options.prefix] : [];
     return this.runCommand(
       "npm",
-      ["install", "-g", `${PASEO_CLI_PACKAGE}@${distTag}`, ...prefixArgs],
+      ["install", "-g", await this.resolvePackage(distTag), ...prefixArgs],
       {
         timeout: NPM_INSTALL_TIMEOUT_MS,
         maxBuffer: NPM_MAX_BUFFER_BYTES,

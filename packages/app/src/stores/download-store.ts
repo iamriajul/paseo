@@ -161,7 +161,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       const downloadUrl = buildDownloadUrl(downloadTarget.baseUrl, tokenResponse.token);
 
       if (isWeb) {
-        const file = await fetchDownload(fetchFile, downloadUrl);
+        const file = await fetchDownload(fetchFile, downloadUrl, openStream);
         saveBrowserFile(file, resolvedFileName);
         get().completeDownload(id);
         return;
@@ -449,7 +449,11 @@ export function buildDownloadUrl(baseUrl: string, token: string): string {
  * (paseo://app on desktop), so a link to the download URL navigates the whole window, and any
  * response that is not the file (a proxy's 401 page, a 404) replaces the app.
  */
-async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob> {
+async function fetchDownload(
+  fetchFile: typeof fetch,
+  url: string,
+  openStream: ((signal: AbortSignal) => Promise<SessionDownloadStream>) | null,
+): Promise<Blob> {
   let response: Response;
   try {
     // Send the same cookies the host's WebSocket handshake sends, so a proxy in front of the
@@ -457,15 +461,21 @@ async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob
     // would otherwise be saved as the file.
     response = await fetchFile(url, { credentials: "include", redirect: "error" });
   } catch {
+    // Fork: a proxy in front of the host can carry the WebSocket and still refuse a page's HTTP
+    // request, by CORS, a redirect to its login page or an answer of its own. Read the file over
+    // the session then. The host's own refusal (a missing file) is final.
+    if (openStream) return readStreamAsBlob(openStream);
     throw new Error(i18n.t("downloads.failed"));
   }
   if (!response.ok) {
+    if (openStream && !isHostAnswer(response)) return readStreamAsBlob(openStream);
     throw new Error(i18n.t("downloads.httpFailed", { status: response.status }));
   }
   try {
     // The body streams after the headers, so the connection can still drop here.
     return await response.blob();
   } catch {
+    if (openStream) return readStreamAsBlob(openStream);
     throw new Error(i18n.t("downloads.failed"));
   }
 }
@@ -504,6 +514,21 @@ export async function shareSavedFile(
         : i18n.t("downloads.shareFile"),
     });
   }
+}
+
+/** `/api/files/download` answers every refusal in JSON; a proxy's error is a page. */
+function isHostAnswer(response: Response): boolean {
+  return response.headers.get("content-type")?.includes("application/json") ?? false;
+}
+
+/** In memory like the HTTP body it replaces: a save prompt would need the tap, which is over. */
+async function readStreamAsBlob(
+  openStream: (signal: AbortSignal) => Promise<SessionDownloadStream>,
+): Promise<Blob> {
+  const stream = await openStream(new AbortController().signal);
+  const parts: BlobPart[] = [];
+  for await (const chunk of stream.chunks) parts.push(new Uint8Array(chunk));
+  return new Blob(parts, { type: stream.mimeType });
 }
 
 function saveBrowserFile(file: Blob, fileName: string) {

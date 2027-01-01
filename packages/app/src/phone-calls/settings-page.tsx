@@ -227,6 +227,9 @@ function TestCallRow({ model, status }: SectionProps) {
   const isCalling = status.recent.some(
     (call) => call.state !== "ended" && call.state !== "waiting",
   );
+  const [latest] = status.recent;
+  const failure = latest?.agentId === null && latest.outcome === "failed" ? latest.detail : null;
+  const problem = test.error?.message ?? failure;
   let hint = t("phoneCalls.test.hint");
   if (missing) hint = t(`phoneCalls.test.missing.${missing}`);
   else if (isCalling) hint = t("phoneCalls.test.calling");
@@ -237,7 +240,7 @@ function TestCallRow({ model, status }: SectionProps) {
       actionLabel={t("phoneCalls.test.action")}
       onPress={callNow}
       disabled={missing !== null || isCalling || test.isPending}
-      error={test.error ? t("phoneCalls.test.error", { message: test.error.message }) : undefined}
+      error={problem ? t("phoneCalls.test.error", { message: problem }) : undefined}
       testID="phone-calls-test"
     />
   );

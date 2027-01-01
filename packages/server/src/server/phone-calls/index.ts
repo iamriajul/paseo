@@ -9,6 +9,8 @@ import type {
   PhoneCallsStatus,
 } from "@getpaseo/protocol/messages";
 import type { ResolvedGatewayConfig } from "../agent/gateway/config.js";
+import { getCachedGatewayQuota } from "../agent/gateway/quota.js";
+import { GPT_REALTIME_MODEL } from "../voice-live/gpt-realtime-call.js";
 import type { OpenLiveCall } from "../voice-live/live-call.js";
 import { LIVE_MODELS } from "../voice-live/live-voice-conversation.js";
 import type { PhoneChannel } from "./channel.js";
@@ -84,6 +86,20 @@ function createCall(agentId: string | null, brief: PhoneCallBrief): StoredCall {
 function toRecord(call: StoredCall): PhoneCallRecord {
   const { id, title, agentId, requestedAt, answeredAt, endedAt, state, outcome, detail } = call;
   return { id, title, agentId, requestedAt, answeredAt, endedAt, state, outcome, detail };
+}
+
+/** The Gateway's own account status, for when neither voice model said how long it is refused. */
+async function findVoiceReset({ baseUrl, apiKey }: ResolvedGatewayConfig): Promise<Date | null> {
+  const quota = await getCachedGatewayQuota({
+    baseUrl,
+    token: apiKey,
+    model: GPT_REALTIME_MODEL,
+    maxAgeMs: 10_000,
+  });
+  const times = quota.accounts.map(({ cooldownUntil }) => Date.parse(cooldownUntil ?? ""));
+  // One account that is not cooling down means the cooldowns are not the reason.
+  if (times.length === 0 || times.some(Number.isNaN)) return null;
+  return new Date(Math.min(...times));
 }
 
 /** Lets agents ring the user, one call at a time, within the user's rules. */
@@ -263,13 +279,19 @@ export class PhoneCalls {
     });
   }
 
-  /** Calls that rang, or were about to, since midnight for the user. Test calls are free. */
+  /**
+   * Agents' calls since midnight for the user. One that could not be made did not bother them, so
+   * it does not count.
+   */
   private countCallsToday(): number {
     const timeZone = resolveTimeZone(this.store.settings);
     const today = readClock(new Date(), timeZone).day;
     return this.store.calls.filter(
-      ({ agentId, dialedAt }) =>
-        agentId && dialedAt && readClock(new Date(dialedAt), timeZone).day === today,
+      ({ agentId, answeredAt, dialedAt, outcome }) =>
+        agentId &&
+        dialedAt &&
+        (answeredAt || outcome !== "failed") &&
+        readClock(new Date(dialedAt), timeZone).day === today,
     ).length;
   }
 
@@ -332,6 +354,8 @@ export class PhoneCalls {
       ringTimeoutMs: this.store.settings.ringSeconds * 1000,
       channel: this.channel,
       gateway,
+      timeZone: resolveTimeZone(this.store.settings),
+      findVoiceReset: () => findVoiceReset(gateway),
       models: this.options.models ?? LIVE_MODELS,
       timings: this.timings,
       logger: this.logger.child({ callId: id }),

@@ -6,7 +6,7 @@ An agent can ring the user on WhatsApp. The live voice model does the talking, a
 
 1. An agent calls `call_user` with a title, the background and its questions. The tool returns a call id at once.
 2. `rules.ts` checks the user's rules: calls on, this agent allowed, quiet hours, daily limit. They are checked again when a waiting call gets its turn. One call runs at a time, with a minute between two agents' calls.
-3. `phone-call.ts` rings through the channel and opens the voice as soon as the phone rings.
+3. `phone-call.ts` opens the voice, then rings through the channel.
 4. `conversation.ts` runs the talk and decides when it is over.
 5. `report.ts` writes the outcome, and it goes through the agent's durable message queue, which wakes an idle agent.
 
@@ -14,9 +14,11 @@ An agent can ring the user on WhatsApp. The live voice model does the talking, a
 
 The user's **Call me now** ignores the rules for agents and does not count against the daily limit.
 
-## The voice opens while the phone rings
+## The voice opens before the phone rings
 
-Opening a live voice takes two to three seconds. Opened at pick-up, the user would hear silence for that long and hang up. Opened while it rings, an unanswered call costs at most the ring time of voice allowance, and a voice that is used up or unreachable ends the call before the user picks up.
+Opening a live voice takes two to three seconds. Opened at pick-up, the user would hear silence for that long and hang up. Opened at the first ring, a voice that turns out to be used up leaves a missed call. So it opens first, and the phone does not ring without one. An unanswered call costs the ring time and a few seconds of voice allowance.
+
+A `429` from either model means that the ChatGPT account has nothing left. Voice shares its allowance with Codex agents on the same account, so this can happen without a single call. The outcome says until when, from the refusal or else from the Gateway's `/v1/quota`. A call that could not be made does not count against the daily limit.
 
 ## Ending a call
 

@@ -13,6 +13,7 @@ import {
   type LiveSocket,
   type LiveSocketEvent,
 } from "./live-socket.js";
+import { toVoiceLimitError } from "./voice-limit.js";
 
 const CREATE_TIMEOUT_MS = 20_000;
 // CLIProxyAPI moves to the next ChatGPT sign-in on each try, so one used-up plan is not the end.
@@ -21,14 +22,6 @@ const MAX_APPEND_BYTES = 500;
 // How long to wait for the model to say what the call used before hanging up.
 const CLOSE_TIMEOUT_MS = 1000;
 
-const LimitResponseSchema = z.object({
-  error: z.object({
-    type: z.literal("usage_limit_reached"),
-    resets_at: z.number().optional(),
-    resets_in_seconds: z.number().optional(),
-  }),
-  voice_limit_message: z.object({ description: z.string().optional() }).optional(),
-});
 const ErrorResponseSchema = z.object({ error: z.object({ message: z.string().min(1) }) });
 const AnswerSchema = z.object({ sdp: z.string().min(1) });
 
@@ -76,23 +69,15 @@ function parseAnswer(body: string): string | null {
   }
 }
 
-function toCreateError(status: number, body: string): Error {
+function toCreateError(response: Response, body: string): Error {
+  const { headers, status } = response;
+  const limit = toVoiceLimitError({ status, body, retryAfter: headers.get("retry-after") });
+  if (limit) return limit;
   let payload: unknown;
   try {
     payload = JSON.parse(body);
   } catch {
     payload = null;
-  }
-  const limit = LimitResponseSchema.safeParse(payload);
-  if (limit.success) {
-    const { resets_at: at, resets_in_seconds: seconds } = limit.data.error;
-    let resetsAt: Date | null = null;
-    if (at) resetsAt = new Date(at * 1000);
-    else if (seconds) resetsAt = new Date(Date.now() + seconds * 1000);
-    return new LiveVoiceLimitError(
-      limit.data.voice_limit_message?.description || "ChatGPT live voice is used up for now",
-      resetsAt,
-    );
   }
   const failure = ErrorResponseSchema.safeParse(payload);
   const reason = failure.success ? `: ${failure.data.error.message}` : "";
@@ -144,7 +129,7 @@ async function createCallOnce(options: OpenLiveCallOptions, offer: string): Prom
     signal: AbortSignal.any([options.signal, AbortSignal.timeout(CREATE_TIMEOUT_MS)]),
   });
   const body = await response.text();
-  if (!response.ok) throw toCreateError(response.status, body);
+  if (!response.ok) throw toCreateError(response, body);
   const id = response.headers.get("location")?.split(/[?#]/)[0].split("/").findLast(Boolean);
   const answer = parseAnswer(body);
   if (!id || !answer) throw new Error("CLIProxyAPI answered the voice call without its details");

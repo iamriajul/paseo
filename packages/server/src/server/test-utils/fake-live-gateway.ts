@@ -5,7 +5,7 @@ import * as werift from "werift";
 import { WebSocketServer, type WebSocket } from "ws";
 
 export type GatewayEvent = { type: string } & Record<string, unknown>;
-type LiveAnswer = "answer" | "used-up" | "broken";
+type LiveAnswer = "answer" | "used-up" | "cooling-down" | "broken";
 
 export function tone(ms: number, rate: number): Buffer {
   const pcm = Buffer.alloc(((rate * ms) / 1000) * 2);
@@ -31,10 +31,12 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
 /** Speaks the Gateway's side of both live models: WebRTC and its side channel, and the Realtime socket. */
 export class FakeLiveGateway {
   liveAnswers: LiveAnswer[] = [];
-  realtime = true;
+  realtime: boolean | "cooling-down" = true;
   readonly liveSessions: Array<Record<string, unknown>> = [];
   readonly received: GatewayEvent[] = [];
   readonly authorizations = new Set<string | undefined>();
+  /** When `/v1/quota` says the only account is back. Without it that route does not exist. */
+  cooldownUntil: string | null = null;
   heardPeak = 0;
   channel: WebSocket | null = null;
   channelPath = "";
@@ -47,12 +49,21 @@ export class FakeLiveGateway {
     this.http = createServer((request, response) => {
       this.authorizations.add(request.headers.authorization);
       // A daemon that uses this as its Gateway also asks for models.
-      if (request.url === "/v1/live") void this.answerCall(request, response);
+      if (this.cooldownUntil && request.url?.startsWith("/v1/quota?")) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify([this.coolingAccount(this.cooldownUntil)]));
+      } else if (request.url === "/v1/live") void this.answerCall(request, response);
       else response.writeHead(404).end();
     });
     this.http.on("upgrade", (request, socket, head) => {
       this.authorizations.add(request.headers.authorization);
       const isRealtime = request.url?.startsWith("/v1/realtime") ?? false;
+      if (isRealtime && this.realtime === "cooling-down") {
+        socket.end(
+          "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1800\r\nContent-Length: 0\r\n\r\n",
+        );
+        return;
+      }
       if (isRealtime && !this.realtime) {
         socket.end("HTTP/1.1 503 Service Unavailable\r\n\r\n");
         return;
@@ -93,6 +104,16 @@ export class FakeLiveGateway {
     await new Promise((resolve) => this.http.close(resolve));
   }
 
+  private coolingAccount(until: string) {
+    return {
+      provider: "codex",
+      type: "oauth",
+      in_cooldown: true,
+      cooldown_until: until,
+      windows: [],
+    };
+  }
+
   private async answerCall(request: IncomingMessage, response: ServerResponse): Promise<void> {
     try {
       const { status, body } = await this.createCall(request);
@@ -113,6 +134,7 @@ export class FakeLiveGateway {
     this.liveSessions.push(JSON.parse(await read("session")) as Record<string, unknown>);
     const answer = this.liveAnswers.shift() ?? "answer";
     if (answer === "broken") return { status: 500, body: '{"error":{"message":"no relay"}}' };
+    if (answer === "cooling-down") return { status: 429, body: "" };
     if (answer === "used-up") {
       return {
         status: 429,

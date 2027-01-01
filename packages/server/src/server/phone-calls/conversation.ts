@@ -51,7 +51,9 @@ export type ConversationEnd =
   | { kind: "nobody" }
   | { kind: "went_quiet" }
   | { kind: "time_up" }
-  | { kind: "voice_lost"; detail: string };
+  | { kind: "voice_lost"; detail: string }
+  /** The ChatGPT account has no voice left until `resetsAt`, when that is known. */
+  | { kind: "voice_used_up"; resetsAt: Date | null };
 
 export interface PhoneConversationOptions {
   instructions: string;
@@ -127,23 +129,21 @@ export class PhoneConversation {
     this.logger = options.logger;
   }
 
-  /**
-   * Opens the model. The phone is still ringing then: opening takes two to three seconds, which
-   * the user would otherwise spend listening to nothing, and a voice that cannot be reached ends
-   * the call before they pick up.
-   */
-  open(): void {
+  /** Opens the model, or ends the conversation when none can be reached. */
+  async open(): Promise<void> {
     if (this.call || this.isOpening || this.isOver) return;
     this.isOpening = true;
-    this.connect()
-      .then((call) => this.onOpened(call))
-      .catch((error: unknown) => {
-        if (this.isOver) return;
-        this.end({ kind: "voice_lost", detail: getErrorMessage(error) });
-      })
-      .finally(() => {
-        this.isOpening = false;
-      });
+    try {
+      this.onOpened(await this.connect());
+    } catch (error) {
+      this.end(
+        error instanceof LiveVoiceLimitError
+          ? { kind: "voice_used_up", resetsAt: error.resetsAt }
+          : { kind: "voice_lost", detail: getErrorMessage(error) },
+      );
+    } finally {
+      this.isOpening = false;
+    }
   }
 
   pickedUp(): void {
@@ -151,8 +151,8 @@ export class PhoneConversation {
     this.pickedUpAt = Date.now();
     this.lastSoundAt = this.pickedUpAt;
     this.ticker = setInterval(() => this.tick(), TICK_MS);
-    if (this.call) this.call.say(PASEO_SAYS.pickedUp);
-    else this.open();
+    // Without a call it is being opened again, and greets the user once it is there.
+    this.call?.say(PASEO_SAYS.pickedUp);
   }
 
   /** The user's voice, PCM16 at `PHONE_SAMPLE_RATE`. */
@@ -209,7 +209,8 @@ export class PhoneConversation {
         failures.push(error);
       }
     }
-    throw failures.find((failure) => failure instanceof LiveVoiceLimitError) ?? failures.at(-1);
+    const limits = failures.filter((failure) => failure instanceof LiveVoiceLimitError);
+    throw limits.find(({ resetsAt }) => resetsAt) ?? limits[0] ?? failures.at(-1);
   }
 
   private onOpened(call: LiveCall): void {
@@ -308,7 +309,7 @@ export class PhoneConversation {
     if (this.farewell) return this.end(this.farewell.end);
     if (this.reopened >= MAX_REOPENED) return this.end({ kind: "voice_lost", detail: reason });
     this.reopened += 1;
-    this.open();
+    void this.open();
   }
 
   private tick(): void {

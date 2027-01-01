@@ -367,8 +367,43 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
     gateway.realtime = false;
     gateway.channel?.terminate();
     const report = await reportTo(agentId);
-    expect(report).toContain("The voice was lost: Voice is back at 5 PM.");
+    expect(report).toContain("The ChatGPT account has used up its allowance until");
     expect(await latestCall()).toMatchObject({ outcome: "ended_early" });
+  }, 60_000);
+
+  test("without voice allowance the phone does not ring, and everyone is told until when", async () => {
+    const agentId = await setUp();
+    const { client } = context;
+    await client.configurePhoneCalls({ timeZone: "Asia/Tokyo" });
+    gateway.liveAnswers = ["cooling-down", "cooling-down", "cooling-down"];
+    gateway.realtime = false;
+    gateway.cooldownUntil = "2031-03-01T10:30:00Z";
+    expect((await callUser(agentId)).isError).toBe(false);
+    const usedUp =
+      "The ChatGPT account has used up its allowance until 2031-03-01 19:30 (Asia/Tokyo). Codex agents on the same account use it too";
+    expect(await reportTo(agentId)).toContain(usedUp);
+    expect(await helperCommands("call")).toEqual([]);
+    expect(await client.getPhoneCallsStatus()).toMatchObject({
+      callsToday: 0,
+      recent: [{ outcome: "failed", detail: usedUp }],
+    });
+
+    // The Realtime socket's refusal carries the time itself.
+    gateway.liveAnswers = ["broken"];
+    gateway.realtime = "cooling-down";
+    gateway.cooldownUntil = null;
+    await client.testPhoneCall();
+    await vi.waitFor(
+      async () =>
+        expect(await latestCall()).toMatchObject({
+          agentId: null,
+          outcome: "failed",
+          detail: expect.stringContaining(
+            readClock(new Date(Date.now() + 30 * 60_000), "Asia/Tokyo").day,
+          ),
+        }),
+      TIMEOUT,
+    );
   }, 60_000);
 
   test("an agent is refused with the reason while the user's rules do not allow it", async () => {

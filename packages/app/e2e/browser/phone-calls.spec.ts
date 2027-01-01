@@ -60,6 +60,7 @@ test("links a spare number with a QR code, and sets who may call, when and whom"
   await testCall.getByRole("button").click();
   await expect(page.getByTestId("phone-calls-recent")).toContainText("Test call");
   await expect(page.getByTestId("phone-calls-recent")).toContainText("Failed");
+  await expect(testCall).toContainText("Could not call: The voice could not be reached");
   await page.screenshot({ path: testInfo.outputPath("calls-set-up.png"), fullPage: true });
 
   await page.reload();

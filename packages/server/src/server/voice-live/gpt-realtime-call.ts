@@ -15,7 +15,7 @@ import {
 import { MicrophoneClock } from "./microphone-clock.js";
 import { ReplyPrompter } from "./reply-prompter.js";
 
-const MODEL = "gpt-realtime-2.1";
+export const GPT_REALTIME_MODEL = "gpt-realtime-2.1";
 const VOICE = "marin";
 const START_TIMEOUT_MS = 15_000;
 const FRAMES_PER_APPEND = 5;
@@ -232,7 +232,7 @@ export async function openGptRealtimeCall(options: OpenLiveCallOptions): Promise
   signal.addEventListener("abort", abort, { once: true });
   try {
     socket = await openLiveSocket({
-      url: toSocketUrl(gateway.baseUrl, `/v1/realtime?model=${MODEL}`),
+      url: toSocketUrl(gateway.baseUrl, `/v1/realtime?model=${GPT_REALTIME_MODEL}`),
       apiKey: gateway.apiKey,
       signal,
       onEvent,
@@ -259,7 +259,7 @@ export async function openGptRealtimeCall(options: OpenLiveCallOptions): Promise
   });
   const microphone = clock;
   return {
-    model: MODEL,
+    model: GPT_REALTIME_MODEL,
     hear: (pcm) => microphone.feed(pcm),
     // This model takes audio faster than it was spoken, so it catches up at once.
     replay: (pcm) => send({ type: "input_audio_buffer.append", audio: pcm.toString("base64") }),

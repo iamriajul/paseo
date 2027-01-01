@@ -10,6 +10,7 @@ import {
   type PhoneConversationTimings,
 } from "./conversation.js";
 import { buildPhoneInstructions, type PhoneCallBrief } from "./prompts.js";
+import { readClock } from "./rules.js";
 
 export interface PhoneCallResult {
   outcome: PhoneCallOutcome;
@@ -25,6 +26,10 @@ export interface StartPhoneCallOptions {
   ringTimeoutMs: number;
   channel: PhoneChannel;
   gateway: ResolvedGatewayConfig;
+  /** The user's, for the times in the outcome. */
+  timeZone: string;
+  /** When a used-up voice comes back, for a refusal that did not say. */
+  findVoiceReset(): Promise<Date | null>;
   models: readonly OpenLiveCall[];
   timings: PhoneConversationTimings;
   logger: pino.Logger;
@@ -49,7 +54,13 @@ const UNANSWERED: Record<PhoneHangup["reason"], PhoneCallOutcome> = {
   failed: "failed",
 };
 
-function fromConversation(end: ConversationEnd): PhoneCallResult {
+function describeUsedUp(resetsAt: Date | null, timeZone: string): string {
+  const clock = resetsAt ? readClock(resetsAt, timeZone) : null;
+  const until = clock ? ` until ${clock.day} ${clock.time} (${timeZone})` : " for now";
+  return `The ChatGPT account has used up its allowance${until}. Codex agents on the same account use it too`;
+}
+
+function fromConversation(end: ConversationEnd, timeZone: string): PhoneCallResult {
   switch (end.kind) {
     case "finished":
       return { outcome: "completed", summary: end.summary };
@@ -63,6 +74,8 @@ function fromConversation(end: ConversationEnd): PhoneCallResult {
       return { outcome: "ended_early", detail: "The call reached its longest length" };
     case "voice_lost":
       return { outcome: "ended_early", detail: `The voice was lost: ${end.detail}` };
+    case "voice_used_up":
+      return { outcome: "ended_early", detail: describeUsedUp(end.resetsAt, timeZone) };
   }
 }
 
@@ -70,9 +83,10 @@ function toResult(
   wasAnswered: boolean,
   end: ConversationEnd | null,
   { reason, detail }: PhoneHangup,
+  timeZone: string,
 ): PhoneCallResult {
   if (wasAnswered) {
-    if (end) return fromConversation(end);
+    if (end) return fromConversation(end, timeZone);
     return {
       outcome: "ended_early",
       detail: reason === "failed" ? `The line was lost: ${detail}` : "The user hung up",
@@ -81,10 +95,17 @@ function toResult(
   if (end?.kind === "voice_lost") {
     return { outcome: "failed", detail: `The voice could not be reached: ${end.detail}` };
   }
+  if (end?.kind === "voice_used_up") {
+    return { outcome: "failed", detail: describeUsedUp(end.resetsAt, timeZone) };
+  }
   return { outcome: UNANSWERED[reason], detail };
 }
 
-/** Rings, talks, and hangs up. */
+/**
+ * Opens the voice, rings, talks, and hangs up. The voice comes first: opening it takes two to three
+ * seconds, which the user would otherwise spend listening to nothing, and without one the phone
+ * must not ring at all.
+ */
 export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall {
   const { brief, callId, channel, logger } = options;
   const hangUp = new AbortController();
@@ -110,38 +131,50 @@ export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall
     },
   });
 
-  async function run(): Promise<PhoneCallResult> {
-    if (!hangUp.signal.aborted) await once(hangUp.signal, "abort");
-    await conversation
-      .close()
-      .catch((error: unknown) => logger.warn({ err: error }, "Closing the voice failed"));
-    return toResult(wasAnswered, end ?? conversation.getFarewell(), hangup);
+  function dial(): PhoneLine {
+    return channel.dial(
+      { callId, to: options.to, ringTimeoutMs: options.ringTimeoutMs },
+      {
+        ringing: options.onRinging,
+        answered() {
+          wasAnswered = true;
+          conversation.pickedUp();
+          options.onAnswered();
+        },
+        audio: (pcm) => conversation.hear(pcm),
+        ended(reached) {
+          hangup = reached;
+          hangUp.abort();
+        },
+      },
+    );
   }
 
-  line = channel.dial(
-    { callId, to: options.to, ringTimeoutMs: options.ringTimeoutMs },
-    {
-      ringing() {
-        conversation.open();
-        options.onRinging();
-      },
-      answered() {
-        wasAnswered = true;
-        conversation.pickedUp();
-        options.onAnswered();
-      },
-      audio: (pcm) => conversation.hear(pcm),
-      ended(reached) {
-        hangup = reached;
-        hangUp.abort();
-      },
-    },
-  );
+  async function run(): Promise<PhoneCallResult> {
+    try {
+      await conversation.open();
+      if (!end && !hangUp.signal.aborted) {
+        line = dial();
+        if (!hangUp.signal.aborted) await once(hangUp.signal, "abort");
+      }
+    } finally {
+      await conversation
+        .close()
+        .catch((error: unknown) => logger.warn({ err: error }, "Closing the voice failed"));
+    }
+    if (end?.kind === "voice_used_up" && !end.resetsAt) {
+      end = { ...end, resetsAt: await options.findVoiceReset() };
+    }
+    return toResult(wasAnswered, end ?? conversation.getFarewell(), hangup, options.timeZone);
+  }
+
   return {
     result: run(),
     stop() {
       line?.hangUp({ afterQueued: false });
       hangUp.abort();
+      // Also gives up on a voice that is still being opened.
+      void conversation.close();
     },
   };
 }

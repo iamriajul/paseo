@@ -341,7 +341,12 @@ export class PhoneConversation {
     if (!judged) return this.onQuestion(call, text, requestId);
     // A user who went on talking is not done, whatever they said before.
     if (this.userTurns === turnsBefore && this.settle(judged, requestId)) return;
-    if (judged.lastWordsAsk) return this.onQuestion(call, text, requestId);
+    if (judged.lastWordsAsk) {
+      // Only the tail may have been handed over. By now the whole turn is often written down.
+      const turn = this.turns.findLast(({ role }) => role === "user")?.text;
+      const question = turn?.includes(text) ? turn : judged.openQuestions.at(-1);
+      return this.onQuestion(call, question ?? text, requestId);
+    }
     call.say(PASEO_SAYS.goOn, requestId);
   }
 

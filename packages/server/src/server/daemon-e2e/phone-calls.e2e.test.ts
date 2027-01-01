@@ -351,9 +351,9 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
     }
 
     /** GPT Live reports the hand-over first and writes the turn down later. */
-    function userSaysAndIsHandedOver(text: string): void {
+    function userSaysAndIsHandedOver(text: string, handedOver = text): void {
       const id = userStartsTalking();
-      handOver(text);
+      handOver(handedOver);
       gateway.send({ type: "turn.done", turn: { id, role: "user", transcript: text } });
     }
 
@@ -362,7 +362,8 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
       gateway.judge = judge;
       await startTalking(agentId);
       userSays("Postgres please");
-      userSaysAndIsHandedOver("What does hosting cost?");
+      // Sometimes it hands over only the tail.
+      userSaysAndIsHandedOver("What does hosting cost?", "hosting cost?");
       await waitUntilPaseoSaid("Noted for the agent");
       voiceSays("The agent will answer that. Postgres, and ship tomorrow. Is that right?");
       userSaysAndIsHandedOver("Yes, that is right.");

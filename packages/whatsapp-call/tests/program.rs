@@ -252,9 +252,12 @@ fn assert_failed(event: &Value, id: &str, detail: &str) {
 
 const TONE_HZ: f64 = 440.0;
 
+/// A tone that swells four times a second, like syllables. Opus takes a steady one for background
+/// noise and fades it out.
 fn tone(seconds: f64) -> Vec<u8> {
+    let wave = |n: usize, hz: f64| (n as f64 * hz * std::f64::consts::TAU / 16_000.0).sin();
     (0..(seconds * 16_000.0) as usize)
-        .map(|n| (n as f64 * TONE_HZ * std::f64::consts::TAU / 16_000.0).sin() * 8_000.0)
+        .map(|n| wave(n, TONE_HZ) * (1.0 + wave(n, 4.0)) * 6_000.0)
         .flat_map(|sample| (sample as i16).to_le_bytes())
         .collect()
 }
@@ -314,10 +317,12 @@ async fn a_tone_goes_out_and_comes_back_through_the_real_codec() {
     let took = started.elapsed().as_secs_f64();
     assert!((3.5..4.2).contains(&took), "{took}");
 
+    // Loud to the end, not only at the start.
+    let quarters: Vec<f64> = heard[..48_000].chunks(4_000).map(loudness).collect();
+    assert!(quarters.iter().all(|&l| l > 2_000.0), "{quarters:?}");
     let middle = &heard[16_000..40_000];
-    assert!(loudness(middle) > 2_000.0, "{}", loudness(middle));
     let share = share_at(middle, TONE_HZ);
-    assert!(share > 0.8, "the tone is {share} of what came back");
+    assert!(share > 0.5, "the tone is {share} of what came back");
     assert!(share_at(middle, 1_000.0) < 0.05);
     assert_eq!(program.network.hang_ups(), 1);
     assert_eq!(program.finish().await, Vec::<Value>::new());

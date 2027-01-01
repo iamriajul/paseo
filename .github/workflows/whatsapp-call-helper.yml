@@ -10,15 +10,13 @@ on:
       - ".github/workflows/whatsapp-call-helper.yml"
       - "packages/whatsapp-call/**"
       - "!packages/whatsapp-call/**/*.md"
-  push:
-    branches: [feat/whatsapp-call-helper]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: whatsapp-call-helper-${{ github.event_name }}-${{ github.ref }}
+  group: whatsapp-call-helper-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:

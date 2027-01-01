@@ -57,6 +57,8 @@ Every release workflow creates the release through `node scripts/github-release.
 
 Main pushes and pull requests still run the Docker build check and the path-filtered Android Browser native check; the variable only governs release tags.
 
+`whatsapp-call-v<version>` releases are not part of this. They hold the program the daemon uses to place WhatsApp calls, have their own version, and are published by dispatching `whatsapp-call-helper.yml` on `main` ([packages/whatsapp-call/README.md](../packages/whatsapp-call/README.md#building)). Keep them prereleases: the app and the daemon read `releases/latest` to find Paseo updates.
+
 ## Mac runner
 
 The `MACOS_RUNNER` repository variable is the `runs-on` label for every Apple Silicon job: the macOS desktop build, the macOS server tests in CI, and the Nix macOS build. When it is unset they use GitHub's `macos-latest`. The next run picks up a change; a run that already exists keeps the runner it started with.

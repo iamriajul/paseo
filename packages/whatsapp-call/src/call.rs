@@ -20,7 +20,7 @@ const SPEAKER_FRAMES: usize = 64;
 
 /// Hanging up while the call is being placed waits this long for the offer, to be able to withdraw
 /// it. Otherwise the phone would keep ringing.
-const WITHDRAW_LIMIT: Duration = Duration::from_millis(1000);
+pub const WITHDRAW_LIMIT: Duration = Duration::from_millis(800);
 
 /// Sound that has left the queue still has to be encoded, travel and be played.
 const GOODBYE_TAIL: Duration = Duration::from_millis(600);

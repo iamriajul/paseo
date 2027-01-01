@@ -35,10 +35,29 @@ pub struct WhatsApp {
 /// What the link task and the running call both touch.
 #[derive(Default)]
 struct Shared {
-    /// The linked account. `None` while there is none, and while one is being linked.
-    client: Mutex<Option<Arc<Client>>>,
+    account: Mutex<Account>,
     /// Where the call being placed hears from the other side.
     call_signals: Mutex<Option<UnboundedSender<CallSignal>>>,
+}
+
+#[derive(Clone, Default)]
+enum Account {
+    /// None yet, or one that is still being linked.
+    #[default]
+    Unlinked,
+    /// Linked, with no client until the next attempt to connect.
+    Offline,
+    Linked(Arc<Client>),
+}
+
+impl Account {
+    fn client(self) -> Result<Arc<Client>, &'static str> {
+        match self {
+            Self::Unlinked => Err(NOT_LINKED),
+            Self::Offline => Err(NOT_CONNECTED),
+            Self::Linked(client) => Ok(client),
+        }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -66,7 +85,7 @@ impl Engine for WhatsApp {
     }
 
     async fn dial(&self, to: PhoneNumber, audio: AudioPorts) -> Result<WhatsAppLine, String> {
-        let client = lock(&self.shared.client).clone().ok_or(NOT_LINKED)?;
+        let client = lock(&self.shared.account).clone().client()?;
         client
             .wait_for_session_ready(READY_LIMIT)
             .await
@@ -116,5 +135,16 @@ async fn look_up(client: &Client, to: &PhoneNumber) -> Result<Jid, String> {
             asked
         }),
         _ => Err("This number is not on WhatsApp.".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_linked_account_without_a_connection_is_not_called_unlinked() {
+        assert_eq!(Account::default().client().err(), Some(NOT_LINKED));
+        assert_eq!(Account::Offline.client().err(), Some(NOT_CONNECTED));
     }
 }

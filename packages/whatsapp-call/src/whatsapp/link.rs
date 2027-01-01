@@ -21,7 +21,7 @@ use whatsapp_rust::{Client, Jid};
 use super::line::CallSignal;
 use super::network::{PublicRelays, WhatsAppWeb};
 use super::state::StateDir;
-use super::{Shared, lock};
+use super::{Account, Shared, lock};
 use crate::engine::LinkCommand;
 use crate::output::Output;
 use crate::phone::PhoneNumber;
@@ -315,13 +315,14 @@ impl LinkTask {
     }
 
     fn linked(&mut self, running: Running) {
-        *lock(&self.shared.client) = Some(running.client.clone());
+        *lock(&self.shared.account) = Account::Linked(running.client.clone());
         self.session = Session::Linked(running);
         self.report(LinkState::Connecting);
     }
 
     async fn wait_and_retry(&mut self) {
         self.close().await;
+        *lock(&self.shared.account) = Account::Offline;
         self.session = Session::Waiting {
             until: Instant::now() + self.retry_after,
         };
@@ -339,7 +340,7 @@ impl LinkTask {
     }
 
     async fn close(&mut self) {
-        *lock(&self.shared.client) = None;
+        *lock(&self.shared.account) = Account::Unlinked;
         match std::mem::replace(&mut self.session, Session::None) {
             Session::Pairing { running, .. } | Session::Linked(running) => running.close().await,
             Session::None | Session::Waiting { .. } => {}
@@ -368,7 +369,7 @@ impl LinkTask {
     }
 
     fn account(&self) -> Option<String> {
-        let client = lock(&self.shared.client).clone()?;
+        let client = lock(&self.shared.account).clone().client().ok()?;
         client.pn().map(|jid| format!("+{}", jid.user))
     }
 

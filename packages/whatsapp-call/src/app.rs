@@ -11,8 +11,8 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
-use crate::call::{self, Control, End, Request};
-use crate::engine::{Engine, LinkCommand};
+use crate::call::{self, Control, End, Request, WITHDRAW_LIMIT};
+use crate::engine::{Engine, HANG_UP_LIMIT, LinkCommand};
 use crate::output::{self, Output};
 use crate::phone::PhoneNumber;
 use crate::protocol::{Command, Event, LinkState, PROTOCOL, PairMethod};
@@ -21,9 +21,13 @@ const DEFAULT_RING: Duration = Duration::from_secs(45);
 const RING_RANGE: (Duration, Duration) = (Duration::from_secs(5), Duration::from_secs(120));
 
 /// The daemon kills the program 3 seconds after closing stdin. These add up to less.
-const CALL_CLOSE_LIMIT: Duration = Duration::from_millis(1700);
-const ENGINE_CLOSE_LIMIT: Duration = Duration::from_millis(900);
+const CALL_CLOSE_LIMIT: Duration = Duration::from_millis(1900);
+const ENGINE_CLOSE_LIMIT: Duration = Duration::from_millis(700);
 const WRITE_CLOSE_LIMIT: Duration = Duration::from_millis(200);
+
+// The slowest way a call closes: withdrawing it while it is still being placed.
+const _: () =
+    assert!(WITHDRAW_LIMIT.as_millis() + HANG_UP_LIMIT.as_millis() < CALL_CLOSE_LIMIT.as_millis());
 
 struct ActiveCall {
     id: String,

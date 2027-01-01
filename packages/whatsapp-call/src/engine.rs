@@ -48,7 +48,7 @@ pub trait Line: Send + Sync + 'static {
     fn hang_up(&self) -> impl Future<Output = ()> + Send;
 }
 
-pub const HANG_UP_LIMIT: std::time::Duration = std::time::Duration::from_millis(1200);
+pub const HANG_UP_LIMIT: std::time::Duration = std::time::Duration::from_millis(1000);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LineEvent {

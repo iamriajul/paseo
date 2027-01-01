@@ -1,7 +1,6 @@
 //! The whole program, from a JSON line in to a JSON line out, on a fake phone network. Time is
 //! simulated, so the waits cost nothing and the pacing is exact.
 
-use std::future::Future;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -31,6 +30,7 @@ struct Network {
     line: Mutex<Option<UnboundedSender<LineEvent>>>,
     dial_takes: Mutex<Duration>,
     dial_fails: Mutex<Option<String>>,
+    hang_up_takes: Mutex<Duration>,
     packets: Arc<AtomicU64>,
     hung_up: Arc<AtomicUsize>,
     shut_down: AtomicUsize,
@@ -56,6 +56,7 @@ struct FakeLine {
     events: UnboundedReceiver<LineEvent>,
     packets: Arc<AtomicU64>,
     hung_up: Arc<AtomicUsize>,
+    hang_up_takes: Duration,
 }
 
 impl Engine for FakeEngine {
@@ -80,6 +81,7 @@ impl Engine for FakeEngine {
             events,
             packets: self.network.packets.clone(),
             hung_up: self.network.hung_up.clone(),
+            hang_up_takes: *self.network.hang_up_takes.lock().unwrap(),
         })
     }
 
@@ -117,9 +119,9 @@ impl Line for FakeLine {
         self.packets.load(Ordering::SeqCst)
     }
 
-    fn hang_up(&self) -> impl Future<Output = ()> + Send {
+    async fn hang_up(&self) {
+        sleep(self.hang_up_takes).await;
         self.hung_up.fetch_add(1, Ordering::SeqCst);
-        std::future::ready(())
     }
 }
 
@@ -511,6 +513,19 @@ async fn closing_stdin_ends_the_call_and_the_program() {
     assert_eq!(news, [&ended("c1", "hangup_local")]);
     assert_eq!(network.hang_ups(), 1);
     assert_eq!(network.shut_down.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_stdin_while_dialling_still_withdraws_the_call() {
+    let mut program = Program::start().await;
+    *program.network.dial_takes.lock().unwrap() = Duration::from_millis(750);
+    *program.network.hang_up_takes.lock().unwrap() = Duration::from_millis(950);
+    program.call("c1").await;
+    let network = program.network.clone();
+    let closed = Instant::now();
+    assert_eq!(program.finish().await, [ended("c1", "hangup_local")]);
+    assert!(closed.elapsed() < Duration::from_secs(3));
+    assert_eq!(network.hang_ups(), 1);
 }
 
 #[tokio::test(start_paused = true)]

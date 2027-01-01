@@ -6,6 +6,7 @@ exclude-dev = true
 
 [advisories]
 version = 2
+yanked = "deny"
 
 [licenses]
 version = 2

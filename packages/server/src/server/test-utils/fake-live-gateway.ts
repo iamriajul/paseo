@@ -37,6 +37,8 @@ export class FakeLiveGateway {
   readonly authorizations = new Set<string | undefined>();
   /** When `/v1/quota` says the only account is back. Without it that route does not exist. */
   cooldownUntil: string | null = null;
+  /** Answers the judge from the transcript it is shown. Without it the Gateway has no text model. */
+  judge: ((transcript: string) => Record<string, unknown>) | null = null;
   heardPeak = 0;
   channel: WebSocket | null = null;
   channelPath = "";
@@ -52,6 +54,10 @@ export class FakeLiveGateway {
       if (this.cooldownUntil && request.url?.startsWith("/v1/quota?")) {
         response.writeHead(200, { "Content-Type": "application/json" });
         response.end(JSON.stringify([this.coolingAccount(this.cooldownUntil)]));
+      } else if (this.judge && request.url === "/v1/models") {
+        response.end(JSON.stringify({ data: [{ id: "claude-haiku-5-5" }] }));
+      } else if (this.judge && request.url === "/v1/chat/completions") {
+        void this.answerJudge(request, response, this.judge);
       } else if (request.url === "/v1/live") void this.answerCall(request, response);
       else response.writeHead(404).end();
     });
@@ -102,6 +108,21 @@ export class FakeLiveGateway {
     await Promise.all(this.peers.map((peer) => peer.close()));
     this.http.closeAllConnections();
     await new Promise((resolve) => this.http.close(resolve));
+  }
+
+  private async answerJudge(
+    request: IncomingMessage,
+    response: ServerResponse,
+    judge: NonNullable<FakeLiveGateway["judge"]>,
+  ): Promise<void> {
+    const body = JSON.parse((await readBody(request)).toString()) as {
+      messages: { content: string }[];
+    };
+    const prompt = body.messages.at(-1)?.content ?? "";
+    const transcript = prompt.slice(prompt.indexOf("The transcript:\n") + 16);
+    const content = JSON.stringify(judge(transcript));
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ choices: [{ message: { content } }] }));
   }
 
   private coolingAccount(until: string) {

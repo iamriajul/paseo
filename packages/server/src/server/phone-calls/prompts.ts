@@ -33,12 +33,16 @@ function formatQuestion(
   ].join("\n");
 }
 
+export function formatQuestions(questions: PhoneCallQuestion[]): string {
+  return questions.map(formatQuestion).join("\n");
+}
+
 export function buildPhoneInstructions(brief: PhoneCallBrief, agentTitle: string | null): string {
   const caller = agentTitle
     ? `the coding agent working on "${agentTitle}"`
     : "one of the user's coding agents";
   const questions = brief.questions.length
-    ? brief.questions.map(formatQuestion).join("\n")
+    ? formatQuestions(brief.questions)
     : "None. Tell the user the news, and ask whether they want the agent to do anything about it.";
   return `You are the voice assistant of Paseo, an app that runs coding agents. You are on a phone call with the user who owns those agents. You placed this call for ${caller}, which needs the user's decisions. The agent is not on the line.
 
@@ -83,7 +87,8 @@ ${questions}
 export const PASEO_SAYS = {
   pickedUp: `${FROM_PASEO} The user picked up. Greet them and begin.`,
   notFinished: `${FROM_PASEO} Not finished yet. Check that the user answered each question or left it open on purpose, and that you repeated the decisions back. If something is missing, ask it now. If nothing is, hand over FINISHED again.`,
-  goodbye: `${FROM_PASEO} Recorded. Say one short goodbye now.`,
+  goodbye: `${FROM_PASEO} Recorded. If you have not said goodbye yet, say one short goodbye now. If you have, say nothing more.`,
+  goOn: `${FROM_PASEO} Heard. Go on with what is still open.`,
   noted: `${FROM_PASEO} Noted for the agent. Tell the user it will answer after the call, and go on with what is left. Hand over FINISHED once everything is settled.`,
   empty: `${FROM_PASEO} That came through empty. Hand it over again with FINISHED, QUESTION or LATER and the details.`,
   quiet: `${FROM_PASEO} Nobody has spoken for a while. If everything is settled, hand over FINISHED with the decisions. If not, ask whether the user is still there.`,

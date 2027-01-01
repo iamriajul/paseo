@@ -39,7 +39,10 @@ function dial({ callId, to, ringTimeoutMs }) {
   if (to.endsWith("2")) return at(100, () => endCall("declined"));
   if (to.endsWith("3")) return at(Math.min(ringTimeoutMs, 300), () => endCall("no_answer"));
   if (to.endsWith("4")) return at(100, () => endCall("busy"));
-  at(200, () => send({ type: "call", callId, state: "answered" }));
+  at(200, () => {
+    call.answeredAt = Date.now();
+    send({ type: "call", callId, state: "answered" });
+  });
 }
 
 function onCommand(command) {
@@ -69,6 +72,9 @@ function onCommand(command) {
   }
 }
 
+/** The user makes a sound for this long after picking up, and is silent from then on. */
+const SOUND_MS = 600;
+const silence = Buffer.alloc(640);
 const tone = Buffer.alloc(640);
 for (let i = 0; i < 320; i += 1) tone.writeInt16LE(Math.round(9000 * Math.sin(i / 6)), i * 2);
 
@@ -79,7 +85,10 @@ function took(name) {
 }
 
 setInterval(() => {
-  if (call) send({ type: "audio", callId: call.callId, pcm: tone.toString("base64") });
+  if (call) {
+    const pcm = Date.now() - call.answeredAt < SOUND_MS ? tone : silence;
+    send({ type: "audio", callId: call.callId, pcm: pcm.toString("base64") });
+  }
   if (isPairing && took("scan")) {
     isPairing = false;
     writeFileSync(session, ACCOUNT);

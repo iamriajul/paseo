@@ -9,8 +9,12 @@ import {
   type ConversationEnd,
   type PhoneConversationTimings,
 } from "./conversation.js";
+import { createGatewayJudge, type JudgeCall } from "./judge.js";
 import { buildPhoneInstructions, type PhoneCallBrief } from "./prompts.js";
 import { readClock } from "./rules.js";
+
+/** Nobody waits on the line any more. */
+const FINAL_JUDGE_TIMEOUT_MS = 20_000;
 
 export interface PhoneCallResult {
   outcome: PhoneCallOutcome;
@@ -31,6 +35,8 @@ export interface StartPhoneCallOptions {
   /** When a used-up voice comes back, for a refusal that did not say. */
   findVoiceReset(): Promise<Date | null>;
   models: readonly OpenLiveCall[];
+  /** Reads from the transcript where the call stands. By default a small text model does. */
+  judge?: JudgeCall;
   timings: PhoneConversationTimings;
   logger: pino.Logger;
   onRinging(): void;
@@ -108,23 +114,37 @@ function toResult(
  */
 export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall {
   const { brief, callId, channel, logger } = options;
+  const judge = options.judge ?? createGatewayJudge(options.gateway, logger);
+  const transcript: SpokenTurn[] = [];
+  let hasOpenQuestion = false;
   const hangUp = new AbortController();
   let line: PhoneLine | null = null;
   let hangup: PhoneHangup = { reason: "hangup_local" };
   let end: ConversationEnd | null = null;
   let wasAnswered = false;
+  let wasStopped = false;
+  const stopped = new AbortController();
+
+  function keepTurn(turn: SpokenTurn): void {
+    transcript.push(turn);
+    options.onSaid(turn);
+  }
 
   const conversation = new PhoneConversation({
     instructions: buildPhoneInstructions(brief, options.agentTitle),
-    questionCount: brief.questions.length,
+    questions: brief.questions,
+    judge,
     gateway: options.gateway,
     models: options.models,
     timings: options.timings,
     logger,
     onAudio: (pcm) => line?.play(pcm),
     onInterrupted: () => line?.clear(),
-    onSaid: options.onSaid,
-    onOpenQuestion: options.onOpenQuestion,
+    onSaid: keepTurn,
+    onOpenQuestion(text) {
+      hasOpenQuestion = true;
+      options.onOpenQuestion(text);
+    },
     onEnd(reached) {
       end = reached;
       line?.hangUp({ afterQueued: wasAnswered });
@@ -156,6 +176,25 @@ export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall
       .catch((error: unknown) => logger.warn({ err: error }, "Closing the voice failed"));
   }
 
+  /** Finds out how a call ended that nobody summed up, such as one the user hung up. */
+  async function judgeResult(result: PhoneCallResult): Promise<PhoneCallResult> {
+    const userSpoke = transcript.some(({ role }) => role === "user");
+    const isKnown = !wasAnswered || !userSpoke || result.outcome === "nobody_spoke";
+    if (isKnown || result.summary) return result;
+    const verdict = await judge({
+      questions: brief.questions,
+      transcript,
+      timeoutMs: FINAL_JUDGE_TIMEOUT_MS,
+      signal: stopped.signal,
+    });
+    if (!verdict)
+      return result.outcome === "ended_early" ? { ...result, outcome: "ended" } : result;
+    if (!hasOpenQuestion) verdict.openQuestions.forEach(options.onOpenQuestion);
+    const { state, summary } = verdict;
+    if (result.outcome !== "ended_early" || state === "open") return { ...result, summary };
+    return { outcome: state === "finished" ? "completed" : "call_later", summary };
+  }
+
   async function run(): Promise<PhoneCallResult> {
     try {
       await conversation.open();
@@ -166,15 +205,25 @@ export function startPhoneCall(options: StartPhoneCallOptions): RunningPhoneCall
     } finally {
       await closeVoice();
     }
+    const lastWords = conversation.getUnwrittenWords();
+    if (lastWords) keepTurn({ role: "user", text: lastWords });
     if (end?.kind === "voice_used_up" && !end.resetsAt) {
       end = { ...end, resetsAt: await options.findVoiceReset() };
     }
-    return toResult(wasAnswered, end ?? conversation.getFarewell(), hangup, options.timeZone);
+    const result = toResult(
+      wasAnswered,
+      end ?? conversation.getFarewell(),
+      hangup,
+      options.timeZone,
+    );
+    return wasStopped ? result : judgeResult(result);
   }
 
   return {
     result: run(),
     stop() {
+      wasStopped = true;
+      stopped.abort();
       line?.hangUp({ afterQueued: false });
       hangUp.abort();
       // Also gives up on a voice that is still being opened.

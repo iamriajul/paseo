@@ -190,11 +190,21 @@ async function waitUntilPaseoSaid(words: string): Promise<void> {
   await vi.waitFor(() => expect(paseoSaid().join("\n")).toContain(words), TIMEOUT);
 }
 
+async function waitUntilSaved(words: string): Promise<void> {
+  const file = path.join(context.daemon.paseoHome, "phone-calls", "calls.json");
+  await vi.waitFor(async () => expect(await readFile(file, "utf8")).toContain(words), TIMEOUT);
+}
+
 let turn = 0;
-function userSays(text: string): void {
+function userStartsTalking(): string {
   turn += 1;
   const id = `user_${turn}`;
   gateway.send({ type: "turn.created", turn: { id, role: "user" } });
+  return id;
+}
+
+function userSays(text: string): void {
+  const id = userStartsTalking();
   gateway.send({ type: "turn.done", turn: { id, role: "user", transcript: text } });
 }
 
@@ -251,7 +261,7 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
     expect(await helperCommands("hangup")).toEqual([]);
     userSays("Yes, ship it tomorrow");
     handOver("FINISHED: Postgres. Ship tomorrow.");
-    await waitUntilPaseoSaid("Say one short goodbye");
+    await waitUntilPaseoSaid("say one short goodbye");
     voiceSays("Goodbye!");
 
     const report = await reportTo(agentId);
@@ -313,18 +323,119 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
     const agentId = await setUp();
     await startTalking(agentId);
     userSays("Postgres, but I have to go");
-    await vi.waitFor(async () => {
-      const saved = await readFile(
-        path.join(context.daemon.paseoHome, "phone-calls", "calls.json"),
-        "utf8",
-      );
-      expect(saved).toContain("but I have to go");
-    }, TIMEOUT);
+    await waitUntilSaved("but I have to go");
     await onPhone("hang-up");
     const report = await reportTo(agentId);
-    expect(report).toContain("ended before everything was settled. The user hung up.");
+    // No text model to judge by, so the report claims neither that it was settled nor that it was not.
+    expect(report).toContain("Nobody summed it up");
+    expect(report).toContain("The user hung up.");
+    expect(await latestCall()).toMatchObject({ outcome: "ended" });
     expect(report).toContain("User: Postgres, but I have to go");
   }, 60_000);
+
+  describe("with a voice like GPT Live, which hands over the user's own words", () => {
+    const SUMMARY = "Database: Postgres. Ship tomorrow: yes.";
+
+    /** Reads the transcript the way the text model is asked to. */
+    function judge(transcript: string): Record<string, unknown> {
+      const lines = transcript.split("\n").filter((line) => /^(User|Voice): /.test(line));
+      const lastUser = lines.findLast((line) => line.startsWith("User: ")) ?? "";
+      const isConfirmed = lines.includes("User: Yes, that is right.");
+      return {
+        state: isConfirmed ? "finished" : "open",
+        summary: isConfirmed ? SUMMARY : "Database: Postgres.",
+        openQuestions: [],
+        lastWordsAsk: lastUser.endsWith("?"),
+        saidGoodbye: lines.some((line) => /^Voice:.*goodbye/i.test(line)),
+      };
+    }
+
+    /** GPT Live reports the hand-over first and writes the turn down later. */
+    function userSaysAndIsHandedOver(text: string): void {
+      const id = userStartsTalking();
+      handOver(text);
+      gateway.send({ type: "turn.done", turn: { id, role: "user", transcript: text } });
+    }
+
+    test("a question reaches the agent, and the user's yes ends the call", async () => {
+      const agentId = await setUp();
+      gateway.judge = judge;
+      await startTalking(agentId);
+      userSays("Postgres please");
+      userSaysAndIsHandedOver("What does hosting cost?");
+      await waitUntilPaseoSaid("Noted for the agent");
+      voiceSays("The agent will answer that. Postgres, and ship tomorrow. Is that right?");
+      userSaysAndIsHandedOver("Yes, that is right.");
+      await waitUntilPaseoSaid("If you have not said goodbye yet");
+      voiceSays("Thanks, goodbye.");
+      // The end of this turn never arrives.
+      userStartsTalking();
+
+      const report = await reportTo(agentId);
+      expect(report).toContain("the questions were settled");
+      expect(report).toContain(SUMMARY);
+      expect(report).toContain("- What does hosting cost?");
+      expect(report).not.toContain("- Yes, that is right.");
+      expect(await latestCall()).toMatchObject({ outcome: "completed" });
+    }, 60_000);
+
+    test("a line that goes quiet after the goodbye is hung up, without another goodbye", async () => {
+      const agentId = await setUp({ timings: { judgeQuietMs: 500 } });
+      gateway.judge = judge;
+      await startTalking(agentId);
+      voiceSays("Postgres, and ship tomorrow?");
+      userSays("Yes, that is right.");
+      voiceSays("Thanks, goodbye.");
+      userStartsTalking();
+      expect(await reportTo(agentId)).toContain(SUMMARY);
+      expect(paseoSaid()).toEqual([expect.stringContaining("The user picked up")]);
+      expect(await helperCommands("hangup")).toMatchObject([{ afterQueued: true }]);
+    }, 60_000);
+
+    test("a user who hangs up right after the goodbye has settled it", async () => {
+      const agentId = await setUp();
+      gateway.judge = judge;
+      await startTalking(agentId);
+      voiceSays("Postgres, and ship tomorrow?");
+      userSays("Yes, that is right.");
+      voiceSays("Thanks, goodbye.");
+      await waitUntilSaved("Thanks, goodbye.");
+      await onPhone("hang-up");
+      const report = await reportTo(agentId);
+      expect(report).toContain("the questions were settled");
+      expect(report).toContain(SUMMARY);
+      expect(paseoSaid()).toEqual([expect.stringContaining("The user picked up")]);
+    }, 60_000);
+
+    test("a user who hangs up right after saying yes has settled it", async () => {
+      const agentId = await setUp();
+      gateway.judge = judge;
+      await startTalking(agentId);
+      voiceSays("Postgres, and ship tomorrow?");
+      await waitUntilSaved("and ship tomorrow?");
+      // The line drops before this turn is written down.
+      userStartsTalking();
+      handOver("Yes, that is right.");
+      await waitUntilPaseoSaid("If you have not said goodbye yet");
+      await onPhone("hang-up");
+      const report = await reportTo(agentId);
+      expect(report).toContain("the questions were settled");
+      expect(report).toContain("User: Yes, that is right.");
+    }, 60_000);
+
+    test("a user who hangs up before the end has not, and the agent learns what was decided", async () => {
+      const agentId = await setUp();
+      gateway.judge = judge;
+      await startTalking(agentId);
+      userSays("Postgres, but I have to go");
+      await waitUntilSaved("but I have to go");
+      await onPhone("hang-up");
+      const report = await reportTo(agentId);
+      expect(report).toContain("ended before everything was settled. The user hung up.");
+      expect(report).toContain("Database: Postgres.");
+      expect(await latestCall()).toMatchObject({ outcome: "ended_early" });
+    }, 60_000);
+  });
 
   test("a call ends when nobody speaks", async () => {
     const agentId = await setUp({ timings: { quietMs: 200 } });
@@ -338,7 +449,7 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
     await startTalking(agentId);
     userSays("Call me at five");
     handOver("LATER: at five this afternoon");
-    await waitUntilPaseoSaid("Say one short goodbye");
+    await waitUntilPaseoSaid("say one short goodbye");
     voiceSays("Talk to you at five.");
     const report = await reportTo(agentId);
     expect(report).toContain("asked to be called at another time");
@@ -369,7 +480,7 @@ describe.skipIf(process.platform === "win32")("phone calls", () => {
     gateway.channel?.terminate();
     const report = await reportTo(agentId);
     expect(report).toContain("The ChatGPT account has used up its allowance until");
-    expect(await latestCall()).toMatchObject({ outcome: "ended_early" });
+    expect(await latestCall()).toMatchObject({ outcome: "ended" });
   }, 60_000);
 
   test("without voice allowance the phone does not ring, and everyone is told until when", async () => {

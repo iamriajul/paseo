@@ -31,14 +31,21 @@ GPT Live takes no tools, so it cannot report that it is done. It can hand work o
 | `LATER`    | The user wants the call at another time.                                         |
 | `MACHINE`  | A recording picked up.                                                           |
 
-A hand-over without one of these words counts as a question. That keeps the call going, where a wrong `FINISHED` would end it.
+GPT Realtime writes these words. GPT Live does not: it hands over the user's own last words, such as "Yes, that is right", and does so before that turn is in the transcript. So a small text model judges the call (`judge.ts`), the same one that [cleans up voice typing](cliproxyapi.md#polish-and-translate). From the questions and the transcript it says whether everything is settled, the user wants a later call, or the call is still open, and writes the summary. It works in any language. It is asked:
+
+- when a hand-over has none of the words. Settled ends the call. A question is noted for the agent. A mere "yes" is not.
+- when nobody has spoken for 4 seconds, once for each time something new was said.
+- when the call ended without a summary: the user hung up, the time was up or the voice was lost.
+
+Without a verdict in time, a hand-over without a word counts as a question, and the report says that nobody summed the call up instead of claiming that it was not settled.
 
 - `FINISHED` before the user has spoken once per question is answered with a request to check, once. Before the user has spoken at all it is never accepted.
 - When nobody speaks for 15 seconds the model is asked to finish or to ask whether the user is there. After two such requests the call ends.
+- Silence is measured on the user's own sound (`caller-ear.ts`). GPT Live sometimes never reports that the user stopped talking.
 - A voice that drops is opened again with the conversation so far, twice at most.
 - A call ends after 15 minutes. The model is told two minutes earlier.
 
-What the user said counts as their own words. The model's summary is a summary, and the message to the agent says that the transcript wins.
+What the user said counts as their own words. The summary is a model's, and the message to the agent says that the transcript wins.
 
 ## The call program
 

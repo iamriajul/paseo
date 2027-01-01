@@ -2619,6 +2619,7 @@ An agent's question waits in a chat until the user opens it. `call_user` rings t
 - `agent-messages/envelope.ts` has a source `phone-call`, shown in the chat as the finished tool call `phone_call_result`. Queue entries from it travel as the user's, because apps reject a queue that names a sender they do not know.
 - `session.ts`, `websocket-server.ts`, `bootstrap.ts` and `operation-permissions.ts` wire the `phone_calls.*` requests, which need `daemon.manage`, behind `features.phoneCalls`.
 - `tool-metadata.ts` and `paseo-tools.ts` register `call_user`. It is offered while calls are off too, and refuses with the reason.
+- `voice-dictation-rewrite.ts` and the judge of a call share `gateway/fast-text.ts`, which picks the small text model.
 - `config-environment.ts` lets `PASEO_WHATSAPP_CALL_HELPER` through to the config loader.
 - Two official tests changed. `settings-navigation.spec.ts` allows for a settings list one section longer. `daemon-restart-resume.e2e.test.ts` gives a resumed agent ten seconds to get its prompt, where the default of one failed on a busy Windows runner.
 - The host settings have a section `calls`. `SettingsSelect` scrolls a list of more than twelve options: the 48 times of the quiet hours ran off the window.

@@ -30,6 +30,8 @@ export const PHONE_CALL_OUTCOMES = [
   "completed",
   /** They talked, but the call ended before everything was settled. */
   "ended_early",
+  /** They talked and the call ended. Whether everything was settled could not be found out. */
+  "ended",
   /** The user asked to be called at another time. */
   "call_later",
   /** The call was picked up and nobody spoke, or a machine did. */

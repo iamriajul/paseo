@@ -12,12 +12,16 @@ import {
   type SpokenTurn,
 } from "../voice-live/live-call.js";
 import { isAudible } from "../voice-live/reply-audio.js";
+import { CallerEar } from "./caller-ear.js";
 import { PHONE_SAMPLE_RATE } from "./channel.js";
-import { PASEO_SAYS, PHONE_HAND_OVER } from "./prompts.js";
+import type { CallVerdict, JudgeCall } from "./judge.js";
+import { PASEO_SAYS, PHONE_HAND_OVER, type PhoneCallQuestion } from "./prompts.js";
 
 export interface PhoneConversationTimings {
   /** How long nobody speaks before the model is asked to go on, and then before the call ends. */
   quietMs: number;
+  /** How long nobody speaks before Paseo looks at whether everything is settled. */
+  judgeQuietMs: number;
   /** How long after the last word a finished call is hung up. */
   goodbyeMs: number;
   maxCallMs: number;
@@ -25,6 +29,7 @@ export interface PhoneConversationTimings {
 
 export const PHONE_CONVERSATION_TIMINGS: PhoneConversationTimings = {
   quietMs: 15_000,
+  judgeQuietMs: 4000,
   goodbyeMs: 2500,
   maxCallMs: 15 * 60_000,
 };
@@ -35,8 +40,10 @@ const TIME_WARNING_MS = 2 * 60_000;
 /** A goodbye that was never said, or does not end, does not keep the line open. */
 const MAX_GOODBYE_MS = 20_000;
 const MAX_REOPENED = 2;
-/** A user turn whose end never arrived must not keep a silent line open for good. */
-const LOST_TURN_END_MS = 60_000;
+/** A turn whose end never arrived is over by now, so the next report of speech is a new one. */
+const LOST_TURN_END_MS = 5000;
+/** The user waits for the voice meanwhile. */
+const JUDGE_TIMEOUT_MS = 6000;
 const MAX_HELD_SPEECH_BYTES = 10 * LIVE_SAMPLE_RATE * 2;
 const LIVE_BYTES_PER_MS = (LIVE_SAMPLE_RATE * 2) / 1000;
 // GPT Live streams its silence too. Leaving long pauses out lets a queue that grew shrink again, so
@@ -57,7 +64,8 @@ export type ConversationEnd =
 
 export interface PhoneConversationOptions {
   instructions: string;
-  questionCount: number;
+  questions: PhoneCallQuestion[];
+  judge: JudgeCall;
   gateway: ResolvedGatewayConfig;
   models: readonly OpenLiveCall[];
   timings: PhoneConversationTimings;
@@ -73,13 +81,14 @@ export interface PhoneConversationOptions {
 }
 
 interface HandOver {
-  kind: "finished" | "later" | "question" | "machine";
+  /** `unmarked` has none of the words the model was asked to start with. */
+  kind: "finished" | "later" | "question" | "machine" | "unmarked";
   text: string;
 }
 
 function readHandOver(words: string): HandOver {
   const match = /^\W*(finished|later|question|machine)\b[\s:.,-]*/i.exec(words);
-  if (!match) return { kind: "question", text: words };
+  if (!match) return { kind: "unmarked", text: words };
   const kind = match[1].toLowerCase() as HandOver["kind"];
   return { kind, text: words.slice(match[0].length).trim() };
 }
@@ -105,8 +114,19 @@ export class PhoneConversation {
   private isOver = false;
   private closing: Promise<void> | null = null;
 
+  private readonly ear = new CallerEar(PHONE_SAMPLE_RATE);
   private userIsSpeaking = false;
+  /** When the model last reported the user's speech. */
+  private userReportedAt = 0;
   private userTurns = 0;
+  /** Counts the verdicts asked for; an older one that arrives late is ignored. */
+  private judgements = 0;
+  /** A hand-over waits for its verdict, which a quiet line must not displace. */
+  private isHandOverPending = false;
+  /** The user's words that were handed over and have not come as a turn. */
+  private unwrittenWords: string | null = null;
+  /** How much was said when the line last went quiet and was judged. */
+  private judgedTurns = 0;
   private wasAskedToCheck = false;
   private quietPrompts = 0;
   private wasWarnedOfTime = false;
@@ -159,6 +179,7 @@ export class PhoneConversation {
   /** The user's voice, PCM16 at `PHONE_SAMPLE_RATE`. */
   hear(pcm: Buffer): void {
     if (this.isOver || this.pickedUpAt === null) return;
+    if (this.ear.isSpeech(pcm)) this.lastSoundAt = Math.max(this.lastSoundAt, Date.now());
     const speech = this.toLive.processChunk(toSamples(pcm));
     if (this.call) {
       this.call.hear(speech);
@@ -168,13 +189,14 @@ export class PhoneConversation {
     this.heldSpeech = held.subarray(Math.max(0, held.length - MAX_HELD_SPEECH_BYTES));
   }
 
-  hasUserSpoken(): boolean {
-    return this.userTurns > 0;
-  }
-
   /** What was handed over when the user hung up during the goodbye. */
   getFarewell(): ConversationEnd | null {
     return this.farewell?.end ?? null;
+  }
+
+  /** The user's last words, when the call ended before the model wrote them down. */
+  getUnwrittenWords(): string | null {
+    return this.unwrittenWords;
   }
 
   /** Resolves once the model is gone, also for a second caller. */
@@ -236,6 +258,7 @@ export class PhoneConversation {
       said: (turn) => {
         if (this.pickedUpAt === null || this.isOver) return;
         this.turns.push(turn);
+        if (turn.role === "user") this.unwrittenWords = null;
         this.lastSoundAt = Math.max(this.lastSoundAt, Date.now());
         if (turn.role === "assistant" && this.farewell) this.farewell.spoke = true;
         this.options.onSaid(turn);
@@ -260,9 +283,11 @@ export class PhoneConversation {
 
   private onUserSpeaking(isSpeaking: boolean): void {
     if (this.pickedUpAt === null || this.isOver) return;
-    const started = isSpeaking && !this.userIsSpeaking;
-    this.userIsSpeaking = isSpeaking;
     const now = Date.now();
+    const isNewTurn = !this.userIsSpeaking || now - this.userReportedAt > LOST_TURN_END_MS;
+    const started = isSpeaking && isNewTurn;
+    this.userIsSpeaking = isSpeaking;
+    this.userReportedAt = now;
     if (started) {
       this.userTurns += 1;
       this.quietPrompts = 0;
@@ -286,15 +311,84 @@ export class PhoneConversation {
       case "machine":
         return this.end({ kind: "nobody" });
       case "question":
-        if (!text) return call.say(PASEO_SAYS.empty, request.id);
-        this.options.onOpenQuestion(text);
-        return call.say(PASEO_SAYS.noted, request.id);
+        return this.onQuestion(call, text, request.id);
+      case "unmarked":
+        void this.onUnmarked(call, text, request.id);
     }
+  }
+
+  private onQuestion(call: LiveCall, text: string, requestId: string): void {
+    if (!text) return call.say(PASEO_SAYS.empty, requestId);
+    this.options.onOpenQuestion(text);
+    call.say(PASEO_SAYS.noted, requestId);
+  }
+
+  /**
+   * GPT Live hands over the user's own last words, whatever it was told to write. Those are a
+   * question for the agent, or the yes that settles the call.
+   */
+  private async onUnmarked(call: LiveCall, text: string, requestId: string): Promise<void> {
+    if (!text) return call.say(PASEO_SAYS.empty, requestId);
+    // The hand-over comes before the turn it is about has been written down.
+    const isWritten = this.turns.findLast(({ role }) => role === "user")?.text === text;
+    if (!isWritten) this.unwrittenWords = text;
+    const transcript = isWritten ? this.turns : [...this.turns, { role: "user" as const, text }];
+    const turnsBefore = this.userTurns;
+    this.isHandOverPending = true;
+    const judged = await this.judge(transcript);
+    if (judged === "outdated") return;
+    this.isHandOverPending = false;
+    if (!judged) return this.onQuestion(call, text, requestId);
+    // A user who went on talking is not done, whatever they said before.
+    if (this.userTurns === turnsBefore && this.settle(judged, requestId)) return;
+    if (judged.lastWordsAsk) return this.onQuestion(call, text, requestId);
+    call.say(PASEO_SAYS.goOn, requestId);
+  }
+
+  /** `outdated` when the call went on without waiting for this verdict. */
+  private async judge(transcript: readonly SpokenTurn[]): Promise<CallVerdict | null | "outdated"> {
+    this.judgements += 1;
+    const id = this.judgements;
+    const verdict = await this.options.judge({
+      questions: this.options.questions,
+      transcript: [...transcript],
+      timeoutMs: JUDGE_TIMEOUT_MS,
+      signal: this.lifetime.signal,
+    });
+    const isOutdated = this.isOver || this.farewell !== null || id !== this.judgements;
+    return isOutdated ? "outdated" : verdict;
+  }
+
+  /** Ends the call on a verdict that says so. */
+  private settle(verdict: CallVerdict, requestId?: string): boolean {
+    if (verdict.state === "open") return false;
+    const kind = verdict.state;
+    const { call } = this;
+    const end = { kind, summary: verdict.summary };
+    if (!call) {
+      this.end(end);
+    } else if (verdict.saidGoodbye) {
+      this.farewell = { end, since: Date.now(), spoke: true };
+    } else {
+      this.sayGoodbye(call, end, requestId);
+    }
+    return true;
+  }
+
+  private async judgeQuietLine(): Promise<void> {
+    this.judgedTurns = this.turns.length;
+    const turnsBefore = this.userTurns;
+    const soundBefore = this.lastSoundAt;
+    const judged = await this.judge(this.turns);
+    if (!judged || judged === "outdated") return;
+    // Someone spoke meanwhile, so it was about a call that has gone on.
+    if (this.userTurns !== turnsBefore || this.lastSoundAt !== soundBefore) return;
+    this.settle(judged);
   }
 
   /** A model may think it is done after the first answer, so an early FINISHED is asked about once. */
   private onFinished(call: LiveCall, summary: string, requestId: string): void {
-    const isEarly = this.userTurns < Math.max(1, this.options.questionCount);
+    const isEarly = this.userTurns < Math.max(1, this.options.questions.length);
     if (this.userTurns === 0 || (isEarly && !this.wasAskedToCheck)) {
       this.wasAskedToCheck = true;
       call.say(PASEO_SAYS.notFinished, requestId);
@@ -303,7 +397,7 @@ export class PhoneConversation {
     this.sayGoodbye(call, { kind: "finished", summary }, requestId);
   }
 
-  private sayGoodbye(call: LiveCall, end: ConversationEnd, requestId: string): void {
+  private sayGoodbye(call: LiveCall, end: ConversationEnd, requestId?: string): void {
     this.farewell = { end, since: Date.now(), spoke: this.farewell?.spoke ?? false };
     call.say(PASEO_SAYS.goodbye, requestId);
   }
@@ -313,6 +407,7 @@ export class PhoneConversation {
     this.logger.warn({ reason }, "The voice dropped during a phone call");
     this.call = null;
     this.userIsSpeaking = false;
+    this.isHandOverPending = false;
     if (this.farewell) return this.end(this.farewell.end);
     if (this.reopened >= MAX_REOPENED) return this.end({ kind: "voice_lost", detail: reason });
     this.reopened += 1;
@@ -324,7 +419,7 @@ export class PhoneConversation {
     const { timings } = options;
     if (pickedUpAt === null || this.isOver) return;
     const now = Date.now();
-    const quietMs = now - this.lastSoundAt - (this.userIsSpeaking ? LOST_TURN_END_MS : 0);
+    const quietMs = now - this.lastSoundAt;
     if (now - pickedUpAt >= timings.maxCallMs) {
       return this.end(farewell?.end ?? { kind: "time_up" });
     }
@@ -338,6 +433,9 @@ export class PhoneConversation {
       this.wasWarnedOfTime = true;
       this.call.note(PASEO_SAYS.timeIsShort);
     }
+    const hasNews = this.userTurns > 0 && this.turns.length > this.judgedTurns;
+    const mayJudge = hasNews && !this.isHandOverPending;
+    if (quietMs >= timings.judgeQuietMs && mayJudge) void this.judgeQuietLine();
     if (quietMs < timings.quietMs) return;
     if (this.quietPrompts === QUIET_PROMPTS) {
       return this.end({ kind: this.userTurns > 0 ? "went_quiet" : "nobody" });

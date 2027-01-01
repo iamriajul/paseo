@@ -98,6 +98,7 @@ const en = {
     failed: "Failed",
     not_allowed: "Stopped by your limits",
     interrupted: "Paseo restarted",
+    ended: "Ended",
     unknown: "Ended",
   },
 };
@@ -204,6 +205,7 @@ const ar: PhoneCallsStrings = {
     failed: "فشلت",
     not_allowed: "أوقفتها حدودك",
     interrupted: "أُعيد تشغيل Paseo",
+    ended: "انتهت",
     unknown: "انتهت",
   },
 };
@@ -308,6 +310,7 @@ const es: PhoneCallsStrings = {
     failed: "Falló",
     not_allowed: "Detenida por tus límites",
     interrupted: "Paseo se reinició",
+    ended: "Terminada",
     unknown: "Terminada",
   },
 };
@@ -412,6 +415,7 @@ const fr: PhoneCallsStrings = {
     failed: "Échec",
     not_allowed: "Bloqué par vos limites",
     interrupted: "Paseo a redémarré",
+    ended: "Terminé",
     unknown: "Terminé",
   },
 };
@@ -516,6 +520,7 @@ const ja: PhoneCallsStrings = {
     failed: "失敗",
     not_allowed: "制限により中止",
     interrupted: "Paseo が再起動しました",
+    ended: "終了",
     unknown: "終了",
   },
 };
@@ -620,6 +625,7 @@ const ko: PhoneCallsStrings = {
     failed: "실패",
     not_allowed: "제한으로 중지됨",
     interrupted: "Paseo가 다시 시작됨",
+    ended: "종료됨",
     unknown: "종료됨",
   },
 };
@@ -724,6 +730,7 @@ const ptBR: PhoneCallsStrings = {
     failed: "Falhou",
     not_allowed: "Barrada pelos seus limites",
     interrupted: "O Paseo reiniciou",
+    ended: "Encerrada",
     unknown: "Encerrada",
   },
 };
@@ -828,6 +835,7 @@ const ru: PhoneCallsStrings = {
     failed: "Ошибка",
     not_allowed: "Остановлен вашими ограничениями",
     interrupted: "Paseo перезапустился",
+    ended: "Завершён",
     unknown: "Завершён",
   },
 };
@@ -930,6 +938,7 @@ const zhCN: PhoneCallsStrings = {
     failed: "失败",
     not_allowed: "被你的限制阻止",
     interrupted: "Paseo 已重启",
+    ended: "已结束",
     unknown: "已结束",
   },
 };
